@@ -84,4 +84,41 @@ public class ExitListOcrTests
         foreach (var name in expected) Assert.Contains(name, matchedNames);
         Assert.Equal(expected.Length, matchedNames.Count);
     }
+
+
+    private static readonly (string Id, string Name)[] WoodsPool =
+    {
+        ("1", "Friendship Bridge (Co-Op)"),
+        ("2", "ZB-014"),
+        ("3", "Bridge V-Ex"),
+        ("4", "Outskirts"),
+        ("5", "Power Line Passage (Flare)"),
+        ("6", "UN Roadblock"),
+        ("7", "RUAF Gate"),
+        ("8", "Railway Bridge to Tarkov"),
+        ("t1", "Transit to Factory"),
+        ("t2", "Transit to Reserve"),
+        ("t3", "Transit to Lighthouse"),
+        ("t4", "Transit to Customs"),
+    };
+
+    [Fact]
+    public async Task PrepareExitList_on_muted_grey_woods_list_matches_all_five_exfils()
+    {
+        var engine = TesseractTests.Engine.Value;
+        if (engine == null) { _out.WriteLine("Tesseract unavailable; skipped."); return; }
+
+        var img = Load("woods_muted_forest_100.ppm.gz");
+        Assert.NotNull(HudTextIsolator.FindExitListPanel(img));
+        var isolated = HudTextIsolator.PrepareExitList(img);
+        var raw = HudTextIsolator.ScaleExitList(img);
+        var readIso = await engine.RecognizeAsync(isolated, 1.0, CancellationToken.None);
+        var readRaw = await engine.RecognizeAsync(raw, 1.0, CancellationToken.None);
+        var ms = ExitListMatcher.MatchLines(readIso.Lines.Concat(readRaw.Lines), WoodsPool);
+        _out.WriteLine($"iso: {string.Join(" | ", readIso.Lines)}");
+        _out.WriteLine($"raw: {string.Join(" | ", readRaw.Lines)}");
+        _out.WriteLine($"matched: {string.Join(", ", ms.Select(m => $"{m.ExtractName} ({m.Score:0.00})"))}");
+        foreach (var name in new[] { "Friendship Bridge (Co-Op)", "ZB-014", "Bridge V-Ex", "Outskirts", "Power Line Passage (Flare)" })
+            Assert.Contains(ms, m => m.ExtractName == name);
+    }
 }

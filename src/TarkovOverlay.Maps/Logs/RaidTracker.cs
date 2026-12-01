@@ -19,16 +19,25 @@ public sealed class RaidTracker
     public string? Map { get; private set; }
     public string? SessionMode { get; private set; }
     public PlayerSide? Side { get; private set; }
+    /// <summary>Side inferred from EXIT01 vs EXFIL01 labels on the in-raid exit list (1.4.1). Cleared when the raid ends.</summary>
+    public PlayerSide? ListSide { get; private set; }
     public string? ShortId { get; private set; }
     public DateTimeOffset? StartedAt { get; private set; }
     public DateTimeOffset? EndedAt { get; private set; }
 
     /// <summary>
     /// The side to filter exits by when the user left the side on Auto: null (= show every exit) in menus — the last
-    /// raid's side is stale there — and in PvE, where the countdown heuristic isn't trustworthy (TarkovMonitor doesn't
-    /// guess PMC/Scav in PvE either).
+    /// raid's side is stale there. In PvE the GameStarting countdown is not trusted (local PvE often logs a countdown
+    /// for both sides), so Auto stays on every exit until the exit list is read: EXIT01… means Scav, EXFIL01… means PMC.
     /// </summary>
-    public PlayerSide? ExtractSide => Phase == RaidPhase.Menu || IsPve(SessionMode) ? null : Side;
+    public PlayerSide? ExtractSide => Phase == RaidPhase.Menu ? null : (ListSide ?? (IsPve(SessionMode) ? null : Side));
+
+    /// <summary>Records a side read from EXIT/EXFIL row labels. Ignored once the raid has already ended.</summary>
+    public void SetListSide(PlayerSide? side)
+    {
+        if (Phase == RaidPhase.Menu) return;
+        ListSide = side;
+    }
 
     public static bool IsPve(string? sessionMode) => sessionMode != null && sessionMode.Contains("pve", StringComparison.OrdinalIgnoreCase);
 
@@ -46,7 +55,7 @@ public sealed class RaidTracker
             case LogEventKind.MapLoading:
                 Phase = RaidPhase.Loading;
                 Map = MapIds.FromScene(e.Value, e.Extra) ?? Map;
-                Side = null; ShortId = null; StartedAt = null; EndedAt = null; _startingAt = null;
+                Side = null; ListSide = null; ShortId = null; StartedAt = null; EndedAt = null; _startingAt = null;
                 break;
             case LogEventKind.MapLoaded:
                 Map = MapIds.FromLocation(e.Value) ?? Map;

@@ -103,5 +103,73 @@ def main():
     print(f"Wrote {len(cases)} fixtures to {OUT}")
 
 
+
+def make_woods_scene() -> Image.Image:
+    """Realistic 1080p Woods crop: 0.38 x 0.55 of 1920x1080, muted grey text, lime header bar, forest."""
+    W, H = 729, 594
+    img = Image.new("RGB", (W, H))
+    px = img.load()
+    rng = random.Random(2026)
+    for y in range(H):
+        for x in range(W):
+            # left: treeline texture; right will be covered by the dark panel
+            g = 28 + rng.randint(-12, 22) + (8 if (x + y * 3) % 17 == 0 else 0)
+            px[x, y] = (max(0, g - 8), min(255, g + 6), max(0, g - 12))
+
+    img = img.convert("RGBA")
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    f_hdr = ImageFont.truetype(FONT_BOLD, 22)
+    f_row = ImageFont.truetype(FONT, 18)
+    f_tag = ImageFont.truetype(FONT_BOLD, 16)
+
+    # Header at ~0.194 of this crop (game x 0.694 in a 0.62-start crop), y=4, ~54 px tall
+    hx0, hx1 = 141, 575
+    d.rectangle([hx0, 4, hx1, 58], fill=(90, 200, 20, 255))
+    d.rectangle([hx1, 4, W - 8, 58], fill=(16, 18, 20, 230))
+    d.text((hx0 + 16, 16), "Find an extraction point", font=f_hdr, fill=(10, 20, 10, 255))
+    d.text((W - 100, 16), "0:34:32", font=f_hdr, fill=(220, 220, 220, 255))
+
+    grey = (165, 165, 165, 255)  # muted, mid of the measured 140-199 range
+    red = (210, 40, 40, 255)
+    rows = [
+        ("EXFIL01", "Friendship Bridge (Co-Op)", "", grey),
+        ("EXFIL02", "ZB-014", "??:??:??", grey),
+        ("EXFIL03", "Bridge V-Ex", "??:??:??", grey),
+        ("EXFIL04", "Outskirts", "", grey),
+        ("EXFIL05", "Power Line Passage (Flare)", "", grey),
+        ("TRANSIT01", "Transit to Factory", "0:00:33", red),
+        ("TRANSIT02", "Transit to Reserve", "0:00:33", red),
+        ("TRANSIT03", "Transit to Lighthouse", "0:00:33", red),
+        ("TRANSIT04", "Transit to Customs", "0:00:33", red),
+    ]
+    y = 58
+    for tag, name, right, fg in rows:
+        d.rectangle([hx0, y, W - 8, y + 52], fill=(12, 14, 16, 220))
+        d.text((hx0 + 10, y + 14), tag, font=f_tag, fill=fg if tag.startswith("TRANSIT") else (200, 200, 200, 255))
+        d.text((hx0 + 110, y + 13), name, font=f_row, fill=fg if not tag.startswith("TRANSIT") else grey)
+        if right:
+            d.text((W - 118, y + 13), right, font=f_row, fill=grey if right.startswith("?") else (220, 220, 220, 255))
+        y += 52
+
+    return Image.alpha_composite(img, overlay).convert("RGB")
+
+
+def write_woods():
+    os.makedirs(OUT, exist_ok=True)
+    fn = "woods_muted_forest_100.ppm.gz"
+    im = make_woods_scene()
+    buf = io.BytesIO()
+    im.save(buf, format="PPM")
+    with gzip.open(os.path.join(OUT, fn), "wb", compresslevel=9) as g:
+        g.write(buf.getvalue())
+    print(f"Wrote {fn} {im.size}")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--woods-only" in sys.argv:
+        write_woods()
+    else:
+        main()
+        write_woods()

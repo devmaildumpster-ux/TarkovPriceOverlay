@@ -207,8 +207,28 @@ public class ExtractSideTests
         var menu = Raid("regular", false, true);
         Assert.Equal(PlayerSide.Scav, menu.Side);   // still remembered…
         Assert.Null(menu.ExtractSide);              // …but not used for the exits in menus
-        Assert.Null(Raid("pve", false, false).ExtractSide); // PvE: countdown heuristic not trusted
+        Assert.Null(Raid("pve", false, false).ExtractSide); // PvE: countdown heuristic not trusted on its own
         Assert.Null(Raid("pve", true, false).ExtractSide);
         Assert.Null(new RaidTracker().ExtractSide);
+    }
+
+    [Fact]
+    public void Pve_auto_uses_exit_list_labels_not_the_countdown()
+    {
+        var pve = Raid("pve", true, false); // countdown would have said PMC
+        Assert.Null(pve.ExtractSide);
+        pve.SetListSide(PlayerSide.Scav);
+        Assert.Equal(PlayerSide.Scav, pve.ExtractSide);
+        pve.SetListSide(PlayerSide.Pmc);
+        Assert.Equal(PlayerSide.Pmc, pve.ExtractSide);
+
+        var pvp = Raid("regular", false, false);
+        Assert.Equal(PlayerSide.Scav, pvp.ExtractSide); // countdown already said Scav
+        pvp.SetListSide(PlayerSide.Pmc); // list wins if it disagrees
+        Assert.Equal(PlayerSide.Pmc, pvp.ExtractSide);
+
+        var menu = Raid("pve", false, true);
+        menu.SetListSide(PlayerSide.Scav);
+        Assert.Null(menu.ExtractSide); // stale after the raid
     }
 }

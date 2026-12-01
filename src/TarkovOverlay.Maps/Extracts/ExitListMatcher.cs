@@ -36,13 +36,47 @@ public static class ExitListMatcher
         return res;
     }
 
-    // Row labels: "EXFIL01", "TRANSIT02" and OCR variants (case-insensitive, leading punctuation like "“EXFILO2",
-    // OCR confusions like EXF1L, EXFIL@1, EXFILOL, EXFILOT, ExriLoa, IRANSIIO1, TRANSIN04, TRANSHO4, space-separated
-    // "EXFIL 01", or glued to the name like "EXFIL01Scav" / "ExFilodPathtoLighthouse").
+    /// <summary>
+    /// 1.4.1: PMC raids label rows EXFIL01…; Scav raids use EXIT01…. Used to set Auto (from the raid)
+    /// even in PvE, where the log countdown heuristic is not trusted. Standalone words ("Exit to Woods",
+    /// "Railway Exfil") are ignored; only numbered row labels count.
+    /// </summary>
+    public static PlayerSide? InferPlayerSide(IEnumerable<string> ocrLines)
+    {
+        bool exit = false, exfil = false;
+        foreach (var raw in ocrLines)
+        {
+            var parts = raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var pm = RowLabelPrefix.Match(parts[i]);
+                if (!pm.Success) continue;
+                var after = parts[i][pm.Length..];
+                bool numbered = after.Length == 0
+                    ? i + 1 < parts.Length && RowNumberStandalone.IsMatch(parts[i + 1])
+                    : RowNumberStandalone.IsMatch(after) || (after.Length >= 3 && RowNumberGlued.IsMatch(after));
+                if (!numbered) continue;
+                if (pm.Groups["exit"].Success) exit = true;
+                else if (pm.Groups["exfil"].Success) exfil = true;
+            }
+        }
+        if (exit && !exfil) return PlayerSide.Scav;
+        if (exfil && !exit) return PlayerSide.Pmc;
+        return null;
+    }
+
+    // Row labels: "EXFIL01" (PMC), "EXIT01" (Scav), "TRANSIT02", and OCR variants (case-insensitive, leading
+    // punctuation like "“EXFILO2" / "EXITO1", confusions like EXF1L, EX1T01, EXI701, EXFIL@1, EXFILOL, space-separated
+    // "EXFIL 01" / "EXIT 01", or glued to the name like "EXFIL01Scav" / "EXIT01Gate").
     // 1.2.7+: only the label is removed. Standalone "Exfil", "Railway Exfil", "Saferoom Exfil", "Exit to Woods",
     // "Expo Checkpoint", and "Transit to ..." (no row number) are kept intact.
     private static readonly Regex RowLabelPrefix = new(
-        @"^[^\p{L}\p{N}]*(?:ex[frp][i1l|!u]{1,2}[l1|!i]?|(?<transit>[ti1|]?ran[s5][i1l|!h]{1,2}[t7ni1l|!]?))",
+        @"^[^\p{L}\p{N}]*(?:(?<exfil>ex[frp][i1l|!u]{1,2}[l1|!i]?)|(?<exit>ex[i1l|!t7]{1,2}[t7])|(?<transit>[ti1|]?ran[s5][i1l|!h]{1,2}[t7ni1l|!]?))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // Green HUD header sitting directly above EXIT01 / EXFIL01 (often glued onto the first row by OCR).
+    private static readonly Regex ExtractionHeader = new(
+        @"^[^\p{L}\p{N}]*(?:f[il1|!]n[d]|fnd)\s+an\s+extract(?:[il1|!]on)?\s+po[il1|!]nt\s*",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex RowNumberStandalone = new(
@@ -61,12 +95,13 @@ public static class ExitListMatcher
         @"^[0-9A-Za-z|!@?]{2,}\?$|^[\?]{2,}$|^[27P\?]{4,}$",
         RegexOptions.CultureInvariant);
 
-    /// <summary>Removes "EXFIL01" / "TRANSIT01", times ("0:00:28", "00:07:30", "0.00.28", "??:??:??"), "?????" noise, and status words around the name.</summary>
+    /// <summary>Removes "EXFIL01" / "EXIT01" / "TRANSIT01", the "Find an extraction point" header, times ("0:00:28", "00:07:30", "0.00.28", "??:??:??"), "?????" noise, and status words around the name.</summary>
     internal static string StripDecorations(string s) => StripDecorations(s, out _);
 
     internal static string StripDecorations(string s, out bool isTransitRow)
     {
         isTransitRow = false;
+        s = ExtractionHeader.Replace(s.Trim(), "", 1);
         var parts = s.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).ToList();
         while (parts.Count > 1 && !parts[0].Any(char.IsLetterOrDigit)) parts.RemoveAt(0);
 
@@ -153,6 +188,7 @@ public static class ExitListMatcher
 
     private static double ScoreTarget(string line, string target)
     {
+        if (line == target) return 1;
         double s = Similarity(line, target);
         // 1.2.7: a row cut off at the right edge ("Power Station V-", "Scav Camp (Co-0") still names the exit
         if (line.Length >= 8 && line.Length >= target.Length * 0.6 && line.Length < target.Length)
@@ -182,6 +218,11 @@ public static class ExitListMatcher
                         var spanNoSp = span.Replace(" ", "");
                         if (spanNoSp.Length >= 6 && targetNoSp.Length >= 6)
                             spanSim = Math.Max(spanSim, 0.95 * Similarity(spanNoSp, targetNoSp));
+                        // Exact span is the extract name: full credit only when the leftover words are decorations
+                        // (EXIT01, a timer, "Find an extraction point"), not other name words ("Path to Lighthouse"
+                        // must not also mark "Lighthouse").
+                        if (spanSim >= 0.97 && words.Where((_, k) => k < i || k > j).All(IsDecorationToken))
+                        { if (spanSim > s) s = spanSim; continue; }
                         double weighted = spanSim * (0.72 + 0.26 * Math.Min(1.0, (double)span.Length / line.Length));
                         if (weighted > s) s = weighted;
                     }
@@ -191,11 +232,38 @@ public static class ExitListMatcher
         return s;
     }
 
+    private static readonly HashSet<string> HeaderWords = new(StringComparer.Ordinal)
+        { "find", "fnd", "stay", "in", "the", "an", "extraction", "extract", "extractlon", "point", "po1nt" };
+
+    /// <summary>Tokens that can sit next to a name without being part of it (row labels, timers, HUD header).</summary>
+    private static bool IsDecorationToken(string word) =>
+        word.Length <= 2 || word.Any(char.IsDigit) || HeaderWords.Contains(word);
+
     internal static double Similarity(string a, string b)
     {
         if (a.Length == 0 || b.Length == 0) return 0;
         var d = Levenshtein(a, b);
         return 1.0 - (double)d / Math.Max(a.Length, b.Length);
+    }
+
+    /// <summary>
+    /// Pairwise OCR look-alikes in thin grey HUD type (ZB-014 read as 70-014 / 28-014).
+    /// Pairs are not transitive: 0 may look like B, and 8 may look like B, but 0 and 8 stay distinct
+    /// so "Gate 0" does not match "Gate 8".
+    /// </summary>
+    internal static bool SameGlyph(char a, char b)
+    {
+        if (a == b) return true;
+        a = char.ToLowerInvariant(a);
+        b = char.ToLowerInvariant(b);
+        if (a > b) (a, b) = (b, a);
+        return (a, b) is
+            ('2', 'z') or ('7', 'z') or
+            ('0', 'b') or ('8', 'b') or
+            ('0', 'o') or
+            ('1', 'i') or ('1', 'l') or
+            ('5', 's') or
+            ('6', 'g');
     }
 
     private static int Levenshtein(string a, string b)
@@ -207,7 +275,7 @@ public static class ExitListMatcher
         {
             cur[0] = i;
             for (int j = 1; j <= b.Length; j++)
-                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (SameGlyph(a[i - 1], b[j - 1]) ? 0 : 1));
             (prev, cur) = (cur, prev);
         }
         return prev[b.Length];

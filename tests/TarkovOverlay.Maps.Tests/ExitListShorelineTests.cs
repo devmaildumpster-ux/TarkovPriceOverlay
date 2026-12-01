@@ -186,6 +186,9 @@ public class ExitListShorelineTests
     [InlineData("Expo Checkpoint", "Expo Checkpoint")]
     [InlineData("Exit to Woods", "Exit to Woods")]
     [InlineData("Gate 3", "Gate 3")]
+    [InlineData("EXIT01 Gate 3", "Gate 3")]
+    [InlineData("EXIT 01 Gate 3", "Gate 3")]
+    [InlineData("EXIT01D-2", "D-2")]
     [InlineData("ZB-1011", "ZB-1011")]
     [InlineData("TRANSIT04 Transit to Labyrinth?", "Transit to Labyrinth?")]
     public void StripDecorations_handles_timed_and_mangled_rows_without_hurting_names(string raw, string expected) =>

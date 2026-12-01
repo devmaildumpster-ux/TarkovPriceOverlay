@@ -8,6 +8,7 @@ using TarkovOverlay.Maps;
 using TarkovOverlay.Maps.Data;
 using TarkovOverlay.Maps.Definitions;
 using TarkovOverlay.Maps.Extracts;
+using TarkovOverlay.Maps.Logs;
 using TarkovOverlay.Maps.Quests;
 
 namespace TarkovOverlay.App.Map;
@@ -124,11 +125,28 @@ internal static class MapUiPreview
                 if (el >= 0 && el + 1 < args.Length)
                 {
                     var lines = args[el + 1].Split('|');
+                    // Pretend a PvE raid is in progress so Auto can apply EXIT/EXFIL as the side (same as a live raid).
+                    var t = DateTimeOffset.Now;
+                    map.Raid.Apply(new LogEvent(LogEventKind.SessionMode, t, "pve"));
+                    map.Raid.Apply(new LogEvent(LogEventKind.MapLoading, t, "maps/" + mapName + "_preset.bundle"));
+                    map.Raid.Apply(new LogEvent(LogEventKind.RaidStarted, t.AddSeconds(1)));
                     var exits = map.Panel.CurrentExtracts.Where(e => e.Kind != Maps.Extracts.ExtractKind.Transit).Select(e => (e.Id, e.Name)).ToList();
                     var ms = Maps.Extracts.ExitListMatcher.MatchLines(lines, exits);
-                    map.SetListedExtracts(ms.Select(m => m.ExtractId).ToHashSet());
+                    var listed = ms.Select(m => m.ExtractId).ToHashSet();
+                    // First pass: listed vs unlisted on "all exits" (1.4.0 PvE Auto behaviour) so a before-shot exists.
+                    map.SetListedExtracts(listed);
+                    Console.WriteLine("exit list side: all (before auto filter)");
                     foreach (var e in map.Panel.CurrentExtracts)
-                        Console.WriteLine($"exit list: {(e.Kind == Maps.Extracts.ExtractKind.Transit ? "transit " : ms.Any(m => m.ExtractId == e.Id) ? "LISTED  " : "crossed ")} {e.Name} ({e.KindLabel})");
+                        Console.WriteLine($"exit list before: {(e.Kind == Maps.Extracts.ExtractKind.Transit ? "transit " : listed.Contains(e.Id) ? "LISTED  " : "crossed ")} {e.Name} ({e.KindLabel})");
+                    await Task.Delay(400);
+                    main.UpdateLayout();
+                    Save(root, Path.ChangeExtension(outFile, null) + "-exitlist-before.png", null);
+                    var side = Maps.Extracts.ExitListMatcher.InferPlayerSide(lines);
+                    if (side != null) map.ApplyListSide(side);
+                    map.SetListedExtracts(listed);
+                    Console.WriteLine($"exit list side: {side?.ToString() ?? "unknown"}");
+                    foreach (var e in map.Panel.CurrentExtracts)
+                        Console.WriteLine($"exit list: {(e.Kind == Maps.Extracts.ExtractKind.Transit ? "transit " : listed.Contains(e.Id) ? "LISTED  " : "crossed ")} {e.Name} ({e.KindLabel})");
                     await Task.Delay(600);
                     main.UpdateLayout();
                     Save(root, Path.ChangeExtension(outFile, null) + "-exitlist.png", null);

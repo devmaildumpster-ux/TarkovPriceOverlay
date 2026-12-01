@@ -188,7 +188,7 @@ public sealed class MapFeature : IDisposable
     public string ModeLabel => Core.Catalog.GameMode.FromId(ModeId).DisplayName;
     public string? ItemName(string id) => _app.Catalog.Context?.Snapshot.Item(id) is { } i ? i.ShortName ?? i.Name : null;
 
-    /// <summary>Side for the exit filter; null = unknown (menus, PvE, no raid yet) → every exit is shown.</summary>
+    /// <summary>Side for the exit filter; null = unknown (menus, PvE before the exit list is read, no raid yet) → every exit is shown.</summary>
     public PlayerSide? CurrentSide => Settings.Side switch
     {
         "pmc" => PlayerSide.Pmc,
@@ -470,6 +470,13 @@ public sealed class MapFeature : IDisposable
     }
 
     // ---------------- exit list OCR (experimental) ----------------
+    internal void ApplyListSide(PlayerSide? side)
+    {
+        if (Settings.Side != "auto" || side == null) return;
+        Raid.SetListSide(side);
+        Log.Write($"map: exit list labels look like a {side} raid; Auto now filters to that side");
+    }
+
     internal void SetListedExtracts(IReadOnlySet<string>? ids)
     {
         ListedExtracts = ids;

@@ -30,6 +30,33 @@ FIX: CLOSE NAMES NO LONGER SHOW "SEVERAL POSSIBLE MATCHES" WHEN THE TOOLTIP IS C
 - Genuine ties are unchanged: identical catalog names, two equally close neighbours, garbled OCR, and
   names that differ only by a digit still show the picker or stay unmatched.
 
+
+FIX: SCAV EXIT LIST MARKS SHORT NAMES (GATE 3) AND DOUBLE-O IS RELIABLE
+- On a Scav raid the game labels extracts EXIT01, EXIT02, EXIT03 (PMC raids use EXFIL01…). The overlay only
+  stripped EXFIL labels, so a short name like "EXIT01 Gate 3" often failed to match while longer rows
+  ("Camera Bunker Door", "Office Window") still did. The top row can also pick up the green
+  "Find an extraction point" header. Both are handled now: EXIT/EXFIL/TRANSIT labels (and common OCR
+  look-alikes) are stripped without touching real words like "Exit to Woods" or "Railway Exfil", the
+  header is removed, and a complete extract name at the end of a line counts as an exact match. Short
+  names on every map (D-2, ZB-14, Pier, Cliff, Hole, RUAF, Gate 0/2/3, …) benefit the same way.
+- Double-tapping O to open the list could miss a quick tap (the key was only checked every 100 ms, and
+  only while it was held down) or fire on the first tap (which only shows the raid timer) and then
+  ignore a real double-tap for about 1.5 seconds. The overlay now looks for a double-tap, also notices
+  taps that happen between checks, and will re-run the read if you tap O again while it is waiting.
+- Auto (from the raid) used to show every exit in PvE, because the raid-log countdown is not a
+  trustworthy PMC vs Scav signal there. After you open the list, the overlay now reads the row labels:
+  EXIT01, EXIT02… means a Scav raid and EXFIL01… means a PMC raid. The map then hides the other side's
+  exits (so Factory PMC gates are not left sitting dimmed next to your three Scav extracts) and the
+  status line says "Scav exits" or "PMC exits" instead of "all exits". You can still pick PMC or Scav
+  by hand under More ▾.
+- On Woods (and any long muted-grey list) a read could light up only one extract — often the longest name,
+  like "Power Line Passage (Flare)" — while Friendship Bridge, ZB-014, Bridge V-Ex and Outskirts stayed
+  dimmed. The list uses thin grey lettering (~140–199, not white) on dark bars; a wide contrast filter was
+  hollowing those 1-pixel strokes so the text reader only kept a long line. The overlay now finds the lime
+  header, crops to that panel, thresholds the grey text so letters stay solid, always also reads the raw
+  enlarged crop (not just the filtered copy), and treats common look-alikes in short codes (ZB-014 read as
+  70-014) as a match. The capture is a little taller so the last transit rows are not clipped.
+
 ALSO
 - Includes everything from 1.0.1–1.4.0 (quest & hideout flags, icon tiebreaker, exit-list fix, ammo chart,
   Update now, update check, …).

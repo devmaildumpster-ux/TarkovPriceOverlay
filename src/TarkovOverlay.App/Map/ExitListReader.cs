@@ -10,9 +10,10 @@ using TarkovOverlay.Maps.Extracts;
 namespace TarkovOverlay.App.Map;
 
 /// <summary>
-/// Experimental (off by default): when O is pressed in raid with Tarkov in front, captures the top-right of the game
-/// window (where the exit list appears) ~0.7 s and ~1.5 s later, OCRs it and matches lines against this map's exits.
-/// Polls the key state every 100 ms only while enabled, in raid, and a map is shown. Pixels stay in memory.
+/// Experimental (off by default): when O is double-tapped in raid with Tarkov in front, captures the top-right of the
+/// game window (where the exit list appears) ~0.7 s and ~1.5 s later, OCRs it and matches lines against this map's exits.
+/// Polls every 16 ms and also reads GetAsyncKeyState's latch bit so a quick double-tap is not missed. A single O (raid
+/// timer only) does not start a read and does not block a double-tap that follows. Pixels stay in memory.
 /// </summary>
 internal sealed class ExitListReader : IDisposable
 {
@@ -21,26 +22,30 @@ internal sealed class ExitListReader : IDisposable
 
     private readonly MapFeature _f;
     private readonly DispatcherTimer _timer;
-    private bool _wasDown, _busy;
+    private readonly ExitListTrigger _trigger = new();
+    private volatile bool _busy, _retrigger;
     private uint _gamePid;
 
     public ExitListReader(MapFeature f, Dispatcher ui)
     {
         _f = f;
-        _timer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(100) };
+        _timer = new DispatcherTimer(DispatcherPriority.Background, ui) { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += (_, _) => Poll();
     }
 
-    public void Start() { _timer.Start(); Log.Write("map: exit-list reader on (press O in raid)"); }
+    public void Start() { _timer.Start(); Log.Write("map: exit-list reader on (double-tap O in raid)"); }
     public void Dispose() { _timer.Stop(); }
 
     private void Poll()
     {
-        bool down = (GetAsyncKeyState(VK_O) & 0x8000) != 0;
-        bool pressed = down && !_wasDown;
-        _wasDown = down;
-        if (!pressed || _busy) return;
+        short state = GetAsyncKeyState(VK_O);
+        bool down = (state & 0x8000) != 0;
+        bool latched = (state & 0x0001) != 0;
+        var action = _trigger.Observe(DateTimeOffset.Now, down, latched, _busy);
         if (GameWindow() is not { } rect) return;
+        if (action == ExitListTrigger.Action.Retrigger) { _retrigger = true; return; }
+        if (action != ExitListTrigger.Action.Started) return;
+        _busy = true;
         _ = ReadAsync(rect);
     }
 
@@ -63,9 +68,21 @@ internal sealed class ExitListReader : IDisposable
         return new PixelRect(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
     }
 
+    private async Task DelayCaptureAsync(int ms)
+    {
+        int remaining = ms;
+        while (remaining > 0)
+        {
+            int slice = Math.Min(50, remaining);
+            await Task.Delay(slice);
+            if (!_retrigger) { remaining -= slice; continue; }
+            _retrigger = false;
+            remaining = ms; // list was opened again; wait out the fade-in from this press
+        }
+    }
+
     private async Task ReadAsync(PixelRect game)
     {
-        _busy = true;
         try
         {
             var exits = _f.Panel.CurrentExtracts.Where(e => e.Kind != ExtractKind.Transit).Select(e => (e.Id, e.Name)).ToList();
@@ -74,39 +91,63 @@ internal sealed class ExitListReader : IDisposable
             bool winOk = _f.App.WindowsOcr.IsAvailable;
             IOcrEngine primary = winOk ? _f.App.WindowsOcr : _f.App.Tesseract;
             var found = new Dictionary<string, ExitListMatcher.Match>();
+            var allLines = new List<string>();
 
             async Task RunPassAsync(IOcrEngine engine, RgbImage image, double scale, int delay, string tag)
             {
                 var read = await engine.RecognizeAsync(image, scale, CancellationToken.None);
+                allLines.AddRange(read.Lines);
                 var ms = ExitListMatcher.MatchLines(read.Lines, exits);
                 foreach (var m in ms) found.TryAdd(m.ExtractId, m);
                 Log.Write($"map: exit list OCR ({read.Engine} {tag}, +{delay} ms): {string.Join(" | ", read.Lines)} → {ms.Count} matched");
             }
 
-            // 1.2.7+: both reads always run and their matches add up (the list fades in, and one read can miss a row).
-            // 1.3.1+: upscale small HUD rows (2x at 1080p/1440p) and isolate bright/colored HUD text on translucent
-            // bars so sky background or green active/timed V-Ex rows are not dropped.
-            await Task.Delay(700);
-            var img1 = Desktop.Capture(region);
-            double scale1 = HudTextIsolator.ExitListScaleFor(img1.Height);
-            if (winOk) await RunPassAsync(primary, img1, scale1, 700, $"{scale1:0.#}x");
-            else await RunPassAsync(primary, HudTextIsolator.IsolateBrightHudText(img1.Scale(scale1)), 1.0, 700, $"hud@{scale1:0.#}x");
+            async Task RunAllPassesAsync(RgbImage img, int delay)
+            {
+                var raw = HudTextIsolator.ScaleExitList(img);
+                var isolated = HudTextIsolator.PrepareExitList(img);
+                await RunPassAsync(primary, raw, 1.0, delay, "raw");
+                await RunPassAsync(primary, isolated, 1.0, delay, "hud");
+                if (winOk && _f.App.Tesseract.IsAvailable)
+                {
+                    await RunPassAsync(_f.App.Tesseract, raw, 1.0, delay, "raw");
+                    await RunPassAsync(_f.App.Tesseract, isolated, 1.0, delay, "hud");
+                }
+            }
 
-            await Task.Delay(800);
+            // 1.2.7+: both reads always run and their matches add up (the list fades in, and one read can miss a row).
+            // 1.4.1: crop to the lime header panel when it is visible, OCR the raw upscale AND a thresholded
+            // copy (the old wide top-hat hollowed 1-pixel muted-grey glyphs so only a long name like
+            // "Power Line Passage (Flare)" survived). Tesseract always sees the raw pass too, not just the isolate.
+            await DelayCaptureAsync(700);
+            var img1 = Desktop.Capture(region);
+            await RunAllPassesAsync(img1, 700);
+
+            await DelayCaptureAsync(800);
             var img2 = Desktop.Capture(region);
-            double scale2 = HudTextIsolator.ExitListScaleFor(img2.Height);
-            var isolated2 = HudTextIsolator.IsolateBrightHudText(img2.Scale(scale2));
-            await RunPassAsync(primary, isolated2, 1.0, 800, $"hud@{scale2:0.#}x");
-            if (winOk && _f.App.Tesseract.IsAvailable)
-                await RunPassAsync(_f.App.Tesseract, isolated2, 1.0, 800, $"hud@{scale2:0.#}x");
+            await RunAllPassesAsync(img2, 800);
 
             Log.Write($"map: exit list read: {(found.Count == 0 ? "nothing matched" : string.Join(", ", found.Values.Select(m => $"{m.ExtractName} ({m.Score:0.00})")))}");
+            var side = ExitListMatcher.InferPlayerSide(allLines);
+            if (side != null) _f.ApplyListSide(side);
             if (found.Count > 0) _f.SetListedExtracts(found.Keys.ToHashSet());
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or ExternalException)
         {
             Log.Write("map: exit list read failed: " + ex.Message);
         }
-        finally { _busy = false; }
+        finally
+        {
+            if (_retrigger)
+            {
+                _retrigger = false;
+                if (GameWindow() is { } again)
+                    _ = ReadAsync(again); // stay busy until this follow-up read finishes
+                else
+                    _busy = false;
+            }
+            else
+                _busy = false;
+        }
     }
 }
