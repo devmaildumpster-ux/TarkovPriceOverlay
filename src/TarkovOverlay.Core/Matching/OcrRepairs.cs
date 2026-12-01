@@ -17,6 +17,14 @@ public static class OcrRepairs
     {
         // "5.45<39", "5.45×39", "5.45 x 39" -> 5.45x39 (x between digits)
         (new Regex(@"(?<=\d)\s*[<×✕✗хx\*]\s*(?=\d)", RegexOptions.Compiled), "x", "x between digits"),
+        // "7.62 39mm SP", "7.62-39mm SP", "5.45 39 6L31": space or dash where the caliber x belongs (after a decimal).
+        // Does not touch zoom ranges ("6.5-20x50") because the number after the dash is followed by x, not mm/space/end.
+        (new Regex(@"(?<=\d[.,]\d{1,2})\s*[-–—]?\s*(?=\d{2,3}(?:mm)?(?:\s|$))", RegexOptions.Compiled), "x", "missing x in caliber"),
+        // Glued decimal calibers: "7.6239mm SP" → 7.62x39; "12.755mm" → 12.7x55; "5.728mm" → 5.7x28.
+        (new Regex(@"(?<=\d[.,]\d{2})(?=\d{2}(?:mm)?(?:\s|$))", RegexOptions.Compiled), "x", "missing x in caliber"),
+        (new Regex(@"(?<=\d[.,]\d)(?=\d{2}(?:mm)?(?:\s|$))", RegexOptions.Compiled), "x", "missing x in caliber"),
+        // Integer calibers only when "mm" is present, so "90-93" and "220-239" are left alone: "9 19mm", "919mm".
+        (new Regex(@"(?<=(?<![.,\d])\d)\s*[-–—]?\s*(?=\d{2}mm(?:\s|$))", RegexOptions.Compiled), "x", "missing x in caliber"),
         // "5S6x45" / "S.56x45" -> 5.56x45 (S as 5 inside a decimal caliber)
         (new Regex(@"(?<=\d)s(?=[\.,]?\d*x\d)|(?<![a-z0-9])s(?=[\.,]\d+x\d)", RegexOptions.Compiled), "5", "S as 5 in caliber"),
         // "6Ø-round", "3ømm", "6o" -> 0 inside a numeric token

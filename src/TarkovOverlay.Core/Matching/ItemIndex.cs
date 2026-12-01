@@ -157,7 +157,43 @@ public sealed class ItemIndex
         }
 
         var baseText = OcrRepairs.UnitRepair(norm)?.Text ?? norm;
+
+        // Stage 4 (1.4.1): the read is a complete name minus a short trailing letter suffix that only one
+        // catalog item has — e.g. OCR / a tight tooltip crop dropped the "P" from "7.62x39mm SP".
+        // Not used when two items complete the same prefix ("7.62x39mm P" → SP and HP).
+        if (UniqueLetterSuffix(baseText) is { } suffix)
+            return Full(suffix, ocrText, "truncated suffix", 4);
+
         return Suggest(baseText, ocrText);
+    }
+
+    /// <summary>
+    /// Items whose (folded) name is the read plus 1–2 trailing letters and no digits. Null unless exactly
+    /// one such catalog name exists.
+    /// </summary>
+    private List<CatalogItem>? UniqueLetterSuffix(string normalized)
+    {
+        // Compact, not Fold: folding S→5 would drop "SP" as a letter suffix and leave "HP" as a false unique hit
+        // for the bare prefix "7.62x39mm".
+        var q = NameNormalizer.Compact(normalized);
+        if (q.Length < 6) return null;
+        List<CatalogItem>? hits = null;
+        string? completion = null;
+        var prefixes = new List<string>();
+        foreach (var (item, compact, _, _) in _all)
+        {
+            if (compact.Length <= q.Length || !compact.StartsWith(q, StringComparison.Ordinal)) continue;
+            prefixes.Add(compact);
+            var rest = compact[q.Length..];
+            if (compact.Length > q.Length + 2 || rest.Any(c => !char.IsLetter(c))) continue;
+            if (completion != null && completion != compact) return null;
+            completion = compact;
+            (hits ??= new List<CatalogItem>()).Add(item);
+        }
+        // Refuse when some other name shares this prefix but is not an extension of the short completion
+        // (a wrapped first line must not verify a sibling). Packs of the same round are fine ("SP" + "SP pack").
+        if (completion == null || hits is not { Count: > 0 }) return null;
+        return prefixes.Any(c => !c.StartsWith(completion, StringComparison.Ordinal)) ? null : hits;
     }
 
     /// <summary>"l→1, o→0": the glyphs that differ between a read and the name it folded onto (same length only).</summary>
@@ -259,8 +295,10 @@ public sealed class ItemIndex
         IReadOnlyList<CatalogItem> Alts() => scored.Skip(1).Where(x => x.D <= maxD + 1).Take(3).Select(x => x.Item).ToList();
 
         // A difference in digits (caliber, capacity, tube size, magnification) is never a "strong" suggestion.
+        // 1.4.1: a unique 1-character lead (second is strictly farther) is enough; requiring a gap of 2
+        // left "7.62x39mm S" and "7.62 39mm SP" as Several against the 1-letter neighbour (HP).
         bool digitsAgree = NumberDigits(normalized) == NumberDigits(best.Item.Name);
-        if (best.D == 1 && second >= 3 && digitsAgree)
+        if (best.D == 1 && second > best.D && digitsAgree)
             return new MatchResult(MatchKind.PossibleStrong, new[] { best.Item }, originalText, "one character off") { Alternatives = Alts() };
         // The read is the start of exactly one name, ending at a word break: a wrapped title whose 2nd line was lost.
         if (best.D > maxD && prefix.Count == 1 && WordPrefix(normalized, prefix[0].Name))

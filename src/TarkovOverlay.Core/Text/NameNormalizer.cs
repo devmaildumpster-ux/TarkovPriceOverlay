@@ -15,14 +15,14 @@ public static class NameNormalizer
         bool space = false;
         foreach (var ch0 in n)
         {
-            char ch = ch0 switch
+            char ch = MapLookalike(ch0 switch
             {
                 '\u2010' or '\u2011' or '\u2012' or '\u2013' or '\u2014' or '\u2015' or '\u2212' or '\uFE58' or '\uFE63' or '\uFF0D' or '\u00AD' => '-',
                 '\u2018' or '\u2019' or '\u201A' or '\u201B' or '\u2032' or '`' or '\u00B4' => '\'',
                 '\u201C' or '\u201D' or '\u201E' or '\u201F' or '\u2033' => '"',
                 '\u00A0' or '\u2007' or '\u202F' or '\t' or '\r' or '\n' => ' ',
                 _ => ch0,
-            };
+            });
             if (char.IsWhiteSpace(ch))
             {
                 if (sb.Length > 0) space = true;
@@ -33,6 +33,31 @@ public static class NameNormalizer
         }
         return sb.ToString();
     }
+
+    /// <summary>
+    /// 1.4.1: typographic multiplication signs and Cyrillic/Greek letters that look like Latin ones
+    /// (Windows OCR often emits these when Tarkov draws "x", "SP", "HP", "AK", …). Applied before
+    /// case-folding so an otherwise exact tooltip still hits the catalog name.
+    /// </summary>
+    internal static char MapLookalike(char ch) => ch switch
+    {
+        '\u00D7' or '\u2715' or '\u2717' or '\u2716' or '\u2217' or '\u2A2F' => 'x', // × ✕ ✗ ✖ ∗ ⨯
+        '\u0425' or '\u0445' or '\u03A7' or '\u03C7' => 'x', // Cyrillic/Greek X
+        '\u0410' or '\u0430' or '\u0391' or '\u03B1' => 'a',
+        '\u0412' or '\u0432' => 'b',
+        '\u0421' or '\u0441' => 'c',
+        '\u0415' or '\u0435' or '\u0395' or '\u03B5' => 'e',
+        '\u041D' or '\u043D' => 'h',
+        '\u0406' or '\u0456' or '\u0399' or '\u03B9' => 'i',
+        '\u041A' or '\u043A' or '\u039A' or '\u03BA' => 'k',
+        '\u041C' or '\u043C' or '\u039C' or '\u03BC' => 'm',
+        '\u041E' or '\u043E' or '\u039F' or '\u03BF' => 'o',
+        '\u0420' or '\u0440' or '\u03A1' or '\u03C1' => 'p',
+        '\u0405' or '\u0455' => 's',
+        '\u0422' or '\u0442' or '\u03A4' or '\u03C4' => 't',
+        '\u0423' or '\u0443' or '\u03A5' or '\u03C5' => 'y',
+        _ => ch,
+    };
 
     /// <summary>Only meaningful letters and digits; the key used for complete-name comparison.</summary>
     public static string Compact(string? s)
