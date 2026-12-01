@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using TarkovOverlay.App.Ocr;
 using TarkovOverlay.Core;
 using TarkovOverlay.Core.Catalog;
+using TarkovOverlay.Core.Matching;
 using TarkovOverlay.Core.Presentation;
 using TarkovOverlay.Core.Progress;
 using TarkovOverlay.Core.Recognition;
@@ -28,6 +29,8 @@ public sealed class AppServices : IDisposable
     public HoverRecognizer Recognizer { get; }
     public StackCountReader StackReader { get; }
     public IconShortNameReader IconReader { get; }
+    /// <summary>1.6.1: lazily fetched tarkov.dev icons for highlighted-cell matching.</summary>
+    public ItemIconCache IconImages { get; }
     public TraderOfferReader OfferReader { get; }
     /// <summary>1.2.0: built hideout levels per mode (hideout-progress.json).</summary>
     public HideoutProgressStore Hideout { get; }
@@ -184,6 +187,7 @@ public sealed class AppServices : IDisposable
         Recognizer = new HoverRecognizer(WindowsOcr, Tesseract);
         StackReader = new StackCountReader(WindowsOcr, Tesseract);
         IconReader = new IconShortNameReader(WindowsOcr, Tesseract);
+        IconImages = new ItemIconCache(Paths.IconCacheDir);
         OfferReader = new TraderOfferReader(WindowsOcr, Tesseract);
         Hideout = new HideoutProgressStore(HideoutProgressStore.DefaultFile(Paths));
         // Quest states live in the map feature's quest tracker (fed from Tarkov's logs + Map › Quests…);
@@ -212,6 +216,7 @@ public sealed class AppServices : IDisposable
 
     public void Dispose()
     {
+        IconImages.Dispose();
         _saveDebounce.Stop();
         SaveNow();
         Outage.Dispose();

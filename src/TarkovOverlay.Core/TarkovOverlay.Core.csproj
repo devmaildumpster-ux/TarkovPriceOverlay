@@ -5,6 +5,11 @@
     <AssemblyName>TarkovOverlay.Core</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="TarkovOverlay.Tests" />
   </ItemGroup>
 </Project>

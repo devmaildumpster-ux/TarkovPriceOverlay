@@ -25,7 +25,24 @@ public static class IconShortNameLocator
         var loc = StackCountLocator.Locate(img, cursorX, cursorY, tooltip, nominalPitch);
         if (loc.Cell is not { } cell || loc.Pitch <= 0)
             return IconNameLocateResult.Fail(string.IsNullOrEmpty(loc.Note) ? "inventory grid not found" : loc.Note);
-        int p = loc.Pitch;
+        return LocateInCell(img, cell, loc.Pitch, tooltip);
+    }
+
+    /// <summary>
+    /// 1.6.1: read the short-name bands of a known highlighted footprint (top-right cell of a multi-cell item),
+    /// so a 1×1 bullet under the cursor is not confused with the 4×2 rifle in the cell above it.
+    /// </summary>
+    public static IconNameLocateResult LocateInCell(RgbImage img, PixelRect footprint, int pitch, PixelRect? tooltip)
+    {
+        if (pitch <= 0 || footprint.IsEmpty)
+            return IconNameLocateResult.Fail("inventory grid not found");
+        int p = pitch;
+        // Short name is painted on the top-right of the whole item, i.e. the top-right 1×1 of the footprint.
+        int cellX = footprint.Right - p;
+        int cellY = footprint.Y;
+        var cell = new PixelRect(cellX, cellY, p, Math.Min(p, footprint.Height))
+            .Intersect(new PixelRect(0, 0, img.Width, img.Height));
+        if (cell.IsEmpty) cell = footprint;
         int inset = Math.Max(2, p / 32);
         var mask = tooltip?.Inflate(Math.Max(3, p / 16));
         var bands = new List<IconNameBand>();

@@ -130,6 +130,14 @@ public static class TooltipDetector
             var c = Evaluate(img, rect, count, inner, cursorX, cursorY, wideRetry, p);
             if (c != null) considered.Add(c);
         }
+        // 1.6.1: also look for a tight grey-framed name box. A gappy anti-aliased border can leak the
+        // dark component into neighbouring stash art and drop coverage below MinCoverage, which used
+        // to reject the real tooltip and let a stash-cell label or the icon short-name path win.
+        foreach (var framed in TooltipFrameFinder.Find(img, cursorX, cursorY, p))
+        {
+            if (considered.Any(c => InteriorsOverlap(c.Interior, framed.Interior))) continue;
+            considered.Add(framed);
+        }
 
         var best = considered.Where(c => c.Accepted).OrderByDescending(c => c.Score).FirstOrDefault();
         if (best != null)
@@ -211,6 +219,19 @@ public static class TooltipDetector
             if (count < minCount) continue;
             yield return (new PixelRect(minX, minY, maxX - minX + 1, maxY - minY + 1), count);
         }
+    }
+
+    /// <summary>1.6.1: score a tight framed interior found independently of the dark-component pass.</summary>
+    public static TooltipCandidate? EvaluateForFrame(RgbImage img, PixelRect interior, int darkCount, PixelRect inner, int cx, int cy, DetectionParams p)
+        => Evaluate(img, interior, darkCount, inner, cx, cy, wideRetry: true, p);
+
+    private static bool InteriorsOverlap(PixelRect a, PixelRect b)
+    {
+        var i = a.Intersect(b);
+        if (i.IsEmpty) return false;
+        int area = i.Width * i.Height;
+        int min = Math.Min(a.Width * a.Height, b.Width * b.Height);
+        return min > 0 && area >= 0.8 * min;
     }
 
     private static TooltipCandidate? Evaluate(RgbImage img, PixelRect r, int darkCount, PixelRect inner, int cx, int cy, bool wideRetry, DetectionParams p)
@@ -310,6 +331,11 @@ public static class TooltipDetector
         double dx = cx < r.X ? r.X - cx : cx > r.Right ? cx - r.Right : 0;
         double dy = cy < r.Y ? r.Y - cy : cy > r.Bottom ? cy - r.Bottom : 0;
         double score = (clipped == Sides.None ? 1000 : 400) + framed * 10 - Math.Sqrt(dx * dx + dy * dy) + Math.Min(50, tCount / 50.0);
+        // 1.6.1: a compact, vertically centred 1–2 line name box must beat a nearly-square stash cell
+        // (ammo-type / short-name lettering on a 64 px grid) that happened to have a grey frame.
+        if (r.Height <= 52 && lines <= 2 && vr <= 2.8) score += 220;
+        double aspect = (double)Math.Min(r.Width, r.Height) / Math.Max(1, Math.Max(r.Width, r.Height));
+        if (r.Height >= 54 && aspect >= 0.72) score -= 280;
         return new TooltipCandidate(r, tb, lines, clipped, true, clipped == Sides.None ? "framed" : "edge-aligned", score)
         {
             TitlePanel = titlePanel, TitleLines = titleBands, SecondaryPanel = secondary,

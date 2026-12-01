@@ -53,6 +53,10 @@ public sealed class CatalogItem
     public string? WikiLink { get; init; }
     /// <summary>tarkov.dev item page from the feed ("link"); null in caches written before 1.2.0.</summary>
     public string? Link { get; init; }
+    /// <summary>1.6.1: tarkov.dev item icon ("iconLink"); null in caches written before 1.6.1.</summary>
+    public string? IconLink { get; init; }
+    /// <summary>1.6.1: tarkov.dev grid / inventory picture ("gridImageLink"); null in caches written before 1.6.1.</summary>
+    public string? GridImageLink { get; init; }
     /// <summary>1.3.0: ballistic stats when the item is ammo; null for everything else and for caches written before 1.3.0.</summary>
     public AmmoStats? Ammo { get; init; }
 

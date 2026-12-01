@@ -1,0 +1,47 @@
+Tarkov Price Overlay 1.6.1 (applies over 1.0.0 – 1.6.0, self-contained build)
+
+INSTALL (update)
+From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
+1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
+2. Copy every file and folder in TarkovPriceOverlay-update-1.6.1.zip (including "licenses") into
+   <your install folder>\TarkovPriceOverlay\self-contained
+   and choose "Replace the files in the destination". Copy everything, not just the exe.
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.6.1.0).
+   Settings, tracked items, quest progress and map settings are kept.
+New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
+Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+FIX: AMMO TOOLTIP NO LONGER MATCHES A NEIGHBOURING M4A1
+- Hovering a 1×1 5.56x45mm FMJ round (with Tarkov's black framed tooltip clearly reading that name)
+  could show "Several possible matches" listing the Colt M4A1 5.56x45 assault rifle, the M4A1 5.56x45
+  upper receiver and the M4A1 front sight with gas block.
+- Two things stacked. First, a gappy anti-aliased tooltip border could leak the dark-pixel detector
+  into neighbouring stash art, so the real name box was rejected for low coverage and a stash-cell
+  label (or no usable OCR) was left instead. The icon short-name reader then looked at the grid cell
+  under the cursor; if the pointer sat at the top of the 1×1 bullet, that cell was the bottom of the
+  4×2 M4A1 above it, and ExactShort("M4A1") is those three catalog items.
+- The detector now also searches for a tight grey-framed name box around the pointer, prefers a
+  compact 1–2 line tooltip over a nearly-square stash cell, and always treats the real hover tooltip
+  as the name to match. 5.56x45mm FMJ now resolves to 5.56x45mm FMJ.
+
+NEW: HIGHLIGHTED-CELL ICON RECOGNITION
+- The overlay finds the highlighted stash / loot / flea cell under the cursor (lighter fill + grid
+  border) and reads its footprint in grid squares (1×1, 4×2, …).
+- Cell size is compared with the catalog width × height. A 1×1 cell rejects a 2×1 upper or a 4×2
+  preset. The tarkov.dev base M4A1 rifle is listed as 1×1 (the real stash size lives on the preset),
+  so a gun / preset sitting in a 1×1 cell is also treated as a mismatch.
+- For a short list of remaining candidates, the cell artwork is compared with the tarkov.dev item
+  icon (iconLink, then gridImageLink). Icons are fetched only for those candidates, never as a bulk
+  download at startup, and are cached under %LOCALAPPDATA%\TarkovPriceOverlay\icon-cache\ so later
+  raids work offline. Corners are masked so Tarkov's short-name, stack count, FIR and insured marks
+  do not dominate the score. Colour is kept, so brass FMJ, black-tip M995 and green-tip M855 stay
+  distinct.
+- This breaks "Several possible matches" / "Possible match" ties and rejects a wildly wrong shape.
+  A verified unique exact full-name OCR match is never overridden.
+- Settings… › Overlay: "Match the highlighted item icon (cell size + picture) to break ties" is on
+  by default and can be turned off.
+
+ALSO
+- Includes everything from 1.0.1–1.6.0 (FPS compass, quest log sync, wiki hover pictures, map loot
+  finder, close-name matching, short-name hover cards, exit-list and double-O fixes, quest & hideout
+  flags, icon short-name tiebreaker, ammo chart, self-update).

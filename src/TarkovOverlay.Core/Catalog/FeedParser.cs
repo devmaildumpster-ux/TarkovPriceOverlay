@@ -136,6 +136,8 @@ public static class FeedParser
                 MagazineCapacity = Prop(r, "properties") is { ValueKind: JsonValueKind.Object } p && Str(p, "propertiesType") == "ItemPropertiesMagazine" ? Int(p, "capacity") : null,
                 WikiLink = Str(r, "wikiLink"),
                 Link = Str(r, "link"),
+                IconLink = Str(r, "iconLink"),
+                GridImageLink = Str(r, "gridImageLink"),
                 ContainsItems = Arr(r, "containsItems").Select(c => Str(c, "item") is { } cid ? new ContainedItem(cid, Dbl(c, "count") ?? 1) : null).Where(c => c != null).Cast<ContainedItem>().ToArray(),
                 Ammo = ParseAmmo(r),
             };

@@ -18,6 +18,8 @@ public sealed class AppPaths
     public string UpdateDir => Path.Combine(Root, "update");
     /// <summary>1.5.0: Tarkov Wiki location thumbnails for quest-marker hover.</summary>
     public string WikiCacheDir => Path.Combine(Root, "wiki-cache");
+    /// <summary>1.6.1: lazily fetched tarkov.dev item icons for highlighted-cell matching.</summary>
+    public string IconCacheDir => Path.Combine(Root, "icon-cache");
 
     private static string Sanitize(string s) => string.Concat(s.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_'));
 

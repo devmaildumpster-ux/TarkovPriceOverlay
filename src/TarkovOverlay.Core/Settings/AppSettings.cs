@@ -35,6 +35,11 @@ public sealed class AppSettings
 
     /// <summary>Auto-read on hover: no keypress; read when the mouse rests and a tooltip appears (default on).</summary>
     public bool AutoReadEnabled { get; set; } = true;
+    /// <summary>
+    /// 1.6.1: use the highlighted stash/loot cell (grid size + tarkov.dev icon) to break "Several possible
+    /// matches" ties and to reject a clearly wrong shape. Never overrides a verified full-name read. Default on.
+    /// </summary>
+    public bool IconImageMatching { get; set; } = true;
     public int? AutoDwellMs { get; set; }
     public int? AutoMaxTooltipWaitMs { get; set; }
     public const int DefaultAutoDwellMs = 350, DefaultAutoMaxTooltipWaitMs = 600;

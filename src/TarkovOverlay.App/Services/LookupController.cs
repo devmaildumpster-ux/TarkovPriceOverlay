@@ -30,6 +30,7 @@ public sealed class LookupController
     private readonly StackCountReader? _stackReader;
     private readonly TraderOfferReader? _offerReader;
     private readonly IconShortNameReader? _iconReader;
+    private readonly IItemIconSource? _iconImages;
     private readonly CursorCardWindow _card;
     private readonly Func<AppSettings> _settings;
     private readonly Func<Tracker> _tracker;
@@ -40,9 +41,9 @@ public sealed class LookupController
     public event Action<LookupReport>? Completed;
     public event Action<MatchResult>? CandidatesFound;
 
-    public LookupController(CatalogService catalog, HoverRecognizer recognizer, CursorCardWindow card, Func<AppSettings> settings, Func<Tracker> tracker, Dispatcher ui, StackCountReader? stackReader = null, TraderOfferReader? offerReader = null, IconShortNameReader? iconReader = null)
+    public LookupController(CatalogService catalog, HoverRecognizer recognizer, CursorCardWindow card, Func<AppSettings> settings, Func<Tracker> tracker, Dispatcher ui, StackCountReader? stackReader = null, TraderOfferReader? offerReader = null, IconShortNameReader? iconReader = null, IItemIconSource? iconImages = null)
     {
-        _stackReader = stackReader; _offerReader = offerReader; _iconReader = iconReader;
+        _stackReader = stackReader; _offerReader = offerReader; _iconReader = iconReader; _iconImages = iconImages;
         _catalog = catalog; _recognizer = recognizer; _card = card; _settings = settings; _tracker = tracker; _ui = ui;
     }
 
@@ -180,17 +181,30 @@ public sealed class LookupController
                     $"{a.Read.Engine}@{a.Read.Scale:0.##}× [{string.Join(" / ", a.Read.Lines.Select(l => l.Length > 80 ? l[..80] : l))}] → {a.Match.Kind}{(a.Match.Repair is { Length: > 0 } r ? " (" + r + ")" : "")}"));
             if (Stale()) { summary += " (discarded: cursor moved or mode changed during recognition)"; return; }
 
+            // 1.6.1: locate the highlighted stash/loot cell so short-name OCR and icon-image matching
+            // both look at the item under the cursor (a 1×1 bullet, not the 4×2 rifle above it).
+            HighlightedCell? highlighted = null;
+            try
+            {
+                var cap0 = img; var tip0 = det.Best!.Interior; var cr0 = capRect; int monH0 = monitor.Bounds.Height;
+                highlighted = await Task.Run(() => HighlightedCellLocator.Locate(cap0, origin.X - cr0.X, origin.Y - cr0.Y, tip0, monH0), cts.Token);
+                if (highlighted != null)
+                    summary += $" · cell {highlighted.CellsWide}×{highlighted.CellsTall} @ {highlighted.Bounds.Width}×{highlighted.Bounds.Height}px";
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { summary += " · cell locate error: " + ex.Message; }
+
             // 1.3.1: when the tooltip name is not a verified unique match, read the short name painted on
             // the item icon and use it to resolve a Possible match / Several card (never overrides Verified).
             if (_iconReader != null && outcome.Result.Kind != MatchKind.Verified)
             {
                 var cap = img; var tip = det.Best!.Interior; var cr = capRect; int monH = monitor.Bounds.Height;
                 var snap = Snapshot?.Invoke(origin);
+                var cell = highlighted;
                 try
                 {
                     var icon = await Task.Run(() => _iconReader.ReadBestAsync(cap, origin.X - cr.X, origin.Y - cr.Y, tip,
                         snap?.Image, snap is null ? 0 : snap.Cursor.X - snap.Rect.X, snap is null ? 0 : snap.Cursor.Y - snap.Rect.Y,
-                        snap?.Tooltip?.Offset(-snap.Rect.X, -snap.Rect.Y), monH, cts.Token));
+                        snap?.Tooltip?.Offset(-snap.Rect.X, -snap.Rect.Y), monH, cts.Token, cell));
                     var before = outcome.Result;
                     var after = IconShortNameTiebreaker.Apply(ctx.Items, before, icon.Texts);
                     summary += $" · icon [{string.Join(" | ", icon.Texts)}] ({icon.Note}) → {after.Kind}"
@@ -202,6 +216,24 @@ public sealed class LookupController
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException) { summary += " · icon error: " + ex.Message; }
+                if (Stale()) { summary += " (discarded: cursor moved)"; return; }
+            }
+
+            // 1.6.1: cell size + lazy icon-image matching. Never overrides a verified unique full name.
+            if (_settings().IconImageMatching && outcome.Result.Kind != MatchKind.Verified)
+            {
+                try
+                {
+                    var before = outcome.Result;
+                    var after = await IconVisualTiebreaker.ApplyAsync(before, highlighted, _iconImages, enabled: true, cts.Token).ConfigureAwait(false);
+                    summary += after.Repair is { Length: > 0 } vr ? $" · {vr} → {after.Kind}" : $" · icon image → {after.Kind}";
+                    if (after != before)
+                    {
+                        outcome = new RecognitionOutcome(after, outcome.Attempts, outcome.Elapsed, outcome.Notes.Append(after.Repair ?? "icon image").ToList());
+                        summary += after.Single is { } got ? $" '{got.Name}'" : "";
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { summary += " · icon image error: " + ex.Message; }
                 if (Stale()) { summary += " (discarded: cursor moved)"; return; }
             }
 

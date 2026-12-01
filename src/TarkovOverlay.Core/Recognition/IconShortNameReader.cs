@@ -19,24 +19,28 @@ public sealed class IconShortNameReader
     private readonly IReadOnlyList<IOcrEngine> _engines;
     public IconShortNameReader(params IOcrEngine?[] engines) => _engines = engines.Where(e => e != null).Select(e => e!).ToList();
 
-    public async Task<IconNameReading> ReadAsync(RgbImage capture, int cursorX, int cursorY, PixelRect? tooltip, int screenHeight, CancellationToken ct)
+    public async Task<IconNameReading> ReadAsync(RgbImage capture, int cursorX, int cursorY, PixelRect? tooltip, int screenHeight, CancellationToken ct, HighlightedCell? highlighted = null)
     {
-        var loc = IconShortNameLocator.Locate(capture, cursorX, cursorY, tooltip, StackCountLocator.NominalPitch(screenHeight));
+        var loc = highlighted != null
+            ? IconShortNameLocator.LocateInCell(capture, highlighted.Bounds, highlighted.Pitch, tooltip)
+            : IconShortNameLocator.Locate(capture, cursorX, cursorY, tooltip, StackCountLocator.NominalPitch(screenHeight));
         if (!loc.Ok) return IconNameReading.None(loc.Note);
         return await ReadBandsAsync(loc, ct).ConfigureAwait(false);
     }
 
     /// <summary>Prefers a clean pre-tooltip frame, then the lookup capture.</summary>
     public async Task<IconNameReading> ReadBestAsync(RgbImage capture, int cursorX, int cursorY, PixelRect? tooltip,
-        RgbImage? before, int beforeCursorX, int beforeCursorY, PixelRect? beforeTooltip, int screenHeight, CancellationToken ct)
+        RgbImage? before, int beforeCursorX, int beforeCursorY, PixelRect? beforeTooltip, int screenHeight, CancellationToken ct,
+        HighlightedCell? highlighted = null)
     {
         IconNameReading? early = null;
         if (before != null)
         {
-            early = await ReadAsync(before, beforeCursorX, beforeCursorY, beforeTooltip, screenHeight, ct).ConfigureAwait(false);
+            // Pre-tooltip frames have no name box yet; still prefer the highlighted footprint when we know it.
+            early = await ReadAsync(before, beforeCursorX, beforeCursorY, beforeTooltip, screenHeight, ct, highlighted).ConfigureAwait(false);
             if (early.Texts.Count > 0) return early with { Note = early.Note + " (pre-tooltip frame)" };
         }
-        var live = await ReadAsync(capture, cursorX, cursorY, tooltip, screenHeight, ct).ConfigureAwait(false);
+        var live = await ReadAsync(capture, cursorX, cursorY, tooltip, screenHeight, ct, highlighted).ConfigureAwait(false);
         if (live.Texts.Count == 0 && early != null) return live with { Note = $"{live.Note}; pre-tooltip frame: {early.Note}" };
         return live;
     }

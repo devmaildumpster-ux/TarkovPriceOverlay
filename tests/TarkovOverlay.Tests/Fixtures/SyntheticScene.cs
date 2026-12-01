@@ -113,4 +113,51 @@ public sealed class SyntheticScene
             for (int k = 0; k < columns; k++)
                 Image.Set(left ? k : Image.Width - 1 - k, y, 0, 0, 0);
     }
+
+    /// <summary>1.6.1: a stash-style grid over a dark background (no random item fill).</summary>
+    public int DrawStashGrid(int pitch, byte lineR = 70, byte lineG = 72, byte lineB = 70)
+    {
+        int p = S(pitch);
+        for (int x = 0; x < Image.Width; x += p)
+            for (int y = 0; y < Image.Height; y++) Image.Set(x, y, lineR, lineG, lineB);
+        for (int y = 0; y < Image.Height; y += p)
+            for (int x = 0; x < Image.Width; x++) Image.Set(x, y, lineR, lineG, lineB);
+        return p;
+    }
+
+    /// <summary>Fills a w×h cell footprint and optionally paints a short name and a stack / caliber label.</summary>
+    public PixelRect DrawItemFootprint(int cellX, int cellY, int pitch, int cellsW, int cellsH, byte r, byte g, byte b,
+        string? shortName = null, string? bottomLeft = null, string? bottomRight = null, bool highlight = false)
+    {
+        var bounds = new PixelRect(cellX, cellY, pitch * cellsW, pitch * cellsH);
+        var inner = new PixelRect(bounds.X + 1, bounds.Y + 1, bounds.Width - 1, bounds.Height - 1);
+        byte add = highlight ? (byte)28 : (byte)0;
+        Image.Fill(inner, (byte)Math.Min(255, r + add), (byte)Math.Min(255, g + add), (byte)Math.Min(255, b + add));
+        if (!string.IsNullOrEmpty(shortName))
+            DrawText(bounds.Right - 3 - TextWidth(shortName, 1), bounds.Y + 2, shortName, 1, 230);
+        if (!string.IsNullOrEmpty(bottomLeft))
+            DrawText(bounds.X + 3, bounds.Bottom - 10, bottomLeft, 1, 220);
+        if (!string.IsNullOrEmpty(bottomRight))
+            DrawText(bounds.Right - 3 - TextWidth(bottomRight, 1), bounds.Bottom - 10, bottomRight, 1, 220);
+        return bounds;
+    }
+
+    /// <summary>A small brass / tipped bullet in the centre of a 1×1 cell (tip colour is the last argument).</summary>
+    public void DrawBullet(PixelRect cell, byte bodyR, byte bodyG, byte bodyB, byte tipR, byte tipG, byte tipB)
+    {
+        int cx = cell.X + cell.Width / 2, cy = cell.Y + cell.Height / 2 + 2;
+        int bodyW = Math.Max(6, cell.Width / 5), bodyH = Math.Max(14, cell.Height / 2);
+        int tipH = Math.Max(6, cell.Height / 6);
+        Image.Fill(new PixelRect(cx - bodyW / 2, cy - bodyH / 2 + tipH / 2, bodyW, bodyH - tipH / 2), bodyR, bodyG, bodyB);
+        Image.Fill(new PixelRect(cx - bodyW / 2, cy - bodyH / 2, bodyW, tipH), tipR, tipG, tipB);
+    }
+
+    /// <summary>A dark horizontal rifle silhouette spanning a multi-cell footprint (not a 1×1 bullet).</summary>
+    public void DrawRifleSilhouette(PixelRect footprint, byte r, byte g, byte b)
+    {
+        int y = footprint.Y + footprint.Height / 3;
+        int h = Math.Max(8, footprint.Height / 5);
+        Image.Fill(new PixelRect(footprint.X + 8, y, footprint.Width - 16, h), r, g, b);
+        Image.Fill(new PixelRect(footprint.X + 12, y + h, 10, footprint.Height / 3), r, g, b);
+    }
 }

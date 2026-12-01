@@ -265,6 +265,11 @@ public sealed class SettingsWindow : Window
             Ui.Text(" ms · wait for the tooltip up to ", 12, Theme.Muted),
             Choice(new[] { 300, 450, 600, 900, 1200, 1500 }, s.EffectiveAutoMaxTooltipWaitMs, v => { s.AutoMaxTooltipWaitMs = v; _h.Auto.Apply(); Saved($"auto-read tooltip wait {v}ms"); }),
             Ui.Text(" ms", 12, Theme.Muted)));
+        var iconMatch = Check("Match the highlighted item icon (cell size + picture) to break ties", s.IconImageMatching,
+            "On: the overlay looks at the highlighted stash/loot cell — its grid size and (for a short list of candidates) its picture, compared with tarkov.dev icons cached on disk — to break “Several possible matches” and to reject a clearly wrong shape (a 1×1 bullet vs a rifle). A verified full-name read is never overridden. Icons are fetched only for those candidates, never as a bulk download.");
+        iconMatch.Checked += (_, _) => { s.IconImageMatching = true; Saved("icon image matching = on"); };
+        iconMatch.Unchecked += (_, _) => { s.IconImageMatching = false; Saved("icon image matching = off"); };
+        p.Children.Add(iconMatch);
 
         p.Children.Add(Heading("Value colours (per inventory slot)"));
         foreach (var (tier, trader, flea) in new[]
