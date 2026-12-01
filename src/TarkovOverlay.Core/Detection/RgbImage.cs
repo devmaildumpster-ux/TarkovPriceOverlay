@@ -76,6 +76,23 @@ public sealed class RgbImage
     public RgbImage Scale(double factor) => Resize((int)Math.Round(Width * factor), (int)Math.Round(Height * factor));
 
     /// <summary>
+    /// 1.4.1: light margin around a cropped title so OCR on a tiny short-name panel (F-1, AI-2, MRE, CAT)
+    /// does not see letters touching the image edge. Filled with the top-left pixel unless a colour is given.
+    /// </summary>
+    public RgbImage Pad(int margin, byte? red = null, byte? green = null, byte? blue = null)
+    {
+        margin = Math.Max(0, margin);
+        if (margin == 0) return this;
+        var (R, G, B) = Get(0, 0);
+        byte pr = red ?? R, pg = green ?? G, pb = blue ?? B;
+        var dst = new RgbImage(Width + margin * 2, Height + margin * 2);
+        dst.Fill(new PixelRect(0, 0, dst.Width, dst.Height), pr, pg, pb);
+        for (int y = 0; y < Height; y++)
+            Buffer.BlockCopy(Bgra, y * Stride, dst.Bgra, ((y + margin) * dst.Width + margin) * 4, Stride);
+        return dst;
+    }
+
+    /// <summary>
     /// Tesseract preparation: grayscale, light lettering inverted to dark-on-light, contrast stretched,
     /// with a light margin so glyphs do not touch the image border.
     /// </summary>

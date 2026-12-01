@@ -29,8 +29,8 @@ public sealed record DetectionParams
     public int BorderMaxSpread { get; init; } = 28;    // neutral gray: max-min channel spread
     public int TextBrightMin { get; init; } = 140;     // bright neutral lettering
     public int TextMaxSpread { get; init; } = 48;
-    public int MinTextPixels { get; init; } = 25;
-    public double MinTextWidthFraction { get; init; } = 0.45; // a tooltip is fitted to its title
+    public int MinTextPixels { get; init; } = 16;          // 1.4.1: 3-letter titles ("Awl", "CAT", "CMS") can be ~16-24 px of ink
+    public double MinTextWidthFraction { get; init; } = 0.28; // 1.4.1: short padded titles ("F-1", "AI-2", "MRE") are narrower than a long fitted name
     public int MinVerticalPad { get; init; } = 2;      // text must not touch top/bottom edges
     public int MinClipPadding { get; init; } = 4;      // padding before a clipped side
     public int LineGap { get; init; } = 2;
@@ -114,10 +114,15 @@ public static class TooltipDetector
                 if (!inner.Contains(x, y)) dark[y * w + x] = false;
 
         // A drawn mouse pointer (white with a black outline) at the tip can bridge the tooltip's frame and join
-        // its interior to dark item art outside; the pointer's area never decides the tooltip's shape.
+        // its interior to dark item art outside. Only the pointer's own pixels are removed — clearing the whole
+        // 16×24 zone would split a short-name box (Awl, F-1, MRE) in half and drop it under MinWidth.
         var pointer = new PixelRect(cursorX - 2, cursorY - 2, p.CursorZoneW + 2, p.CursorZoneH + 2).Intersect(new PixelRect(0, 0, w, h));
         for (int y = pointer.Y; y < pointer.Bottom; y++)
-            for (int x = pointer.X; x < pointer.Right; x++) dark[y * w + x] = false;
+            for (int x = pointer.X; x < pointer.Right; x++)
+            {
+                var (R, G, B) = img.Get(x, y);
+                if (IsPointerPixel(R, G, B)) dark[y * w + x] = false;
+            }
 
         var considered = new List<TooltipCandidate>();
         foreach (var (rect, count) in Components(dark, w, h, p))
@@ -150,10 +155,19 @@ public static class TooltipDetector
             for (int x = zone.X; x < zone.Right; x++)
             {
                 var (R, G, B) = crop.Get(x, y);
-                int mn = Math.Min(R, Math.Min(G, B)), mx = Math.Max(R, Math.Max(G, B));
-                if (mx <= 8 || mn >= 240) crop.Set(x, y, bg.R, bg.G, bg.B);
+                if (IsPointerPixel(R, G, B)) crop.Set(x, y, bg.R, bg.G, bg.B);
             }
         return crop;
+    }
+
+    /// <summary>
+    /// Pure white body or pure black outline of the drawn mouse pointer. Title lettering next to the
+    /// tip (short names under a 16×24 pointer zone) must not be ignored just for sitting in that rectangle.
+    /// </summary>
+    internal static bool IsPointerPixel(byte r, byte g, byte b)
+    {
+        int mn = Math.Min(r, Math.Min(g, b)), mx = Math.Max(r, Math.Max(g, b));
+        return mx <= 8 || mn >= 240;
     }
 
     private static DetectionResult NotFound(IReadOnlyList<TooltipCandidate> c) =>
@@ -204,9 +218,15 @@ public static class TooltipDetector
         if (r.Width < p.MinWidth || r.Height < p.MinHeight) return null; // too small to be worth reporting
         TooltipCandidate Reject(string why, Sides clip = Sides.None, PixelRect tb = default, int lines = 0) => new(r, tb, lines, clip, false, why, 0);
         if (r.Height > p.MaxHeight) return Reject("too tall");
-        // The pointer zone was cleared from the dark mask; don't count it against a small tooltip it overlaps.
-        var ptr = new PixelRect(cx - 2, cy - 2, p.CursorZoneW + 2, p.CursorZoneH + 2).Intersect(r);
-        long area = (long)r.Width * r.Height - (ptr.IsEmpty ? 0 : (long)ptr.Width * ptr.Height);
+        // Pointer body/outline pixels are not in the dark mask; don't count them against a small tooltip.
+        int ptrPx = 0;
+        for (int y = r.Y; y < r.Bottom; y++)
+            for (int x = r.X; x < r.Right; x++)
+            {
+                var (pr, pg, pb) = img.Get(x, y);
+                if (IsPointerPixel(pr, pg, pb)) ptrPx++;
+            }
+        long area = (long)r.Width * r.Height - ptrPx;
         double coverage = area <= 0 ? 0 : (double)darkCount / area;
         if (coverage < p.MinCoverage) return Reject($"dark coverage {coverage:P0} below threshold");
 
@@ -226,8 +246,9 @@ public static class TooltipDetector
         for (int y = r.Y; y < r.Bottom; y++)
             for (int x = r.X; x < r.Right; x++)
             {
-                if (cursorZone.Contains(x, y)) continue;
                 var (R, G, B) = img.Get(x, y);
+                // Only skip the painted pointer itself — not the short title sitting in the same 16×24 zone.
+                if (cursorZone.Contains(x, y) && IsPointerPixel(R, G, B)) continue;
                 int mn = Math.Min(R, Math.Min(G, B)), mx = Math.Max(R, Math.Max(G, B));
                 bool neutral = mn >= p.TextBrightMin && mx - mn <= p.TextMaxSpread;
                 bool color = !neutral && mx >= p.ColorTextBrightMin && mx - mn > p.TextMaxSpread;

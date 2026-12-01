@@ -88,7 +88,7 @@ public class TesseractTests
         if (engine == null) { _out.WriteLine("Tesseract native runtime unavailable on this machine; OCR half skipped."); return; }
         var panel = img.Crop(det.Best!.Interior);
         var outcome = await new HoverRecognizer(null, engine).RecognizeAsync(panel, LiveCatalog.RegularContext.Items, default);
-        var read = outcome.Attempts.Single().Read;
+        var read = outcome.Attempts.Last().Read;
         _out.WriteLine($"{file}: '{read.Text}' in {read.Elapsed.TotalMilliseconds:0} ms -> {outcome.Result.Kind} {outcome.Result.Single?.Name}");
         // Priority: never a wrong automatic identification; the right item must at least be suggested.
         if (outcome.Result.Kind == MatchKind.Verified) Assert.Equal(expectedId, outcome.Result.Single!.Id);

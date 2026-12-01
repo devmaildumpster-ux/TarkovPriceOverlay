@@ -57,6 +57,25 @@ FIX: SCAV EXIT LIST MARKS SHORT NAMES (GATE 3) AND DOUBLE-O IS RELIABLE
   enlarged crop (not just the filtered copy), and treats common look-alikes in short codes (ZB-014 read as
   70-014) as a match. The capture is a little taller so the last transit rows are not clipped.
 
+FIX: SHORT NAMES SHOW A CARD (LARGER SCAN, NARROW TOOLTIPS)
+- Hovering a short item name (Bolts, Awl, Soap, F-1, AI-2, MRE, CAT, CMS, Milk, MP5, TT, …) sometimes
+  showed no card even though the tooltip was on screen. Three things piled up:
+  - The screenshot around the cursor only looked 125 px above and 245 px to the left, so a small
+    tooltip sitting above a stash or flea cell, or slightly off to the side, was never captured.
+  - A very narrow box (about 35–70 px wide) could be thrown out because its short title did not fill
+    enough of the box, or because the mouse pointer's 16×24 zone sat on top of the letters and the
+    overlay ignored every pixel in that rectangle — including the name.
+  - A 2-letter read such as "F-1", "TT", "PM" or "5-7" (the compact form is only two characters)
+    was discarded before the overlay could use it as an exact short name.
+- The overlay now:
+  - Looks 200 px above, 300 px left, 520 px right and 280 px below the cursor on the first pass
+    (820×480), and retries in a taller 1200×500 window (220 px above) if needed.
+  - Accepts narrow, padded short-name boxes, keeps title lettering that sits next to the pointer,
+    and adds a margin plus extra 3×/4× reads when the cropped title is tiny.
+  - Turns an exact 2-letter catalog short name into a card, but never for HUD words such as OK,
+    Buy, All, PvE, PMC, LVL, EXP, KG, RUB, USD or EUR.
+
+
 ALSO
 - Includes everything from 1.0.1–1.4.0 (quest & hideout flags, icon tiebreaker, exit-list fix, ammo chart,
   Update now, update check, …).

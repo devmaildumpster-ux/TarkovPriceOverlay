@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using TarkovOverlay.Core.Detection;
+using TarkovOverlay.Core.Geometry;
 using TarkovOverlay.Core.Matching;
 using TarkovOverlay.Core.Recognition;
 using TarkovOverlay.Core.Text;
@@ -68,12 +69,14 @@ public class TraderScreenTests
         var c = Get(file); var img = Load(file);
         if (file.Contains("wide"))
         {
-            // the auto-read probe uses the first (670-wide) capture: a left-opening tooltip is clipped there and
-            // must report ClippedNeedsWider (the probe treats that as "tooltip present"; the lookup retries wide).
+            // the auto-read probe uses the first capture: a left-opening tooltip may be clipped there and
+            // must report ClippedNeedsWider or Found (the probe treats both as "tooltip present"; the lookup retries wide).
             int s(double v) => (int)Math.Round(v * c.Scale);
-            var first = new PixelRect(c.Cx - s(245), c.Cy - s(125), s(670), s(360));
+            var first = new PixelRect(c.Cx - s(CaptureGeometry.FirstLeftDip), c.Cy - s(CaptureGeometry.FirstAboveDip),
+                s(CaptureGeometry.FirstWidthDip), s(CaptureGeometry.FirstHeightDip));
+            first = first.Intersect(new PixelRect(0, 0, img.Width, img.Height));
             img = img.Crop(first);
-            var r = TooltipDetector.Detect(img, s(245), s(125), c.Scale, wideRetry: false);
+            var r = TooltipDetector.Detect(img, c.Cx - first.X, c.Cy - first.Y, c.Scale, wideRetry: false);
             Assert.NotEqual(DetectionStatus.NotFound, r.Status);
             return;
         }

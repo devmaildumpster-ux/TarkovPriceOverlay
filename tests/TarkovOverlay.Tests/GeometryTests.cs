@@ -11,33 +11,46 @@ public class GeometryTests
         new(new PixelRect(x, y, w, h), new PixelRect(x, y, w, h - (int)(taskbar * dpi)), dpi);
 
     [Fact]
-    public void FirstCapture_At100Percent_Is670x360_From245Left125Above()
+    public void FirstCapture_At100Percent_Is820x480_From300Left200Above()
     {
         var m = Mon(0, 0, 1920, 1080, 1.0);
-        Assert.Equal(new PixelRect(755, 375, 670, 360), CaptureGeometry.First(1000, 500, m));
+        Assert.Equal(new PixelRect(700, 300, 820, 480), CaptureGeometry.First(1000, 500, m));
+    }
+
+    [Fact]
+    public void FirstCapture_ReachesShortTooltipOffsetFromCursor()
+    {
+        var m = Mon(0, 0, 1920, 1080, 1.0);
+        var r = CaptureGeometry.First(1000, 500, m);
+        // 1.4.0 only looked 125 px above and 245 px left — a short tooltip above a large cell was missed.
+        Assert.True(r.Contains(1000, 500 - 180));
+        Assert.True(r.Contains(1000 - 280, 500));
+        Assert.True(r.Contains(1000 + 500, 500));
+        Assert.True(r.Contains(1000, 500 + 260));
+        Assert.False(r.Contains(1000, 500 - 201)); // just outside the new window
     }
 
     [Theory]
-    [InlineData(1.25, 838, 450)]
-    [InlineData(1.5, 1005, 540)]
+    [InlineData(1.25, 1025, 600)]
+    [InlineData(1.5, 1230, 720)]
     public void FirstCapture_ScalesWithDpi(double dpi, int w, int h)
     {
         var m = Mon(0, 0, 3840, 2160, dpi);
         var r = CaptureGeometry.First(2000, 1000, m);
         Assert.Equal(w, r.Width);
         Assert.Equal(h, r.Height);
-        Assert.Equal(2000 - (int)Math.Round(245 * dpi), r.X);
-        Assert.Equal(1000 - (int)Math.Round(125 * dpi), r.Y);
+        Assert.Equal(2000 - (int)Math.Round(CaptureGeometry.FirstLeftDip * dpi), r.X);
+        Assert.Equal(1000 - (int)Math.Round(CaptureGeometry.FirstAboveDip * dpi), r.Y);
     }
 
     [Fact]
     public void WideCapture_IsCenteredOnCursor_AndClampedToMonitor()
     {
         var m = Mon(0, 0, 1920, 1080, 1.0);
-        Assert.Equal(new PixelRect(470, 375, 1060, 360), CaptureGeometry.Wide(1000, 500, m));
+        Assert.Equal(new PixelRect(400, 280, 1200, 500), CaptureGeometry.Wide(1000, 500, m));
         var nearRight = CaptureGeometry.Wide(1900, 500, m);
         Assert.Equal(1920, nearRight.Right);
-        Assert.Equal(1370, nearRight.X);
+        Assert.Equal(1300, nearRight.X);
     }
 
     [Fact]
@@ -45,10 +58,10 @@ public class GeometryTests
     {
         var left = Mon(-1920, -200, 1920, 1080, 1.0);
         var r = CaptureGeometry.First(-100, -150, left);
-        Assert.Equal(-345, r.X);
+        Assert.Equal(-400, r.X);
         Assert.Equal(-200, r.Y);              // clamped to the monitor top
         Assert.Equal(0, r.Right);             // clamped to the monitor's right edge (x = 0)
-        Assert.True(r.Width < 670);
+        Assert.True(r.Width < CaptureGeometry.FirstWidthDip);
     }
 
     [Fact]

@@ -34,8 +34,9 @@ public sealed record RecognitionOutcome(MatchResult Result, IReadOnlyList<ReadAt
 
 /// <summary>
 /// Hybrid OCR order (section 5): Windows 2× → Windows 1.5× → Tesseract 3× → Windows up to 4× (only when no
-/// credible full name yet). Conflicting credible reads become a choice; a later read clarifies an earlier
-/// ambiguous one only when all credible reads are compatible.
+/// credible full name yet). A narrow/short title panel is padded and also gets a 3× Windows pass and a
+/// 4× Tesseract pass so tiny names (F-1, AI-2, MRE, CAT, CMS) stay readable. Conflicting credible reads
+/// become a choice; a later read clarifies an earlier ambiguous one only when all credible reads are compatible.
 /// </summary>
 public sealed class HoverRecognizer
 {
@@ -46,6 +47,16 @@ public sealed class HoverRecognizer
     {
         _windows = windows; _tesseract = tesseract;
     }
+
+    /// <summary>A tooltip this small (DIPs/pixels of the cropped title) needs extra padding and scale.</summary>
+    public const int SmallPanelWidth = 100, SmallPanelHeight = 40, SmallPanelPad = 8;
+
+    public static bool IsSmallTitlePanel(int width, int height) =>
+        width < SmallPanelWidth || height < SmallPanelHeight;
+
+    /// <summary>Adds a dark margin around a short-name crop so letters do not touch the OCR image edge.</summary>
+    public static RgbImage PrepareForOcr(RgbImage panel) =>
+        IsSmallTitlePanel(panel.Width, panel.Height) ? panel.Pad(SmallPanelPad) : panel;
 
     public static (int W, int H) ScaledSize(int w, int h, double scale, int? maxDim)
     {
@@ -62,6 +73,9 @@ public sealed class HoverRecognizer
         var winSizes = new List<(int, int)>();
         bool winOk = _windows?.IsAvailable == true;
         bool tessOk = _tesseract?.IsAvailable == true;
+        bool small = IsSmallTitlePanel(panel.Width, panel.Height);
+        panel = PrepareForOcr(panel);
+        if (small) notes.Add($"small title panel: padded {SmallPanelPad}px and extra 3×/4× reads");
         if (!winOk) notes.Add("Windows OCR unavailable: " + (_windows?.UnavailableReason ?? "not configured"));
         if (!tessOk) notes.Add("Tesseract unavailable: " + (_tesseract?.UnavailableReason ?? "not configured"));
 
@@ -77,9 +91,15 @@ public sealed class HoverRecognizer
             return m;
         }
 
-        // 1. Windows 2×
+        // 1. Windows 2× (3× first on a tiny short-name panel)
         if (winOk)
         {
+            if (small)
+            {
+                winSizes.Add(ScaledSize(panel.Width, panel.Height, 3.0, _windows!.MaxImageDimension));
+                var m0 = await Run(_windows, 3.0).ConfigureAwait(false);
+                if (m0 is { Kind: MatchKind.Verified }) return Done(m0);
+            }
             winSizes.Add(ScaledSize(panel.Width, panel.Height, 2.0, _windows!.MaxImageDimension));
             var m1 = await Run(_windows, 2.0).ConfigureAwait(false);
             if (m1 is { Kind: MatchKind.Verified }) return Done(m1);
@@ -95,16 +115,22 @@ public sealed class HoverRecognizer
         var agg = Aggregate(attempts);
         if (agg is { Kind: MatchKind.Verified }) return Done(agg);
 
-        // 3. Tesseract 3× on the same panel
+        // 3. Tesseract 3× on the same panel (4× too when the crop is tiny)
         if (tessOk)
         {
             await Run(_tesseract!, 3.0).ConfigureAwait(false);
             agg = Aggregate(attempts);
             if (agg is { Kind: MatchKind.Verified }) return Done(agg);
+            if (small)
+            {
+                await Run(_tesseract!, 4.0).ConfigureAwait(false);
+                agg = Aggregate(attempts);
+                if (agg is { Kind: MatchKind.Verified }) return Done(agg);
+            }
         }
 
-        // 4. Larger Windows read only when no credible full-name match at all.
-        if (winOk && !attempts.Any(a => a.Match.IsCredibleFullName))
+        // 4. Larger Windows read when no credible full-name match yet, or always on a tiny panel.
+        if (winOk && (small || !attempts.Any(a => a.Match.IsCredibleFullName)))
         {
             var size = ScaledSize(panel.Width, panel.Height, 4.0, _windows!.MaxImageDimension);
             if (winSizes.Contains(size)) notes.Add("4× pass skipped (capped to an earlier size)");

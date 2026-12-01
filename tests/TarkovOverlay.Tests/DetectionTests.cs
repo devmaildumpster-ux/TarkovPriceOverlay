@@ -1,4 +1,5 @@
 using TarkovOverlay.Core.Detection;
+using TarkovOverlay.Core.Geometry;
 using TarkovOverlay.Tests.Fixtures;
 using Xunit;
 
@@ -74,18 +75,26 @@ public class DetectionTests
     public void TooltipBlockedByFirstCropBoundary_RetriesSuccessfullyInWiderCrop()
     {
         // Full desktop region; the first crop cuts the tooltip at its right edge, the wide crop contains it.
-        var desk = new SyntheticScene(1600, 400, 1.0, seed: 3);
-        int cursorX = 700, cursorY = 150;
-        var tip = desk.DrawTooltip(cursorX + 100, cursorY + 18, "WARTECH TV-109 + TV-106 CHEST RIG (A-TACS FG)");
-        Assert.True(tip.Right > cursorX - 245 + 670, "fixture must overflow the first crop");
+        int left = (int)CaptureGeometry.FirstLeftDip, width = (int)CaptureGeometry.FirstWidthDip;
+        int above = (int)CaptureGeometry.FirstAboveDip, height = (int)CaptureGeometry.FirstHeightDip;
+        int wideW = (int)CaptureGeometry.WideWidthDip, wideH = (int)CaptureGeometry.WideHeightDip, wideAbove = (int)CaptureGeometry.WideAboveDip;
+        var desk = new SyntheticScene(1920, 800, 1.0, seed: 3);
+        int cursorX = 700, cursorY = 250;
+        // Hang ~50 px past the first crop, but stay inside the wide retry (only ~80 px wider on the right).
+        const string name = "WARTECH TV-109 + TV-106 CHEST RIG (A-TACS FG)";
+        int boxW = desk.TextWidth(name, 2) + 2 * 7;
+        int firstRight = cursorX - left + width;
+        var tip = desk.DrawTooltip(firstRight - boxW + 50, cursorY + 18, name);
+        Assert.True(tip.Right > firstRight, "fixture must overflow the first crop");
+        Assert.True(tip.Right < cursorX + wideW / 2, "fixture must fit in the wide crop");
 
-        var first = new PixelRect(cursorX - 245, 25, 670, 360);
+        var first = new PixelRect(cursorX - left, cursorY - above, width, height);
         var firstImg = desk.Image.Crop(first);
-        var r1 = TooltipDetector.Detect(firstImg, 245, 125, 1.0, wideRetry: false);
+        var r1 = TooltipDetector.Detect(firstImg, left, above, 1.0, wideRetry: false);
         Assert.NotEqual(DetectionStatus.Found, r1.Status);
 
-        var wide = new PixelRect(cursorX - 530, 25, 1060, 360);
-        var r2 = TooltipDetector.Detect(desk.Image.Crop(wide), 530, 125, 1.0, wideRetry: true);
+        var wide = new PixelRect(cursorX - wideW / 2, cursorY - wideAbove, wideW, wideH);
+        var r2 = TooltipDetector.Detect(desk.Image.Crop(wide), wideW / 2, wideAbove, 1.0, wideRetry: true);
         Assert.Equal(DetectionStatus.Found, r2.Status);
         Assert.Equal(tip.Offset(-wide.X, -wide.Y), r2.Best!.Interior);
     }

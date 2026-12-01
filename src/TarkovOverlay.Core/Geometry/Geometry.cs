@@ -8,17 +8,21 @@ public readonly record struct MonitorSnapshot(PixelRect Bounds, PixelRect WorkAr
 /// <summary>Capture rectangles defined in DIPs at 100% and converted to physical pixels for the cursor's monitor.</summary>
 public static class CaptureGeometry
 {
-    public const double FirstWidthDip = 670, FirstHeightDip = 360, FirstLeftDip = 245, FirstAboveDip = 125;
-    public const double WideWidthDip = 1060, WideHeightDip = 360;
+    // 1.4.1: first/wide crops look farther above, beside and below the cursor so a short, narrow
+    // tooltip (Bolts, Awl, F-1, MRE, CAT, CMS) that sits on a large stash/flea cell, or slightly
+    // offset from the pointer, is still in the screenshot. Detection still scores by frame,
+    // coverage and distance, so unrelated UI farther away is not preferred.
+    public const double FirstWidthDip = 820, FirstHeightDip = 480, FirstLeftDip = 300, FirstAboveDip = 200;
+    public const double WideWidthDip = 1200, WideHeightDip = 500, WideAboveDip = 220;
 
     public static PixelRect First(int cursorX, int cursorY, MonitorSnapshot m) =>
         Build(cursorX - Px(FirstLeftDip, m), cursorY - Px(FirstAboveDip, m), Px(FirstWidthDip, m), Px(FirstHeightDip, m), m);
 
-    /// <summary>Wider retry crop, centred horizontally on the cursor (long names / tooltips opening left).</summary>
+    /// <summary>Wider and taller retry crop, centred horizontally on the cursor (long names / tooltips opening left or higher).</summary>
     public static PixelRect Wide(int cursorX, int cursorY, MonitorSnapshot m)
     {
         int w = Px(WideWidthDip, m);
-        return Build(cursorX - w / 2, cursorY - Px(FirstAboveDip, m), w, Px(WideHeightDip, m), m);
+        return Build(cursorX - w / 2, cursorY - Px(WideAboveDip, m), w, Px(WideHeightDip, m), m);
     }
 
     public static int Px(double dip, MonitorSnapshot m) => (int)Math.Round(dip * m.DpiScale);

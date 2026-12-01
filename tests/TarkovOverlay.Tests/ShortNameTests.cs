@@ -70,7 +70,7 @@ public class ShortNameTests
     [MemberData(nameof(Files))]
     public void AutoReadProbe_SeesTheSmallTooltip(string file)
     {
-        // The auto-read probe captures the same 670x360 region (cursor at 245,125) and only needs "a tooltip is there".
+        // The auto-read probe captures the first-capture region (cursor at the fixture origin) and only needs "a tooltip is there".
         var c = Get(file);
         Assert.Equal(DetectionStatus.Found, TooltipDetector.Detect(Load(file), c.Cx, c.Cy, c.Scale, wideRetry: false).Status);
         Assert.True(c.Box.Y > 0, "fixture tooltip lies inside the first capture");

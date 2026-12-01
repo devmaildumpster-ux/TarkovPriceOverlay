@@ -121,10 +121,17 @@ public sealed class ItemIndex
     public MatchResult Match(string ocrText)
     {
         var norm = NameNormalizer.Normalize(ocrText);
-        if (NameNormalizer.Compact(norm).Length < 3) return MatchResult.NoMatch(ocrText);
+        var compact = NameNormalizer.Compact(norm);
+        if (compact.Length < 2) return MatchResult.NoMatch(ocrText);
+        // 1.4.1: HUD chrome must never become a card, even if it collides with a short name (RUB/USD/EUR).
+        if (IsUiChrome(compact)) return MatchResult.NoMatch(ocrText);
 
         var literal = ExactFull(norm);
         if (literal.Count > 0) return Full(literal, ocrText, null, 0);
+
+        // 2-glyph reads ("F-1", "TT", "PM", "5-7") are too short for fuzzy search, but an exact
+        // unique (or shared) catalog short name should still offer a card.
+        if (compact.Length < 3) return ShortNameSuggestion(compact, ocrText);
 
         // Stage 1: unit/number repairs (every combination of applicable rules).
         var unitVariants = OcrRepairs.UnitVariants(norm);
@@ -254,19 +261,40 @@ public sealed class ItemIndex
             ? new MatchResult(MatchKind.Verified, hits, text, repair, stage)
             : new MatchResult(MatchKind.Conflict, hits, text, repair ?? "identical catalog names", stage);
 
+    /// <summary>
+    /// HUD / inventory chrome that OCR can pick up as a 2–4 letter "title". Never shown as a card,
+    /// even when the compact form matches a catalog short name (Roubles = RUB, Dollars = USD, Euros = EUR).
+    /// </summary>
+    internal static readonly HashSet<string> UiChromeTokens = new(StringComparer.Ordinal)
+    {
+        "ok", "all", "buy", "sell", "pve", "pvp", "pmc", "scav",
+        "lvl", "exp", "kg", "rub", "usd", "eur",
+        "yes", "no", "off", "max", "min", "fps", "hud",
+    };
+
+    internal static bool IsUiChrome(string compact) =>
+        compact.Length is >= 2 and <= 4 && UiChromeTokens.Contains(compact);
+
+    /// <summary>Exact short-name hit only (no fuzzy). Used for 2-glyph reads and as the first Suggest step.</summary>
+    private MatchResult ShortNameSuggestion(string compact, string originalText)
+    {
+        if (!_byShort.TryGetValue(compact, out var shorts)) return MatchResult.NoMatch(originalText);
+        var distinct = shorts.Where(s => !s.IsPreset).ToList();
+        if (distinct.Count == 1) return new MatchResult(MatchKind.PossibleStrong, distinct, originalText, "exact short name");
+        if (distinct.Count > 1) return new MatchResult(MatchKind.Several, distinct.Take(12).ToList(), originalText, "shared short name");
+        return MatchResult.NoMatch(originalText);
+    }
+
     /// <summary>Approximate suggestions only (never an automatic identification).</summary>
     public MatchResult Suggest(string normalized, string originalText)
     {
         var q = NameNormalizer.Compact(normalized);
         if (q.Length < 3) return MatchResult.NoMatch(originalText);
+        if (IsUiChrome(q)) return MatchResult.NoMatch(originalText);
 
         // Exact unique short name -> strong possible match.
-        if (_byShort.TryGetValue(q, out var shorts))
-        {
-            var distinct = shorts.Where(s => !s.IsPreset).ToList();
-            if (distinct.Count == 1) return new MatchResult(MatchKind.PossibleStrong, distinct, originalText, "exact short name");
-            if (distinct.Count > 1) return new MatchResult(MatchKind.Several, distinct.Take(12).ToList(), originalText, "shared short name");
-        }
+        var exactShort = ShortNameSuggestion(q, originalText);
+        if (exactShort.Kind != MatchKind.None) return exactShort;
 
         // 1.2.4: distances on folded names, so OCR look-alikes (l/1, O/0, S/5…) don't count as differences.
         var fq = Fold(q);
