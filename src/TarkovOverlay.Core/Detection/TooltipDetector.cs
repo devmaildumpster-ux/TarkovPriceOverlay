@@ -335,6 +335,10 @@ public static class TooltipDetector
         // (ammo-type / short-name lettering on a 64 px grid) that happened to have a grey frame.
         if (r.Height <= 52 && lines <= 2 && vr <= 2.8) score += 220;
         double aspect = (double)Math.Min(r.Width, r.Height) / Math.Max(1, Math.Max(r.Width, r.Height));
+        // 1.6.2: a (near-)perfectly square 54px+ box is a stash cell, never a tooltip. With this overlay's own card (or any
+        // window) touching the real tooltip the real box is lost, and the grid cell next to the hovered one — grey grid
+        // lines as its "frame", a short-name label as its "text" — used to be accepted as the tooltip and OCR'd.
+        if (r.Height >= 54 && aspect >= 0.92) return Reject("looks like a stash cell (square), not a tooltip", clipped, tb, lines);
         if (r.Height >= 54 && aspect >= 0.72) score -= 280;
         return new TooltipCandidate(r, tb, lines, clipped, true, clipped == Sides.None ? "framed" : "edge-aligned", score)
         {

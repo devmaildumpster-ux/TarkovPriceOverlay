@@ -19,8 +19,9 @@ public sealed class IconShortNameReader
     private readonly IReadOnlyList<IOcrEngine> _engines;
     public IconShortNameReader(params IOcrEngine?[] engines) => _engines = engines.Where(e => e != null).Select(e => e!).ToList();
 
-    public async Task<IconNameReading> ReadAsync(RgbImage capture, int cursorX, int cursorY, PixelRect? tooltip, int screenHeight, CancellationToken ct, HighlightedCell? highlighted = null)
+    public async Task<IconNameReading> ReadAsync(RgbImage capture, int cursorX, int cursorY, PixelRect? tooltip, int screenHeight, CancellationToken ct, HighlightedCell? highlighted = null, IReadOnlyList<PixelRect>? ignore = null)
     {
+        capture = Blank(capture, ignore);
         var loc = highlighted != null
             ? IconShortNameLocator.LocateInCell(capture, highlighted.Bounds, highlighted.Pitch, tooltip)
             : IconShortNameLocator.Locate(capture, cursorX, cursorY, tooltip, StackCountLocator.NominalPitch(screenHeight));
@@ -31,7 +32,7 @@ public sealed class IconShortNameReader
     /// <summary>Prefers a clean pre-tooltip frame, then the lookup capture.</summary>
     public async Task<IconNameReading> ReadBestAsync(RgbImage capture, int cursorX, int cursorY, PixelRect? tooltip,
         RgbImage? before, int beforeCursorX, int beforeCursorY, PixelRect? beforeTooltip, int screenHeight, CancellationToken ct,
-        HighlightedCell? highlighted = null)
+        HighlightedCell? highlighted = null, IReadOnlyList<PixelRect>? ignore = null)
     {
         IconNameReading? early = null;
         if (before != null)
@@ -40,9 +41,21 @@ public sealed class IconShortNameReader
             early = await ReadAsync(before, beforeCursorX, beforeCursorY, beforeTooltip, screenHeight, ct, highlighted).ConfigureAwait(false);
             if (early.Texts.Count > 0) return early with { Note = early.Note + " (pre-tooltip frame)" };
         }
-        var live = await ReadAsync(capture, cursorX, cursorY, tooltip, screenHeight, ct, highlighted).ConfigureAwait(false);
+        var live = await ReadAsync(capture, cursorX, cursorY, tooltip, screenHeight, ct, highlighted, ignore).ConfigureAwait(false);
         if (live.Texts.Count == 0 && early != null) return live with { Note = $"{live.Note}; pre-tooltip frame: {early.Note}" };
         return live;
+    }
+
+    /// <summary>
+    /// 1.6.2: regions (capture coordinates) that belong to this overlay's own card, which may still be on screen while
+    /// the capture is taken (only the live capture is blanked; the pre-tooltip frame was taken with no card up). They are painted out on a copy so the card's text can never be read as an icon label.
+    /// </summary>
+    internal static RgbImage Blank(RgbImage img, IReadOnlyList<PixelRect>? ignore)
+    {
+        if (ignore == null || ignore.Count == 0) return img;
+        var copy = new RgbImage(img.Width, img.Height, (byte[])img.Bgra.Clone());
+        foreach (var r in ignore) copy.Fill(r, 20, 20, 20);
+        return copy;
     }
 
     public async Task<IconNameReading> ReadBandsAsync(IconNameLocateResult loc, CancellationToken ct)
@@ -80,6 +93,9 @@ public sealed class IconShortNameReader
         if (t.IndexOfAny(new[] { '₽', '$', '€', '£' }) >= 0) return null;
         var compact = NameNormalizer.Compact(t);
         if (compact.Length < 2 || compact.Length > 24) return null;
+        // 1.6.2: art strokes read as symbol soup or one repeated glyph; a label is mostly letters/digits.
+        int alnum = t.Count(char.IsLetterOrDigit), visible = t.Count(c => !char.IsWhiteSpace(c));
+        if (alnum < 2 || alnum < 0.7 * visible || compact.Distinct().Count() < 2) return null;
         return t.Trim();
     }
 }

@@ -1,0 +1,5 @@
+file	cursorX	cursorY	tipX	tipY	tipW	tipH	cardX	cardY	cardW	cardH
+topright.ppm.gz	241	163	247	119	182	28	0	0	0	0
+belowright.ppm.gz	241	163	255	183	182	28	0	0	0	0
+card.ppm.gz	241	163	247	119	182	28	227	145	270	150
+art.ppm.gz	241	163	355	21	182	28	0	0	0	0

@@ -59,6 +59,9 @@ public sealed class CursorCardWindow : Window
 
     public bool IsCardVisible => IsVisible;
 
+    /// <summary>1.6.2: where the card is (or was last) on screen, physical pixels; used to blank our own card out of captures.</summary>
+    public PixelRect PhysicalBounds => _physical;
+
     /// <summary>1.2.0: card opacity 0.4–1.0 (Settings… › Card opacity); applies at once, also to a visible card.</summary>
     public double CardOpacity
     {

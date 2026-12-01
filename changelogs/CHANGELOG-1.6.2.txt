@@ -1,0 +1,43 @@
+Tarkov Price Overlay 1.6.2 (applies over 1.0.0 – 1.6.1, self-contained build)
+
+INSTALL (update)
+From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
+1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
+2. Copy every file and folder in TarkovPriceOverlay-update-1.6.2.zip (including "licenses") into
+   <your install folder>\TarkovPriceOverlay\self-contained
+   and choose "Replace the files in the destination". Copy everything, not just the exe.
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.6.2.0).
+   Settings, tracked items, quest progress and map settings are kept.
+New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
+Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+FIX: "OBDOLBOS COCKTAIL INJECTOR" NO LONGER BECOMES THREE "(GREEN)" ITEMS
+- Hovering a 1×1 Obdolbos cocktail injector (the black framed tooltip clearly reading that name) could show
+  "Several possible matches": 26x75mm flare cartridge (Green), Balaclava (Green) and TerraGroup Labs
+  keycard (Green). "Green" is the short name of those 1×1 items (a 1×2 RSP-30 cartridge (Green) shares it and was
+  dropped by the cell-size check).
+- Three weaknesses stacked:
+  1. The tooltip was not read. When this overlay's own card still touched the tooltip's bottom border the
+     tooltip and card became one oversized dark blob and the real box was rejected; the detector then accepted
+     a neighbouring empty-looking stash cell (grey grid lines as its "frame", a short-name label as its
+     "title") as the tooltip and OCR'd that. The detector no longer accepts a perfectly square 54 px+ box
+     as a tooltip, and the card is given 110 ms (was 50) to leave the screen before the capture is taken.
+  2. With no readable tooltip the icon short-name reader took over. It turned any bright neutral pixels in the
+     top/bottom bands of the cell into "lettering" — including the syringe's own artwork and any of the
+     overlay card's white text — and OCR invented a word ("Green") out of the strokes. Bright strokes that are
+     taller than a glyph or larger than a glyph are now discarded before OCR, at least two glyph-sized
+     strokes are required, symbol-soup / single-repeated-character reads are dropped, and the area of the
+     overlay card (when it was visible at the start of the lookup) is blanked out of the capture.
+  3. The icon text was allowed to create a result on its own. If the tooltip had readable text but no
+     candidates, any exact short-name hit became "Several possible matches". An icon short name now has to be
+     plausibly the same item as the readable tooltip text (a shared word within a couple of edits, or a
+     broadly similar name); an unrelated one such as "Green" for "Obdolbos cocktail injector" is ignored. It
+     still resolves a failed or barely legible tooltip read, and a one-glyph slip needs at least 4 characters.
+- overlay.log now records, for every lookup: the tooltip box accepted (size, position, reason), what each OCR
+  pass read, the icon read, "guard: ..." for every icon text that was rejected and why, and "own card
+  blanked" when the card region was masked.
+
+ALSO
+- Includes everything from 1.0.1–1.6.1 (highlighted-cell icon recognition, FPS compass, quest log sync,
+  wiki hover pictures, map loot finder, close-name matching, short-name hover cards, exit-list and double-O fixes,
+  quest & hideout flags, icon short-name tiebreaker, ammo chart, self-update).

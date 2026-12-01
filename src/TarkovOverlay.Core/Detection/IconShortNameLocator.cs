@@ -79,6 +79,10 @@ public static class IconShortNameLocator
                     n++;
                 }
             }
+        // 1.6.2: drop bright item art (syringe barrels, gun silhouettes, large specular blobs) so only glyph-sized
+        // strokes reach OCR; Tesseract invents plausible words ("Green") out of art strokes.
+        n = RemoveArtComponents(bright, area.Width, area.Height, pitch, n, out int glyphs);
+        if (glyphs < 2) return;
         // A short label is a run of glyphs, not a few specular pixels on the art.
         int minPx = Math.Max(18, (pitch * pitch) / 90);
         if (n < minPx) return;
@@ -91,5 +95,49 @@ public static class IconShortNameLocator
                 if (bright[y * area.Width + x])
                     outImg.Set(x + pad, y + pad, 240, 240, 240);
         bands.Add(new IconNameBand(name, area, outImg));
+    }
+
+    /// <summary>
+    /// Connected bright strokes that cannot be lettering are cleared: tall as most of the band, or larger than a glyph.
+    /// Returns the remaining pixel count and how many glyph-sized components are left.
+    /// </summary>
+    internal static int RemoveArtComponents(bool[] bright, int w, int h, int pitch, int total, out int glyphs)
+    {
+        var seen = new bool[bright.Length];
+        var stack = new Stack<int>();
+        var comp = new List<int>();
+        int maxGlyphH = Math.Max(8, (int)(pitch * 0.55)), minGlyphH = Math.Max(3, (int)(pitch * 0.07));
+        int maxArea = Math.Max(120, (int)(pitch * pitch * 0.07));
+        glyphs = 0;
+        int remaining = total;
+        for (int start = 0; start < bright.Length; start++)
+        {
+            if (!bright[start] || seen[start]) continue;
+            comp.Clear(); stack.Push(start); seen[start] = true;
+            int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
+            while (stack.Count > 0)
+            {
+                int i = stack.Pop(); comp.Add(i);
+                int x = i % w, y = i / w;
+                x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y);
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                        int j = ny * w + nx;
+                        if (bright[j] && !seen[j]) { seen[j] = true; stack.Push(j); }
+                    }
+            }
+            int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+            bool tooBig = ch > maxGlyphH || comp.Count > maxArea || (cw > pitch * 0.6 && ch > pitch * 0.3);
+            if (tooBig)
+            {
+                foreach (var i in comp) bright[i] = false;
+                remaining -= comp.Count;
+            }
+            else if (ch >= minGlyphH) glyphs++;
+        }
+        return remaining;
     }
 }

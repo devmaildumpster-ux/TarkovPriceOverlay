@@ -139,10 +139,12 @@ public sealed class LookupController
                 summary = "no catalog";
                 return;
             }
+            PixelRect? cardGhost = null;
             if (_card.IsCardVisible)
             {
+                cardGhost = _card.PhysicalBounds; // 1.6.2: if the compositor is slow to drop it, never read its text as an icon label
                 _card.HideCard();
-                await Task.Delay(50); // let the compositor remove our card before capturing
+                await Task.Delay(110); // let the compositor remove our card before capturing (1.6.2: 50 ms was not always enough)
             }
 
             var img = await Task.Run(() => Desktop.Capture(first));
@@ -171,10 +173,11 @@ public sealed class LookupController
                 return;
             }
 
+            summary = $"tooltip {det.Best!.Interior.Width}x{det.Best.Interior.Height} at {det.Best.Interior.X},{det.Best.Interior.Y} ({det.Best.Reason}) · ";
             panel = TooltipDetector.CropPanel(img, det.Best!.TitlePanel, origin.X - capRect.X, origin.Y - capRect.Y, monitor.DpiScale);
             var p = panel;
             outcome = await Task.Run(() => _recognizer.RecognizeAsync(p, ctx.Items, cts.Token, det.Best!.TitleLines));
-            summary = $"{outcome.Result.Kind}: {outcome.Result.Items.FirstOrDefault()?.Name ?? outcome.Result.Text}"
+            summary += $"{outcome.Result.Kind}: {outcome.Result.Items.FirstOrDefault()?.Name ?? outcome.Result.Text}"
                 + (outcome.Result.Repair is { Length: > 0 } rep ? $" ({rep})" : "")
                 // 1.2.4: what each OCR pass read, so a "possible match" can be explained from overlay.log
                 + $" · title lines {det.Best?.TitleLines} · reads: " + string.Join(" | ", outcome.Attempts.Select(a =>
@@ -202,12 +205,13 @@ public sealed class LookupController
                 var cell = highlighted;
                 try
                 {
+                    var ignore = cardGhost is { } g ? new[] { g.Offset(-cr.X, -cr.Y) } : null;
                     var icon = await Task.Run(() => _iconReader.ReadBestAsync(cap, origin.X - cr.X, origin.Y - cr.Y, tip,
                         snap?.Image, snap is null ? 0 : snap.Cursor.X - snap.Rect.X, snap is null ? 0 : snap.Cursor.Y - snap.Rect.Y,
-                        snap?.Tooltip?.Offset(-snap.Rect.X, -snap.Rect.Y), monH, cts.Token, cell));
+                        snap?.Tooltip?.Offset(-snap.Rect.X, -snap.Rect.Y), monH, cts.Token, cell, ignore));
                     var before = outcome.Result;
-                    var after = IconShortNameTiebreaker.Apply(ctx.Items, before, icon.Texts);
-                    summary += $" · icon [{string.Join(" | ", icon.Texts)}] ({icon.Note}) → {after.Kind}"
+                    var after = IconShortNameTiebreaker.Apply(ctx.Items, before, icon.Texts, out var iconNotes);
+                    summary += $" · icon [{string.Join(" | ", icon.Texts)}] ({icon.Note}){(iconNotes.Length > 0 ? " · guard: " + iconNotes : "")}{(ignore != null ? " · own card blanked" : "")} → {after.Kind}"
                         + (after.Repair is { Length: > 0 } ir ? $" ({ir})" : "");
                     if (after != before)
                     {
