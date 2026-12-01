@@ -14,6 +14,8 @@ namespace TarkovOverlay.App.Map;
 
 public sealed record QuestMarker(string TaskId, string TaskName, string Trader, string Objective, ObjectiveSpot Spot, Color Color, bool Optional, bool Active, string? WikiLink = null, string ObjectiveId = "", bool Primary = false);
 public sealed record LootMarker(LootKind Kind, Vec3 Position, string Label, string Detail, Color Color);
+/// <summary>1.6.2: a Battle Pass document spawn (position from tarkov.dev, screenshot from tarkovdocsmap.com when matched).</summary>
+public sealed record DocMarker(TarkovOverlay.Maps.Docs.DocSpawnSpot Spot, Color Color, string? Floor);
 public sealed record PlayerMarker(Vec3 Position, double Yaw, DateTimeOffset At);
 
 /// <summary>
@@ -27,6 +29,7 @@ public sealed class MapView : FrameworkElement
     private IReadOnlyList<ExtractMarker> _extracts = Array.Empty<ExtractMarker>();
     private IReadOnlyList<QuestMarker> _quests = Array.Empty<QuestMarker>();
     private IReadOnlyList<LootMarker> _loot = Array.Empty<LootMarker>();
+    private IReadOnlyList<DocMarker> _docs = Array.Empty<DocMarker>();
     private PlayerMarker? _player;
     private IReadOnlySet<string>? _listed;
     private double _scale = 1, _ox, _oy;
@@ -48,7 +51,8 @@ public sealed class MapView : FrameworkElement
         LooseLootColor = Color.FromRgb(0xE8, 0xC0, 0x4A), LockLootColor = Color.FromRgb(0xE0, 0x7A, 0x3C), ContainerLootColor = Color.FromRgb(0x8A, 0xC0, 0xD8);
 
     /// <summary>Raised when the hovered quest or loot marker changes (including leaving it). Used for wiki pictures.</summary>
-    public event Action<QuestMarker?, LootMarker?, Point>? MarkerHovered;
+    /// <summary>The marker under the mouse (QuestMarker, LootMarker, DocMarker, …) or null when the mouse left it.</summary>
+    public event Action<object?, Point>? MarkerHovered;
     /// <summary>Right-click a quest marker: set it as the FPS compass's primary objective.</summary>
     public event Action<QuestMarker>? SetPrimaryRequested;
     public event Action? ClearPrimaryRequested;
@@ -80,7 +84,7 @@ public sealed class MapView : FrameworkElement
         _extracts = extracts; _listed = listed;
         _quests = _def == null ? quests : quests.Where(q => !CoversMap(q.Spot)).ToList();
         _hover = null;
-        MarkerHovered?.Invoke(null, null, _mouse);
+        MarkerHovered?.Invoke(null, _mouse);
         InvalidateVisual();
     }
 
@@ -88,7 +92,14 @@ public sealed class MapView : FrameworkElement
     {
         _loot = loot ?? Array.Empty<LootMarker>();
         _hover = null;
-        MarkerHovered?.Invoke(null, null, _mouse);
+        MarkerHovered?.Invoke(null, _mouse);
+        InvalidateVisual();
+    }
+
+    public void SetDocs(IReadOnlyList<DocMarker> docs)
+    {
+        _docs = docs ?? Array.Empty<DocMarker>();
+        if (_hover is DocMarker) { _hover = null; MarkerHovered?.Invoke(null, _mouse); }
         InvalidateVisual();
     }
 
@@ -220,7 +231,7 @@ public sealed class MapView : FrameworkElement
         if (!Equals(h, _hover))
         {
             _hover = h;
-            MarkerHovered?.Invoke(h as QuestMarker, h as LootMarker, _mouse);
+            MarkerHovered?.Invoke(h, _mouse);
             InvalidateVisual();
         }
         else if (h != null) InvalidateVisual();
@@ -231,7 +242,7 @@ public sealed class MapView : FrameworkElement
         if (_hover != null)
         {
             _hover = null;
-            MarkerHovered?.Invoke(null, null, _mouse);
+            MarkerHovered?.Invoke(null, _mouse);
             InvalidateVisual();
         }
     }
@@ -271,6 +282,7 @@ public sealed class MapView : FrameworkElement
         if (_player != null) Try(_player, ToScreen(_player.Position));
         foreach (var q in _quests) Try(q, ToScreen(q.Spot.Position));
         foreach (var l in _loot) Try(l, ToScreen(l.Position));
+        foreach (var d in _docs) Try(d, ToScreen(d.Spot.Position));
         foreach (var x in _extracts) Try(x, ToScreen(x.Position));
         return best;
     }
@@ -303,6 +315,7 @@ public sealed class MapView : FrameworkElement
         if (ShowLabels && !NoText) DrawLabels(dc);
         foreach (var x in _extracts) DrawExtract(dc, x);
         foreach (var l in _loot) DrawLoot(dc, l);
+        foreach (var d in _docs) DrawDoc(dc, d);
         foreach (var q in _quests) DrawQuest(dc, q);
         if (_player != null) DrawPlayer(dc, _player);
         if (!NoText) DrawAttribution(dc);
@@ -428,6 +441,49 @@ public sealed class MapView : FrameworkElement
         }
     }
 
+    private static readonly Pen DocEdge = new Pen(Brushes.Black, 1.3).Frozen();
+    private static readonly Brush DocFold = B(Colors.White, 210);
+
+    /// <summary>A small sheet of paper with a folded corner, filled with the document type's colour.</summary>
+    private void DrawDoc(DrawingContext dc, DocMarker d)
+    {
+        var s = ToScreen(d.Spot.Position);
+        if (s.X < -40 || s.Y < -40 || s.X > ActualWidth + 40 || s.Y > ActualHeight + 40) return;
+        double w = 10, h = 13, f = 4;
+        double l = s.X - w / 2, t = s.Y - h / 2;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(l, t), true, true);
+            ctx.LineTo(new Point(l + w - f, t), true, false);
+            ctx.LineTo(new Point(l + w, t + f), true, false);
+            ctx.LineTo(new Point(l + w, t + h), true, false);
+            ctx.LineTo(new Point(l, t + h), true, false);
+        }
+        g.Freeze();
+        dc.DrawGeometry(B(d.Color), DocEdge, g);
+        var fold = new StreamGeometry();
+        using (var ctx = fold.Open())
+        {
+            ctx.BeginFigure(new Point(l + w - f, t), true, true);
+            ctx.LineTo(new Point(l + w - f, t + f), true, false);
+            ctx.LineTo(new Point(l + w, t + f), true, false);
+        }
+        fold.Freeze();
+        dc.DrawGeometry(DocFold, DocEdge, fold);
+        if (d.Spot.Kinds.Count > 1) // two document types can roll here: second colour as a stripe
+            dc.DrawRectangle(B(Color.FromRgb((byte)(DocColorRgb(d.Spot.Kinds[1]) >> 16), (byte)(DocColorRgb(d.Spot.Kinds[1]) >> 8), (byte)DocColorRgb(d.Spot.Kinds[1]))), null, new Rect(l + 1, t + h - 4.5, w - 2, 3.5));
+        if (d.Spot.Marker == null) dc.DrawEllipse(Brushes.Black, null, new Point(l + w / 2, t + h / 2 + 1), 1.4, 1.4); // no matched screenshot
+    }
+
+    private static uint DocColorRgb(TarkovOverlay.Maps.Docs.DocKind k) => TarkovOverlay.Maps.Docs.DocumentKinds.Info(k).Rgb;
+
+    public static Color DocColor(TarkovOverlay.Maps.Docs.DocKind k)
+    {
+        var v = DocColorRgb(k);
+        return Color.FromRgb((byte)(v >> 16), (byte)(v >> 8), (byte)v);
+    }
+
     private void DrawQuest(DrawingContext dc, QuestMarker q)
     {
         var s = ToScreen(q.Spot.Position);
@@ -551,6 +607,15 @@ public sealed class MapView : FrameworkElement
                     LootKind.LockedByKey => l.Detail,
                     _ => l.Detail,
                 };
+                break;
+            case DocMarker dm:
+                title = dm.Spot.Marker?.Title ?? dm.Spot.Label; c = dm.Color;
+                var dl = new List<string> { dm.Spot.Label + " · Battle Pass document spawn (possible, not guaranteed)" };
+                if (dm.Spot.Marker?.Description is { } desc) dl.Add(desc);
+                if (dm.Spot.Marker?.Requires is { } req) dl.Add("Requires: " + req);
+                dl.Add(FormattableString.Invariant($"{(dm.Floor != null ? "Floor: " + dm.Floor + " · " : "")}height {dm.Spot.Position.Y:0.#} m"));
+                dl.Add(dm.Spot.Marker != null ? "Screenshot from tarkovdocsmap.com below." : "No exact screenshot match for this spot; browse this map's pictures of the same type below.");
+                body = string.Join("\n", dl);
                 break;
             case PlayerMarker p:
                 title = "You"; c = PlayerColor;

@@ -17,6 +17,12 @@ NEW IN 1.6.2
   accepts a stash cell as a tooltip, the icon reader no longer feeds syringe artwork or this overlay's own card
   to OCR, and a short name read off the icon must now agree with a readable tooltip name before it can create
   a card. overlay.log shows what was read and why anything was ignored.
+- Tick "Docs" on the map toolbar (saved with your other map settings; no shortcut) to mark possible Battle
+  Pass document spawns. Positions come from tarkov.dev. Hover a marker for the name, description, required
+  key, floor, and a screenshot from the community Tarkov Documents Map (tarkovdocsmap.com) when the two
+  maps line up. Pictures are cached under %LOCALAPPDATA%\TarkovPriceOverlay\docs-cache\. If a picture
+  cannot be matched or the site is offline, markers still work and you can browse that map's pictures of
+  the same type.
 
 ALSO
 - Includes everything from 1.0.1–1.6.1 (highlighted-cell icon recognition, FPS compass, quest log sync, wiki

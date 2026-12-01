@@ -16,6 +16,7 @@ using System.Windows.Media.Imaging;
 using TarkovOverlay.Core;
 using TarkovOverlay.Maps.Wiki;
 using TarkovOverlay.Maps.Loot;
+using TarkovOverlay.Maps.Docs;
 
 namespace TarkovOverlay.App.Map;
 
@@ -49,6 +50,19 @@ public sealed class MapPanel : DockPanel
     private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
     private readonly DispatcherTimer _wikiHide = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly WikiImageService _wiki;
+    private readonly DocsMapService _docsSvc;
+    private readonly CheckBox _docsCb;
+    private readonly Dictionary<string, (DocSpawnSet Set, DateTime At, bool Complete)> _docSets = new();
+    private static readonly TimeSpan DocsRetryAfter = TimeSpan.FromMinutes(5);
+    private string? _docKeyInFlight;
+    private string? _docKeyWanted;
+    private CancellationTokenSource? _docsCts;
+    private string? _docsHintShown;
+    /// <summary>What the hover picture box shows: a quest's wiki pictures or a document spawn's screenshots.</summary>
+    private bool _popupDocs;
+    private IReadOnlyList<DocsMapMarker> _docPics = Array.Empty<DocsMapMarker>();
+    private DocSpawnSpot? _docSpot;
+    private string? _docSiteMapId;
     private readonly DockPanel _lootBar;
     private readonly TextBox _lootQuery = new() { MinWidth = 180, Width = 220, Margin = new Thickness(2, 0, 4, 0), ToolTip = "Type an item or container type (Jacket, Safe, a key…). Marks possible loose spawns, locks that key opens, or container-type locations on this map." };
     private readonly ListBox _lootSuggest = new() { MaxHeight = 140, Visibility = Visibility.Collapsed, Margin = new Thickness(2, 0, 0, 4) };
@@ -96,6 +110,7 @@ public sealed class MapPanel : DockPanel
         _f = f;
         _renderer = new MapImageRenderer(f.Paths, f.Http);
         _wiki = new WikiImageService(new AppPaths().WikiCacheDir, new WikiHttpClient(f.Http));
+        _docsSvc = new DocsMapService(new AppPaths().DocsCacheDir, new WikiHttpClient(f.Http));
         LastChildFill = true;
 
         // ---- toolbar ----
@@ -121,6 +136,11 @@ public sealed class MapPanel : DockPanel
         _lootCb = Toggle("Loot finder", () => false, v => { _lootBar.Visibility = v ? Visibility.Visible : Visibility.Collapsed; if (!v) { _lootQuery.Text = ""; ApplyLootSearch(); } }, "Search for an item and mark possible loose spawns, key-locks, or container types on this map");
         // the Toggle helper writes settings; loot finder is a session tool, not a saved setting — unhook and drive visibility only
         row1.Children.Add(_lootCb);
+        // 1.6.2: Battle Pass document spawns. A plain toolbar toggle (saved like Exits/Quests); deliberately no shortcut.
+        _docsCb = Toggle("Docs", () => f.Settings.ShowDocumentSpawns, v => f.Settings.ShowDocumentSpawns = v,
+            "Show Battle Pass document spawns (Financial, Project, Blueprints, Medical, User, PMC, Test, Technical) on this map.\n" +
+            "Positions: tarkov.dev. Hover a marker for its screenshot from tarkovdocsmap.com (community map).");
+        row1.Children.Add(_docsCb);
         row1.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
         row1.Children.Add(_popBtn);
         row1.Children.Add(_fullBtn);
@@ -261,7 +281,11 @@ public sealed class MapPanel : DockPanel
         _surface.Children.Add(_overlay);
         _wikiPrev = Ui.Button("◀", (_, _) => ShowWiki(_wikiIndex - 1), "Previous picture");
         _wikiNext = Ui.Button("▶", (_, _) => ShowWiki(_wikiIndex + 1), "Next picture");
-        _wikiOpen = Ui.Button("Open wiki", (_, _) => Services.LinkLauncher.OpenWikiPage(_wikiPage?.PageUrl), "Open this quest's Tarkov Wiki page");
+        _wikiOpen = Ui.Button("Open wiki", (_, _) =>
+        {
+            if (_popupDocs) Services.LinkLauncher.OpenDocsMap(_docSiteMapId is { } id ? DocsMapData.SiteMapPage(id).AbsoluteUri : null);
+            else Services.LinkLauncher.OpenWikiPage(_wikiPage?.PageUrl);
+        }, "Open the source page in your browser");
         var wikiButtons = new WrapPanel();
         wikiButtons.Children.Add(_wikiPrev); wikiButtons.Children.Add(_wikiNext); wikiButtons.Children.Add(_wikiOpen);
         var wikiBody = new StackPanel { Children = { _wikiImg, _wikiCaption, _wikiNote, wikiButtons } };
@@ -540,6 +564,7 @@ public sealed class MapPanel : DockPanel
         _view.HasPrimaryObjective = _f.Settings.PrimaryCompassTaskId != null;
         _view.SetMarkers(extracts, markers, _f.ListedExtracts);
         ApplyLootSearch(keepQuery: true);
+        ApplyDocs();
         UpdateStatus();
     }
 
@@ -754,15 +779,31 @@ public sealed class MapPanel : DockPanel
     };
 
     // ---------------- wiki hover pictures ----------------
-    private void OnMarkerHovered(QuestMarker? quest, LootMarker? loot, System.Windows.Point mouse)
+    private void OnMarkerHovered(object? marker, System.Windows.Point mouse)
     {
-        if (quest == null)
+        switch (marker)
         {
-            _wikiHide.Start();
-            return;
+            case QuestMarker quest:
+                _wikiHide.Stop();
+                _ = LoadWikiAsync(quest, mouse);
+                break;
+            case DocMarker doc:
+                _wikiHide.Stop();
+                _ = LoadDocAsync(doc, mouse);
+                break;
+            default:
+                _wikiHide.Start();
+                break;
         }
-        _wikiHide.Stop();
-        _ = LoadWikiAsync(quest, mouse);
+    }
+
+    private void PopupSize(bool docs)
+    {
+        _popupDocs = docs;
+        _wikiImg.MaxWidth = docs ? 360 : 260;
+        _wikiImg.MaxHeight = docs ? 230 : 180;
+        _wikiBox.MaxWidth = docs ? 384 : 284;
+        _wikiOpen.Content = docs ? "Open tarkovdocsmap.com" : "Open wiki";
     }
 
     private async Task LoadWikiAsync(QuestMarker quest, System.Windows.Point mouse)
@@ -771,6 +812,8 @@ public sealed class MapPanel : DockPanel
         _wikiCts = new CancellationTokenSource();
         var ct = _wikiCts.Token;
         _wikiTaskId = quest.TaskId;
+        PopupSize(docs: false);
+        _docSpot = null;
         _wikiNote.Text = "Loading pictures from the Tarkov Wiki…";
         _wikiCaption.Text = quest.TaskName;
         _wikiImg.Source = null;
@@ -831,6 +874,14 @@ public sealed class MapPanel : DockPanel
 
     private void ShowWiki(int index)
     {
+        if (_popupDocs)
+        {
+            if (_docPics.Count == 0) return;
+            _wikiCts?.Cancel();
+            _wikiCts = new CancellationTokenSource();
+            _ = ShowDocAsync(index, _wikiCts.Token);
+            return;
+        }
         if (_wikiPage == null) return;
         _wikiCts?.Cancel();
         _wikiCts = new CancellationTokenSource();
@@ -854,6 +905,140 @@ public sealed class MapPanel : DockPanel
         _wikiBox.Visibility = Visibility.Collapsed;
         _wikiCts?.Cancel();
         _wikiTaskId = null;
+        _docSpot = null;
+    }
+
+    // ---------------- 1.6.2: document spawns ----------------
+    private void ApplyDocs()
+    {
+        if (!_f.Settings.ShowDocumentSpawns || _def == null || _f.MapFeed is not { } feed)
+        {
+            _docsCts?.Cancel();
+            _docKeyInFlight = null;
+            _docKeyWanted = null;
+            _view.SetDocs(Array.Empty<DocMarker>());
+            _docsCb.Content = "Docs";
+            return;
+        }
+        var info = feed.ByNormalizedName(_mapName) ?? feed.ByNormalizedName(_def.Key);
+        if (info == null) { _view.SetDocs(Array.Empty<DocMarker>()); _docsCb.Content = "Docs (0)"; return; }
+        var key = $"{_f.ModeId}|{info.NormalizedName}|{feed.FetchedAt.UtcTicks}";
+        _docKeyWanted = key;
+        if (_docSets.TryGetValue(key, out var ready) && (ready.Complete || DateTime.UtcNow - ready.At < DocsRetryAfter))
+        {
+            ShowDocs(ready.Set, info.NormalizedName);
+            return;
+        }
+        if (_docKeyInFlight == key) return; // markers rebuilt while the screenshots data is still loading: keep waiting
+
+        // Markers first from tarkov.dev alone (instant), screenshots matched in the background.
+        var plain = DocumentSpawns.Build(info, null);
+        ShowDocs(plain, info.NormalizedName, final: false);
+        _docsCts?.Cancel();
+        _docKeyInFlight = key;
+        var cts = _docsCts = new CancellationTokenSource();
+        var ct = cts.Token;
+        _ = Task.Run(async () =>
+        {
+            var load = await _docsSvc.GetMapsAsync(ct).ConfigureAwait(false);
+            var set = DocumentSpawns.Build(info, load.Maps);
+            if (load.Note != null) set = set with { Note = set.Note + " · " + load.Note };
+            return (set, keep: load.Maps != null);
+        }, ct).ContinueWith(t =>
+        {
+            if (_docKeyInFlight == key) _docKeyInFlight = null;
+            if (t.IsCanceled || ct.IsCancellationRequested || _docKeyWanted != key) return;
+            if (t.Exception != null) { Log.Write("docs: " + t.Exception.GetBaseException().Message); _docSets[key] = (plain, DateTime.UtcNow, false); return; }
+            var (set, keep) = t.Result;
+            _docSets[key] = (set, DateTime.UtcNow, keep); // a failed download is retried after a few minutes, not on every redraw
+            Log.Write($"docs: {info.NormalizedName} ({_f.ModeId}): {set.Note}");
+            ShowDocs(set, info.NormalizedName);
+        }, TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    private void ShowDocs(DocSpawnSet set, string mapName, bool final = true)
+    {
+        var markers = set.Spots.Select(s =>
+        {
+            var layer = _def != null ? AutoLayer.Match(_def, s.Position) : null;
+            var floor = layer != null && !string.Equals(layer.Name, AutoLayer.Main, StringComparison.OrdinalIgnoreCase) ? layer.Name : null;
+            return new DocMarker(s, MapView.DocColor(s.Kinds[0]), floor);
+        }).ToList();
+        _view.SetDocs(markers);
+        _docSiteMapId = set.SiteMapId;
+        _docsCb.Content = $"Docs ({set.Spots.Count})";
+        _docsCb.ToolTip = "Battle Pass document spawns. Positions: tarkov.dev. Hover a marker for its screenshot from tarkovdocsmap.com (community map). No shortcut; toggle here.\n" + set.Note;
+        if (final && set.Spots.Count == 0 && _docsHintShown != mapName) { _docsHintShown = mapName; ShowHint(set.Note); }
+    }
+
+    private async Task LoadDocAsync(DocMarker doc, System.Windows.Point mouse)
+    {
+        _wikiCts?.Cancel();
+        _wikiCts = new CancellationTokenSource();
+        var ct = _wikiCts.Token;
+        _wikiTaskId = null;
+        _wikiPage = null;
+        PopupSize(docs: true);
+        _docSpot = doc.Spot;
+        _docSiteMapId ??= DocsMapData.SiteMapIdFor(_mapName);
+        _docPics = doc.Spot.Marker != null
+            ? new[] { doc.Spot.Marker }.Concat(doc.Spot.SameTypeOnMap.Where(m => !ReferenceEquals(m, doc.Spot.Marker))).ToList()
+            : doc.Spot.SameTypeOnMap;
+        _wikiImg.Source = null;
+        _wikiCaption.Text = doc.Spot.Marker?.Title ?? doc.Spot.Label;
+        _wikiNote.Text = _docPics.Count == 0 ? "No screenshots for this spot (tarkovdocsmap.com not loaded or has none for this map)." : "Loading screenshot from tarkovdocsmap.com…";
+        _wikiPrev.Visibility = Visibility.Collapsed;
+        _wikiNext.Visibility = Visibility.Collapsed;
+        _wikiOpen.Visibility = _docSiteMapId != null ? Visibility.Visible : Visibility.Collapsed;
+        PlaceWiki(mouse);
+        _wikiBox.Visibility = Visibility.Visible;
+        if (_docPics.Count == 0) return;
+        try
+        {
+            await ShowDocAsync(0, ct);
+            PlaceWiki(mouse);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ShowDocAsync(int index, CancellationToken ct)
+    {
+        var spot = _docSpot;
+        if (spot == null || _docPics.Count == 0) return;
+        _wikiIndex = (index + _docPics.Count) % _docPics.Count;
+        var m = _docPics[_wikiIndex];
+        bool exact = ReferenceEquals(m, spot.Marker);
+        var count = _docPics.Count > 1 ? $"  ({_wikiIndex + 1}/{_docPics.Count})" : "";
+        _wikiCaption.Text = m.Title + (m.Requires != null ? " · requires " + m.Requires : "") + count;
+        _wikiNote.Text = (exact
+                ? "This spot" + (spot.ErrorMeters is { } e ? FormattableString.Invariant($" (matched within {e:0.#} m)") : "")
+                : spot.Marker == null ? "Not matched exactly: one of this map's " + string.Join("/", spot.Kinds.Select(k => DocumentKinds.Info(k).ShortLabel)) + " spots" : "Another spot of the same type")
+            + (m.Description != null ? " · " + m.Description : "") + "\nScreenshot: tarkovdocsmap.com (community)";
+        _wikiPrev.Visibility = _docPics.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _wikiNext.Visibility = _docPics.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        string? path;
+        try { path = await _docsSvc.GetScreenshotPathAsync(m, ct); }
+        catch (OperationCanceledException) { return; }
+        if (ct.IsCancellationRequested || _docSpot != spot) return;
+        if (path != null)
+        {
+            try
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.UriSource = new Uri(path);
+                bmp.EndInit();
+                bmp.Freeze();
+                _wikiImg.Source = bmp;
+            }
+            catch (Exception ex) when (ex is IOException or NotSupportedException or UriFormatException) { _wikiImg.Source = null; }
+        }
+        else
+        {
+            _wikiImg.Source = null;
+            _wikiNote.Text += "\n(Couldn't download this screenshot.)";
+        }
     }
 
     public static string Ago(TimeSpan t) => t.TotalSeconds < 60 ? "just now" : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" : $"{(int)t.TotalHours} h {(int)t.Minutes} min ago";

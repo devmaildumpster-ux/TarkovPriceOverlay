@@ -18,6 +18,8 @@ public sealed class AppPaths
     public string UpdateDir => Path.Combine(Root, "update");
     /// <summary>1.5.0: Tarkov Wiki location thumbnails for quest-marker hover.</summary>
     public string WikiCacheDir => Path.Combine(Root, "wiki-cache");
+    /// <summary>1.6.2: tarkovdocsmap.com spot data + screenshots (document spawn hover pictures).</summary>
+    public string DocsCacheDir => Path.Combine(Root, "docs-cache");
     /// <summary>1.6.1: lazily fetched tarkov.dev item icons for highlighted-cell matching.</summary>
     public string IconCacheDir => Path.Combine(Root, "icon-cache");
 

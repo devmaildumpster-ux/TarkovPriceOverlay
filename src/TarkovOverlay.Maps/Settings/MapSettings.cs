@@ -63,6 +63,8 @@ public sealed class MapSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public Definitions.MapStyle PreferredStyle => Definitions.MapStyles.FromPreference(PreferSatelliteMap);
     public bool ShowPlayer { get; set; } = true;
+    /// <summary>1.6.2: Battle Pass document spawns (toolbar "Docs" toggle, no shortcut). Off until turned on.</summary>
+    public bool ShowDocumentSpawns { get; set; }
     public bool ShowAreaNames { get; set; } = true;
     /// <summary>1.1.0/1.1.1 per-quest "hide" list; folded into the 1.1.2 selection once and then emptied.</summary>
     public List<string> HiddenQuests { get; set; } = new();

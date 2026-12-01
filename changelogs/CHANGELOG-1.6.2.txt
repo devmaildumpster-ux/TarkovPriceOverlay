@@ -37,6 +37,22 @@ FIX: "OBDOLBOS COCKTAIL INJECTOR" NO LONGER BECOMES THREE "(GREEN)" ITEMS
   pass read, the icon read, "guard: ..." for every icon text that was rejected and why, and "own card
   blanked" when the card region was masked.
 
+NEW: BATTLE PASS DOCUMENT SPAWNS ON THE MAP
+- Tick "Docs" on the map toolbar (saved with your other map settings; there is no shortcut) to mark
+  possible Battle Pass document spawns on the current map: Financial, Project, Blueprints, Medical,
+  User, PMC, Test and Technical. Each type has its own colour. Positions come from tarkov.dev (the
+  same loose-loot data as the loot finder). A spawn is possible, not guaranteed, in any given raid.
+- Hover a document marker for the name, description, required key, and floor when the map has floor
+  layers. A screenshot of that spot is loaded from the community Tarkov Documents Map
+  (tarkovdocsmap.com) when the two maps can be lined up confidently (within about 2.5 m). If that
+  exact picture cannot be matched, the popup says so and you can step through this map's pictures of
+  the same document type. An "Open tarkovdocsmap.com" button opens that map's page. Pictures are
+  cached under %LOCALAPPDATA%\TarkovPriceOverlay\docs-cache\ and reused offline. Fetches are
+  asynchronous and never freeze the map.
+- Icebreaker has no document positions from tarkov.dev yet, so no markers can be placed. Reserve's
+  pictures cannot be lined up automatically yet; markers still appear and the popup lets you browse
+  that map's screenshots by type. If tarkovdocsmap.com cannot be reached, spawn markers still work.
+
 ALSO
 - Includes everything from 1.0.1–1.6.1 (highlighted-cell icon recognition, FPS compass, quest log sync,
   wiki hover pictures, map loot finder, close-name matching, short-name hover cards, exit-list and double-O fixes,

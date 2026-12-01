@@ -10,6 +10,10 @@ public static class LinkLauncher
     public static bool OpenWikiPage(string? url) => ItemLinks.Safe(url, ItemLinks.WikiHost) is { } u && Open(u, "wiki page", url ?? "");
     public static bool OpenTarkovDev(CatalogItem? item) => item != null && Open(ItemLinks.TarkovDev(item), "tarkov.dev", item.Name);
 
+    /// <summary>1.6.2: a map page on the community Tarkov Documents Map (https tarkovdocsmap.com only).</summary>
+    public static bool OpenDocsMap(string? url) =>
+        ItemLinks.Safe(url, TarkovOverlay.Maps.Docs.DocsMapData.Host) is { } u && Open(u, "documents map", url ?? "", checkedUrl: true);
+
     /// <summary>1.2.6: the GitHub release page from the update banner (only this repo's https pages).</summary>
     public static bool OpenRelease(string url) =>
         Uri.TryCreate(TarkovOverlay.Core.Updates.UpdateChecker.SafeUrl(url), UriKind.Absolute, out var u) && Open(u, "release page", "update", checkedUrl: true);
