@@ -172,6 +172,9 @@ public sealed class MapPanel : DockPanel
         var testPos = new MenuItem { Header = "Test position from latest screenshot" };
         testPos.Click += (_, _) => { _posStatus.Text = f.TestLatestScreenshot(); _posStatus.Visibility = Visibility.Visible; };
         menu.Items.Add(testPos);
+        var clearPrimary = new MenuItem { Header = "Clear primary compass objective" };
+        clearPrimary.Click += (_, _) => f.ClearPrimaryCompass();
+        menu.Items.Add(clearPrimary);
         var settingsItem = new MenuItem { Header = "Map settings…" };
         settingsItem.Click += (_, _) => Views.SettingsWindow.Open(Views.SettingsTab.Map, Window.GetWindow(this)); // 1.1.4: Settings… › Map & Screenshots
         menu.Items.Add(settingsItem);
@@ -209,7 +212,8 @@ public sealed class MapPanel : DockPanel
         Key("Transit", MapView.TransitColor, true); Key("You", MapView.PlayerColor);
         Key("Loose spawn", MapView.LooseLootColor); Key("Lock / key", MapView.LockLootColor);
         Key("Container type", MapView.ContainerLootColor);
-        legend.Children.Add(Ui.Text("  · white dot = requirement (hover) · ◇ quest spot, hollow = possible spot", 10.5, Theme.Muted));
+        Key("Primary compass", Color.FromRgb(0xE8, 0xB8, 0x4A), true);
+        legend.Children.Add(Ui.Text("  · white dot = requirement (hover) · ◇ quest spot, hollow = possible spot · right-click a quest pin to set the compass objective", 10.5, Theme.Muted));
 
         var top = new StackPanel();
         _lootQuery.Background = Theme.Panel; _lootQuery.Foreground = Theme.Text;
@@ -273,6 +277,8 @@ public sealed class MapPanel : DockPanel
         _wikiHide.Tick += (_, _) => { _wikiHide.Stop(); HideWiki(); };
         _surface.Children.Add(_wikiBox);
         _view.MarkerHovered += OnMarkerHovered;
+        _view.SetPrimaryRequested += q => f.SetPrimaryCompass(q.TaskId, q.ObjectiveId);
+        _view.ClearPrimaryRequested += () => f.ClearPrimaryCompass();
         _hintBox = new Border
         {
             Child = _hint, Background = new SolidColorBrush(Color.FromArgb(200, 12, 14, 16)), CornerRadius = new CornerRadius(11),
@@ -456,6 +462,8 @@ public sealed class MapPanel : DockPanel
 
     // ---------------- markers ----------------
     private string? _lastSideNote;
+    internal void RefreshMarkers() => RebuildMarkers();
+
     private void RebuildMarkers()
     {
         if (_def == null) return;
@@ -494,7 +502,9 @@ public sealed class MapPanel : DockPanel
                 foreach (var o in drawn)
                     foreach (var spot in o.Spots)
                         markers.Add(new QuestMarker(o.Task.Id, o.Task.Name, o.Task.TraderName, o.Objective.Description, spot,
-                            colors.TryGetValue(o.Task.Id, out var c) ? c : Palette[0], o.Objective.Optional, o.Availability == QuestAvailability.Active, o.Task.WikiLink));
+                            colors.TryGetValue(o.Task.Id, out var c) ? c : Palette[0], o.Objective.Optional, o.Availability == QuestAvailability.Active, o.Task.WikiLink,
+                            o.Objective.Id, o.Task.Id == _f.Settings.PrimaryCompassTaskId &&
+                                (_f.Settings.PrimaryCompassObjectiveId == null || _f.Settings.PrimaryCompassObjectiveId == o.Objective.Id)));
             pinnedHere = tasks.Count(t => t.Pinned);
             foreach (var row in tasks)
             {
@@ -527,6 +537,7 @@ public sealed class MapPanel : DockPanel
         }
         else { _questsBox.Header = Ui.Text("Quests on this map (quest data not loaded yet)", 11, Theme.Muted); _questsCb.Content = "Quests"; }
 
+        _view.HasPrimaryObjective = _f.Settings.PrimaryCompassTaskId != null;
         _view.SetMarkers(extracts, markers, _f.ListedExtracts);
         ApplyLootSearch(keepQuery: true);
         UpdateStatus();

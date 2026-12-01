@@ -104,6 +104,22 @@ public sealed class MapSettingsPanel : StackPanel
         autoLayer.ToolTip = "Uses the height in each new position screenshot (tarkov.dev's floor extents) to show the floor you're on: e.g. Reserve Bunkers, Customs Underground, Factory Tunnels, Labs Technical. Picking a floor by hand sticks until the next screenshot.";
         p.Children.Add(Ui.Row(Ui.Text("Auto-switch map layer on screenshot: ", 12, Theme.Text), autoLayer));
 
+        // 1.6.0 FPS compass
+        p.Children.Add(new Border { Height = 10 });
+        p.Children.Add(Ui.Text("FPS compass (on each in-raid PrtScn)", 12, Theme.Text, FontWeights.SemiBold, wrap: true));
+        p.Children.Add(Ui.Text("A click-through heading tape on the game monitor, with your nearest available extract and a primary quest objective. It fades after a few seconds. Live tracking watches a thin strip of the game window only while the tape is visible (and only when Tarkov is in front), then stops. Fast flicks, dark rooms or close walls can drift a little; the next PrtScn snaps the heading back. No crosshair.", 10.5, Theme.Muted, wrap: true));
+        var showCompass = Check("Show the FPS compass when I take a position screenshot (PrtScn)", s.ShowFpsCompass);
+        var liveTrack = Check("Live screen-rotation tracking (rotate the tape as I turn, while it's visible)", s.CompassLiveTracking);
+        p.Children.Add(showCompass); p.Children.Add(liveTrack);
+        var fov = new Slider { Minimum = 50, Maximum = 75, Width = 200, TickFrequency = 1, IsSnapToTickEnabled = true, Value = Math.Clamp(s.CompassFov, 50, 75), Margin = new Thickness(0, 4, 8, 2), VerticalAlignment = VerticalAlignment.Center };
+        var fovLabel = Ui.Text($"Tarkov FOV: {s.CompassFov:0}°", 12, Theme.Text);
+        fov.ToolTip = "Your Tarkov vertical FOV (Settings › Graphics), 50–75, default 63. Converted to horizontal FOV from the game window's aspect so pixel shifts become degrees.";
+        p.Children.Add(Ui.Row(fovLabel, fov));
+        var fade = new Slider { Minimum = 3, Maximum = 20, Width = 200, TickFrequency = 1, IsSnapToTickEnabled = true, Value = Math.Clamp(s.CompassFadeSeconds, 3, 20), Margin = new Thickness(0, 4, 8, 2), VerticalAlignment = VerticalAlignment.Center };
+        var fadeLabel = Ui.Text($"Auto-fade: {s.CompassFadeSeconds:0} s", 12, Theme.Text);
+        fade.ToolTip = "How long the tape stays on screen after each PrtScn (3–20 seconds, default 8). A new screenshot resets the timer.";
+        p.Children.Add(Ui.Row(fadeLabel, fade));
+
         var saved = Ui.Text("", 10.5, Theme.Muted);
         p.Children.Add(saved);
         void Apply()
@@ -114,12 +130,16 @@ public sealed class MapSettingsPanel : StackPanel
             var cleanupMode = modes[Math.Max(0, cleanup.SelectedIndex)].Mode;
             bool restart = newGame != s.EftInstallDir || newShots != s.ScreenshotsDir || watchLogs.IsChecked != s.WatchGameLogs || watchShots.IsChecked != s.WatchScreenshots;
             bool any = restart || s.UpdateQuestsFromLogs != (questLogs.IsChecked == true) || s.CleanupMode != cleanupMode ||
-                       s.AutoSwitchMap != (autoSwitch.IsChecked == true) || s.ReadExitListWithOcr != (ocr.IsChecked == true);
+                       s.AutoSwitchMap != (autoSwitch.IsChecked == true) || s.ReadExitListWithOcr != (ocr.IsChecked == true) ||
+                       s.ShowFpsCompass != (showCompass.IsChecked == true) || s.CompassLiveTracking != (liveTrack.IsChecked == true) ||
+                       Math.Abs(s.CompassFov - fov.Value) > 0.01 || Math.Abs(s.CompassFadeSeconds - fade.Value) > 0.01;
             if (!any) return;
             s.EftInstallDir = newGame; s.ScreenshotsDir = newShots;
             s.WatchGameLogs = watchLogs.IsChecked == true; s.UpdateQuestsFromLogs = questLogs.IsChecked == true;
             s.WatchScreenshots = watchShots.IsChecked == true; s.CleanupMode = cleanupMode;
             s.AutoSwitchMap = autoSwitch.IsChecked == true; s.ReadExitListWithOcr = ocr.IsChecked == true;
+            s.ShowFpsCompass = showCompass.IsChecked == true; s.CompassLiveTracking = liveTrack.IsChecked == true;
+            s.CompassFov = Math.Clamp(fov.Value, 50, 75); s.CompassFadeSeconds = Math.Clamp(fade.Value, 3, 20);
             if (restart) f.ApplyWatchers();
             f.SettingsChanged();
             f.SaveNow();
@@ -127,7 +147,9 @@ public sealed class MapSettingsPanel : StackPanel
             Services.Log.Write("settings: map settings applied" + (restart ? " (watchers restarted)" : ""));
         }
         ApplyNow = Apply;
-        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
+        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr, showCompass, liveTrack }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
+        fov.ValueChanged += (_, _) => { fovLabel.Text = $"Tarkov FOV: {fov.Value:0}°"; if (!loading) Apply(); };
+        fade.ValueChanged += (_, _) => { fadeLabel.Text = $"Auto-fade: {fade.Value:0} s"; if (!loading) Apply(); };
         cleanup.SelectionChanged += (_, _) => Apply();
         gameBox.LostFocus += (_, _) => Apply();
         shotBox.LostFocus += (_, _) => Apply();

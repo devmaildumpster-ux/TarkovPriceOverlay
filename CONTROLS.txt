@@ -1,4 +1,4 @@
-﻿Tarkov Price Overlay 1.5.0 — Controls & hotkeys (default keys)
+﻿Tarkov Price Overlay 1.6.0 — Controls & hotkeys (default keys)
 In the app: the "? Controls" button at the top shows this list with YOUR current keys.
 Shortcuts can be changed or cleared in Settings… (Overlay & Card: price shortcut on/off; Overlay & Card / Map & Screenshots: Record… / Clear / Default).
 Run Tarkov in Borderless or Windowed mode (cards can't draw over exclusive Fullscreen).
@@ -47,7 +47,8 @@ MAP
 
 SCREENSHOTS & POSITION (IN RAID)
   PrtScn                        Tarkov's own Screenshot key (Tarkov Settings › Controls). Each screenshot puts
-                                your dot and facing on the map, and switches the floor. Bind it if nothing
+                                your dot and facing on the map, switches the floor, and (when enabled) shows
+                                the FPS compass tape on the game monitor for a few seconds. Bind it if nothing
                                 happens.
   More ▾ › Test position from latest screenshot
                                 Re-reads the newest screenshot and says what happened (folder, file,
@@ -55,6 +56,13 @@ SCREENSHOTS & POSITION (IN RAID)
   O                             Experimental exit-list reader (off by default; Settings… › Map & Screenshots):
                                 after you press O in raid it reads the exit list and fades and crosses out (⊗)
                                 the map's exits that aren't on it.
+  FPS compass                   Click-through heading tape on the game monitor after PrtScn (nearest extract
+                                in green, primary quest in gold). Fades after 8 seconds by default; a new
+                                screenshot resets it. Settings… › Map & Screenshots: on/off, live
+                                screen-rotation tracking, Tarkov FOV (50–75, default 63), auto-fade seconds.
+  Right-click a quest marker    Set as primary compass objective. More ▾ › Clear primary compass objective
+                                removes it. If none is starred, the tape uses the nearest active quest
+                                objective on this map.
 
 BUTTONS, MENUS & WINDOWS
   Ammo…                         Opens the ammo chart: pick a caliber and compare every round (penetration,
@@ -68,8 +76,8 @@ BUTTONS, MENUS & WINDOWS
                                 to turn it off, Default to restore it.
   Refresh prices                Download fresh prices now.
   More ▾ (map)                  Exits for auto / PMC / Scav, Show transits, Browse all quests, Area names, Fit
-                                whole map, Quest tracker…, Hideout tracker…, Ammo chart…, Test position…, Map
-                                settings…, Controls & hotkeys.
+                                whole map, Quest tracker…, Hideout tracker…, Ammo chart…, Test position…,
+                                Clear primary compass objective, Map settings…, Controls & hotkeys.
   Quests…                       Quest tracker. Double-click or Space marks a quest done / not done.
   Hideout…                      Hideout tracker: the station levels you've built (cards skip those needs).
   Deselect all / Only my active quests / Active on this map

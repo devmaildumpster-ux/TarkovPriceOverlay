@@ -70,6 +70,18 @@ public sealed class MapSettings
     // O-key exit list reader (experimental)
     public bool ReadExitListWithOcr { get; set; }
 
+    // 1.6.0 FPS compass (PrtScn heading tape + optional live screen-rotation tracking)
+    public bool ShowFpsCompass { get; set; } = true;
+    public bool CompassLiveTracking { get; set; } = true;
+    /// <summary>Tarkov's vertical FOV setting, 50–75 (default 63). Converted to horizontal FOV from the game window's aspect.</summary>
+    public double CompassFov { get; set; } = 63;
+    /// <summary>Seconds the compass stays up after each PrtScn (3–20, default 8).</summary>
+    public double CompassFadeSeconds { get; set; } = 8;
+    /// <summary>Manually starred quest objective for the compass (task id). Kept until cleared.</summary>
+    public string? PrimaryCompassTaskId { get; set; }
+    /// <summary>Objective id within <see cref="PrimaryCompassTaskId"/>; null = nearest spot of that quest.</summary>
+    public string? PrimaryCompassObjectiveId { get; set; }
+
     // TarkovTracker (optional, read-only)
     public string TrackerDomain { get; set; } = "tarkovtracker.org";
     public string? TrackerToken { get; set; }
@@ -103,6 +115,8 @@ public sealed class MapSettingsStore
                 if (s.ScreenshotKeepCount is < 1 or > 1000) s.ScreenshotKeepCount = 5;
                 s.MapAutoLayerMode = Definitions.AutoLayer.ModeId(Definitions.AutoLayer.ParseMode(s.MapAutoLayerMode));
                 if (!Quests.TarkovTracker.Domains.Contains(s.TrackerDomain)) s.TrackerDomain = "tarkovtracker.org";
+                s.CompassFov = Math.Clamp(s.CompassFov <= 0 ? 63 : s.CompassFov, 50, 75);
+                s.CompassFadeSeconds = Math.Clamp(s.CompassFadeSeconds <= 0 ? 8 : s.CompassFadeSeconds, 3, 20);
                 return s;
             }
         }

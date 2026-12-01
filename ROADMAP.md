@@ -30,6 +30,12 @@ Ideas and feedback are welcome: open an issue.
   and icons are skipped). The Map window's Loot finder marks possible loose spawns and the locks a key
   opens; container types (Jacket, Safe, …) are shown only when you search the container itself, because
   tarkov.dev does not publish item-to-container loot tables. *Status: Done*
+- **FPS compass** (1.6.0). Each in-raid PrtScn shows a click-through heading tape on the game monitor
+  (world-axis N/E/S/W, nearest available extract, primary or nearest quest objective, 8-second fade).
+  Optional live screen-rotation tracking measures a thin strip of the game window only while the tape
+  is visible and Tarkov is in front, using your Tarkov FOV (default 63°) to convert pixel shift to
+  degrees. Fast flicks and dark rooms can drift a little; the next screenshot snaps the heading back.
+  *Status: Done*
 
 ## Planned
 

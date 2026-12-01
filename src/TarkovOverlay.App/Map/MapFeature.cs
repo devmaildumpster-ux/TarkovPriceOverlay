@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Threading;
 using TarkovOverlay.App.Services;
 using TarkovOverlay.Maps;
+using TarkovOverlay.Maps.Compass;
 using TarkovOverlay.Maps.Data;
 using TarkovOverlay.Maps.Definitions;
 using TarkovOverlay.Maps.Extracts;
@@ -32,6 +33,7 @@ public sealed class MapFeature : IDisposable
     private MapPopoutWindow? _popout;
     private QuestsWindow? _questsWindow;
     private ExitListReader? _exitReader;
+    private CompassService? _compass;
     private CancellationTokenSource _cts = new();
 
     public MapPaths Paths { get; }
@@ -93,6 +95,8 @@ public sealed class MapFeature : IDisposable
     public void Start()
     {
         ApplyWatchers();
+        _compass = new CompassService(this, _ui);
+        _compass.Start();
         Log.Write($"map: feature started (logs {(Settings.WatchGameLogs ? "on" : "off")}, screenshots {(Settings.WatchScreenshots ? "on" : "off")})");
         // 1.5.0: the live watcher only tails the newest log_* folder. Read every session folder once at
         // start so Active quests started in earlier sessions (and still unfinished) get selected.
@@ -192,6 +196,7 @@ public sealed class MapFeature : IDisposable
         _cts.Cancel();
         _saveDebounce.Stop();
         SaveNow();
+        _compass?.Dispose();
         _exitReader?.Dispose();
         _logs?.Dispose();
         _shots?.Dispose();
@@ -267,6 +272,7 @@ public sealed class MapFeature : IDisposable
             Log.Write($"map: position fix x={f.Data.Position.X:0.##} z={f.Data.Position.Z:0.##} yaw={f.Data.YawDegrees:0} raid={Raid.Phase} raidMap={Raid.Map ?? "?"} → for map {LastFixMap ?? "(whatever map is shown)"}");
             SavePosition(f, LastFixMap); // before any cleanup, so the dot survives a restart without the file
             PositionChanged?.Invoke();
+            _compass?.OnFix(f);
             var folder = _shots?.Folder;
             if (folder != null && _cleaner.Mode != ScreenshotCleanupMode.Off)
                 _ = Task.Run(() => { try { _cleaner.AfterRead(folder, f.File); } catch (Exception ex) { Log.Write("map: screenshot cleanup failed: " + ex.Message); } });
@@ -385,6 +391,7 @@ public sealed class MapFeature : IDisposable
                 LastFix = new PositionFix(parsed, newest.File, newest.Time);
                 LastFixMap = null; // test: show it on whatever map is open
                 PositionChanged?.Invoke();
+                _compass?.OnFix(LastFix);
                 if (_panel?.LastPositionNote is { } note) lines.Add(note);
             }
         }
@@ -542,6 +549,29 @@ public sealed class MapFeature : IDisposable
         SaveSoon();
         ConfigureCleaner(startup: false);
         UpdateExitReader();
+        _compass?.SettingsChanged();
+    }
+
+    /// <summary>Star a quest objective as the primary FPS-compass target (kept until cleared).</summary>
+    internal void SetPrimaryCompass(string taskId, string? objectiveId)
+    {
+        Settings.PrimaryCompassTaskId = taskId;
+        Settings.PrimaryCompassObjectiveId = string.IsNullOrWhiteSpace(objectiveId) ? null : objectiveId;
+        SaveSoon();
+        _compass?.RefreshTargets();
+        _panel?.RefreshMarkers();
+        Log.Write($"compass: primary objective set to {taskId}" + (Settings.PrimaryCompassObjectiveId != null ? "/" + Settings.PrimaryCompassObjectiveId : ""));
+    }
+
+    internal void ClearPrimaryCompass()
+    {
+        if (Settings.PrimaryCompassTaskId == null && Settings.PrimaryCompassObjectiveId == null) return;
+        Settings.PrimaryCompassTaskId = null;
+        Settings.PrimaryCompassObjectiveId = null;
+        SaveSoon();
+        _compass?.RefreshTargets();
+        _panel?.RefreshMarkers();
+        Log.Write("compass: primary objective cleared");
     }
 
     // ---------------- windows ----------------

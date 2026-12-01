@@ -1,0 +1,201 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using TarkovOverlay.App.Native;
+using TarkovOverlay.App.Overlay;
+using TarkovOverlay.Core.Detection;
+using TarkovOverlay.Maps.Compass;
+using TarkovOverlay.Maps.Geometry;
+using static TarkovOverlay.App.Native.NativeMethods;
+
+namespace TarkovOverlay.App.Map;
+
+/// <summary>
+/// Click-through, non-activating, topmost FPS compass tape drawn over the Tarkov game monitor. Never steals focus
+/// and never blocks clicks (same native styles as the price cards). No crosshair.
+/// </summary>
+public sealed class CompassWindow : Window
+{
+    private readonly CompassTape _tape = new();
+    private IntPtr _hwnd;
+    private PixelRect _physical;
+
+    public CompassWindow()
+    {
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        Topmost = true;
+        ShowActivated = false;
+        ShowInTaskbar = false;
+        Focusable = false;
+        IsHitTestVisible = false;
+        ResizeMode = ResizeMode.NoResize;
+        SizeToContent = SizeToContent.Manual;
+        Title = "Tarkov compass";
+        Content = _tape;
+        SourceInitialized += (_, _) => ApplyNativeStyles();
+        DpiChanged += (_, _) => ReapplyBounds();
+    }
+
+    public bool IsCompassVisible => IsVisible;
+
+    public void SetState(double heading, CompassTarget? extract, CompassTarget? quest, double opacity)
+    {
+        _tape.Heading = heading;
+        _tape.Extract = extract;
+        _tape.Quest = quest;
+        Opacity = Math.Clamp(opacity, 0, 1);
+        _tape.InvalidateVisual();
+    }
+
+    /// <summary>Places the tape near the top-center of <paramref name="game"/> (physical pixels) and shows it without activating.</summary>
+    public void PlaceOn(PixelRect game)
+    {
+        if (game.Width < 200 || game.Height < 200) return;
+        var mon = Desktop.MonitorAt(game.X + game.Width / 2, game.Y + game.Height / 2);
+        double dpi = mon.DpiScale <= 0 ? 1 : mon.DpiScale;
+        int w = Math.Max(280, (int)Math.Round(game.Width * 0.62));
+        int h = Math.Max(48, (int)Math.Round(58 * dpi));
+        int x = game.X + (game.Width - w) / 2;
+        int y = game.Y + (int)Math.Round(12 * dpi);
+        _physical = new PixelRect(x, y, w, h);
+        Left = x / dpi;
+        Top = y / dpi;
+        Width = Math.Max(1, w / dpi);
+        Height = Math.Max(1, h / dpi);
+        if (!IsVisible) Show();
+        ReapplyBounds();
+    }
+
+    public void HideCompass()
+    {
+        if (IsVisible) Hide();
+        Opacity = 1;
+    }
+
+    private void ApplyNativeStyles()
+    {
+        _hwnd = new WindowInteropHelper(this).Handle;
+        var ex = GetWindowLongPtr(_hwnd, GWL_EXSTYLE).ToInt64();
+        ex |= WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+        SetWindowLongPtr(_hwnd, GWL_EXSTYLE, new IntPtr(ex));
+        ReapplyBounds();
+    }
+
+    public void ReapplyBounds()
+    {
+        if (_hwnd == IntPtr.Zero || _physical.IsEmpty) return;
+        SetWindowPos(_hwnd, HWND_TOPMOST, _physical.X, _physical.Y, _physical.Width, _physical.Height,
+            SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+    }
+}
+
+/// <summary>Horizontal compass rose: cardinals, degree ticks, a center caret, and extract / quest markers.</summary>
+internal sealed class CompassTape : FrameworkElement
+{
+    public double Heading { get; set; }
+    public CompassTarget? Extract { get; set; }
+    public CompassTarget? Quest { get; set; }
+
+    private static readonly Color Bg = Color.FromArgb(0xC8, 0x10, 0x12, 0x16);
+    private static readonly Color Tick = Color.FromArgb(0xEE, 0xE8, 0xEC, 0xF0);
+    private static readonly Color Dim = Color.FromArgb(0xB8, 0xA0, 0xA8, 0xB0);
+    private static readonly Color ExtractColor = Color.FromRgb(0x6F, 0xD0, 0x8C);
+    private static readonly Color QuestColor = Color.FromRgb(0xE8, 0xB8, 0x4A);
+    private static readonly Color Caret = Color.FromRgb(0xFF, 0xF4, 0xD0);
+    private static readonly Typeface Face = new(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Typeface FaceBold = new(Theme.Font, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight;
+        if (w < 40 || h < 20) return;
+        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var pad = 6.0;
+        var tape = new Rect(pad, 8, w - 2 * pad, h - 16);
+        var bg = new SolidColorBrush(Bg); bg.Freeze();
+        dc.DrawRoundedRectangle(bg, null, tape, 8, 8);
+
+        double cx = tape.X + tape.Width / 2;
+        double midY = tape.Y + 18;
+        var heading = MapTransform.Normalize(Heading);
+
+        // Degree ticks and cardinals.
+        for (int deg = 0; deg < 360; deg += 5)
+        {
+            var rel = CompassMath.RelativeBearing(heading, deg);
+            var (placed, off, _) = CompassMath.PlaceOnTape(rel);
+            if (off) continue;
+            double x = tape.X + CompassMath.TapeFraction(placed) * tape.Width;
+            bool cardinal = deg % 45 == 0;
+            bool major = deg % 15 == 0;
+            double tickH = cardinal ? 11 : major ? 7 : 4;
+            var col = cardinal ? Tick : Dim;
+            var pen = new Pen(new SolidColorBrush(col), cardinal ? 1.6 : 1.0);
+            pen.Freeze();
+            dc.DrawLine(pen, new Point(x, midY - 2), new Point(x, midY - 2 + tickH));
+            if (cardinal)
+            {
+                var label = CompassMath.Cardinals.First(c => (int)c.Yaw == deg).Label;
+                var ft = T(label, 11, new SolidColorBrush(Tick), dip, bold: true);
+                dc.DrawText(ft, new Point(x - ft.Width / 2, midY + 10));
+            }
+        }
+
+        // Center caret + heading readout.
+        var caretBrush = new SolidColorBrush(Caret); caretBrush.Freeze();
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            ctx.BeginFigure(new Point(cx, midY - 8), true, true);
+            ctx.LineTo(new Point(cx - 6, midY - 16), true, false);
+            ctx.LineTo(new Point(cx + 6, midY - 16), true, false);
+        }
+        g.Freeze();
+        dc.DrawGeometry(caretBrush, null, g);
+        var hd = T(CompassMath.FormatHeading(heading), 10.5, caretBrush, dip, bold: true);
+        dc.DrawText(hd, new Point(cx - hd.Width / 2, tape.Y + tape.Height - hd.Height - 3));
+
+        DrawMarker(dc, tape, midY, heading, Extract, ExtractColor, dip, above: true);
+        DrawMarker(dc, tape, midY, heading, Quest, QuestColor, dip, above: false);
+    }
+
+    private static void DrawMarker(DrawingContext dc, Rect tape, double midY, double heading, CompassTarget? t, Color color, double dip, bool above)
+    {
+        if (t == null) return;
+        var rel = CompassMath.RelativeBearing(heading, t.WorldYaw);
+        var (placed, off, edge) = CompassMath.PlaceOnTape(rel);
+        double x = tape.X + CompassMath.TapeFraction(placed) * tape.Width;
+        var brush = new SolidColorBrush(color); brush.Freeze();
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0xE0, 0, 0, 0)), 1.1); pen.Freeze();
+
+        // Tick / diamond on the tape.
+        var diamond = new StreamGeometry();
+        double y = midY + (above ? -1 : 14);
+        using (var ctx = diamond.Open())
+        {
+            ctx.BeginFigure(new Point(x, y - 6), true, true);
+            ctx.LineTo(new Point(x + 5, y), true, false);
+            ctx.LineTo(new Point(x, y + 6), true, false);
+            ctx.LineTo(new Point(x - 5, y), true, false);
+        }
+        diamond.Freeze();
+        dc.DrawGeometry(brush, pen, diamond);
+
+        var label = $"{t.Label} {CompassMath.FormatDistance(t.DistanceMeters)}";
+        if (off) label = (edge > 0 ? "► " : "◄ ") + label;
+        var ft = T(label, 10, brush, dip, bold: true);
+        double lx = Math.Clamp(x - ft.Width / 2, tape.X + 4, tape.Right - ft.Width - 4);
+        double ly = above ? tape.Y + 1 : tape.Y + tape.Height - ft.Height - 1;
+        // Soft pill so the label stays readable on the dark tape.
+        var pill = new Rect(lx - 3, ly, ft.Width + 6, ft.Height);
+        var pillBg = new SolidColorBrush(Color.FromArgb(0x90, 0x08, 0x0A, 0x0C)); pillBg.Freeze();
+        dc.DrawRoundedRectangle(pillBg, null, pill, 3, 3);
+        dc.DrawText(ft, new Point(lx, ly));
+    }
+
+    private static FormattedText T(string s, double size, Brush b, double dip, bool bold = false) =>
+        new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, bold ? FaceBold : Face, size, b, dip);
+}

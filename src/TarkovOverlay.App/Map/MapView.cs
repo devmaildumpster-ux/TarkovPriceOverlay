@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using TarkovOverlay.App.Overlay;
@@ -11,7 +12,7 @@ using TarkovOverlay.Maps.Loot;
 
 namespace TarkovOverlay.App.Map;
 
-public sealed record QuestMarker(string TaskId, string TaskName, string Trader, string Objective, ObjectiveSpot Spot, Color Color, bool Optional, bool Active, string? WikiLink = null);
+public sealed record QuestMarker(string TaskId, string TaskName, string Trader, string Objective, ObjectiveSpot Spot, Color Color, bool Optional, bool Active, string? WikiLink = null, string ObjectiveId = "", bool Primary = false);
 public sealed record LootMarker(LootKind Kind, Vec3 Position, string Label, string Detail, Color Color);
 public sealed record PlayerMarker(Vec3 Position, double Yaw, DateTimeOffset At);
 
@@ -48,6 +49,10 @@ public sealed class MapView : FrameworkElement
 
     /// <summary>Raised when the hovered quest or loot marker changes (including leaving it). Used for wiki pictures.</summary>
     public event Action<QuestMarker?, LootMarker?, Point>? MarkerHovered;
+    /// <summary>Right-click a quest marker: set it as the FPS compass's primary objective.</summary>
+    public event Action<QuestMarker>? SetPrimaryRequested;
+    public event Action? ClearPrimaryRequested;
+    public bool HasPrimaryObjective { get; set; }
 
     public static Color ColorFor(ExtractKind k) => k switch
     {
@@ -229,6 +234,29 @@ public sealed class MapView : FrameworkElement
             MarkerHovered?.Invoke(null, null, _mouse);
             InvalidateVisual();
         }
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        var quest = HitTestMarker(e.GetPosition(this)) as QuestMarker;
+        var menu = new ContextMenu();
+        if (quest != null)
+        {
+            var set = new MenuItem { Header = "Set as primary compass objective" };
+            set.Click += (_, _) => SetPrimaryRequested?.Invoke(quest);
+            menu.Items.Add(set);
+        }
+        var clear = new MenuItem { Header = "Clear primary compass objective", IsEnabled = HasPrimaryObjective };
+        clear.Click += (_, _) => ClearPrimaryRequested?.Invoke();
+        menu.Items.Add(clear);
+        if (quest == null && !HasPrimaryObjective)
+        {
+            // Nothing to do — don't pop an empty-ish menu when the user just right-clicked the map.
+            if (!HasPrimaryObjective) return;
+        }
+        menu.PlacementTarget = this;
+        menu.IsOpen = true;
+        e.Handled = true;
     }
 
     private object? HitTestMarker(Point m)
@@ -423,6 +451,23 @@ public sealed class MapView : FrameworkElement
         else dc.DrawRectangle(B(q.Color), new Pen(Brushes.Black, 1.5), rect);
         dc.Pop();
         if (!q.Active) dc.DrawEllipse(null, new Pen(B(Colors.White, 120), 1), s, r + 4, r + 4);
+        if (q.Primary)
+        {
+            // Gold star so a starred compass objective stands out from other quest diamonds.
+            var star = new StreamGeometry();
+            using (var ctx = star.Open())
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    double a = -Math.PI / 2 + i * 4 * Math.PI / 5;
+                    var pt = new Point(s.X + Math.Cos(a) * (r + 5), s.Y + Math.Sin(a) * (r + 5));
+                    if (i == 0) ctx.BeginFigure(pt, true, true);
+                    else ctx.LineTo(pt, true, false);
+                }
+            }
+            star.Freeze();
+            dc.DrawGeometry(B(Color.FromRgb(0xE8, 0xB8, 0x4A), 230), new Pen(Brushes.Black, 0.9), star);
+        }
     }
 
     private static readonly Pen PlayerRingOuter = new Pen(B(Colors.Black, 230), 6).Frozen();

@@ -104,9 +104,11 @@ public static class ControlsHelp
             }),
             new ControlSection("Screenshots & position (in raid)", new[]
             {
-                new ControlRow(shotKey, "Tarkov's own Screenshot key (Tarkov Settings › Controls). Each screenshot puts your dot and facing on the map, and switches the floor. Bind it if nothing happens."),
+                new ControlRow(shotKey, "Tarkov's own Screenshot key (Tarkov Settings › Controls). Each screenshot puts your dot and facing on the map, switches the floor, and (when enabled) shows the FPS compass tape on the game monitor for a few seconds. Bind it if nothing happens."),
                 new ControlRow("More ▾ › Test position from latest screenshot", "Re-reads the newest screenshot and says what happened (folder, file, position)."),
                 new ControlRow("O", $"Experimental exit-list reader ({exitOcr}; Settings… › Map & Screenshots): after you press O in raid it reads the exit list and fades and crosses out (⊗) the map's exits that aren't on it."),
+                new ControlRow("FPS compass", "Click-through heading tape on the game monitor after PrtScn (nearest extract in green, primary quest in gold). Fades after 8 seconds by default; a new screenshot resets it. Settings… › Map & Screenshots: on/off, live screen-rotation tracking, Tarkov FOV (50–75, default 63), auto-fade seconds."),
+                new ControlRow("Right-click a quest marker", "Set as primary compass objective. More ▾ › Clear primary compass objective removes it. If none is starred, the tape uses the nearest active quest objective on this map."),
             }),
             new ControlSection("Buttons, menus & windows", new[]
             {
@@ -115,7 +117,7 @@ public static class ControlsHelp
                 new ControlRow("Settings…", "Settings (also click the PvP/PvE badge): Overlay & Card, Map & Screenshots, Troubleshooting. Changes apply right away."),
                 new ControlRow("Settings… › Record… / Clear / Default", "Change a shortcut: click Record… and press the new keys (Esc cancels), Clear to turn it off, Default to restore it."),
                 new ControlRow("Refresh prices", "Download fresh prices now."),
-                new ControlRow("More ▾ (map)", "Exits for auto / PMC / Scav, Show transits, Browse all quests, Area names, Fit whole map, Quest tracker…, Hideout tracker…, Ammo chart…, Test position…, Map settings…, Controls & hotkeys."),
+                new ControlRow("More ▾ (map)", "Exits for auto / PMC / Scav, Show transits, Browse all quests, Area names, Fit whole map, Quest tracker…, Hideout tracker…, Ammo chart…, Test position…, Clear primary compass objective, Map settings…, Controls & hotkeys."),
                 new ControlRow("Quests…", "Quest tracker. Double-click or Space marks a quest done / not done."),
                 new ControlRow("Hideout…", "Hideout tracker: the station levels you've built (cards skip those needs)."),
                 new ControlRow("Deselect all / Only my active quests / Active on this map", "Quick quest-pin choices under the map."),
