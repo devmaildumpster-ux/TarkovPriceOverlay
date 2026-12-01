@@ -7,10 +7,12 @@ using TarkovOverlay.Maps.Data;
 using TarkovOverlay.Maps.Definitions;
 using TarkovOverlay.Maps.Extracts;
 using TarkovOverlay.Maps.Geometry;
+using TarkovOverlay.Maps.Loot;
 
 namespace TarkovOverlay.App.Map;
 
-public sealed record QuestMarker(string TaskId, string TaskName, string Trader, string Objective, ObjectiveSpot Spot, Color Color, bool Optional, bool Active);
+public sealed record QuestMarker(string TaskId, string TaskName, string Trader, string Objective, ObjectiveSpot Spot, Color Color, bool Optional, bool Active, string? WikiLink = null);
+public sealed record LootMarker(LootKind Kind, Vec3 Position, string Label, string Detail, Color Color);
 public sealed record PlayerMarker(Vec3 Position, double Yaw, DateTimeOffset At);
 
 /// <summary>
@@ -23,6 +25,7 @@ public sealed class MapView : FrameworkElement
     private MapDefinition? _def;
     private IReadOnlyList<ExtractMarker> _extracts = Array.Empty<ExtractMarker>();
     private IReadOnlyList<QuestMarker> _quests = Array.Empty<QuestMarker>();
+    private IReadOnlyList<LootMarker> _loot = Array.Empty<LootMarker>();
     private PlayerMarker? _player;
     private IReadOnlySet<string>? _listed;
     private double _scale = 1, _ox, _oy;
@@ -40,7 +43,11 @@ public sealed class MapView : FrameworkElement
 
     public static readonly Color PmcColor = Color.FromRgb(0x6F, 0xD0, 0x8C), ScavColor = Color.FromRgb(0xF2, 0xC1, 0x4E),
         SharedColor = Color.FromRgb(0x7F, 0xB8, 0xF5), CoOpColor = Color.FromRgb(0xC4, 0x8D, 0xF0), TransitColor = Color.FromRgb(0x4F, 0xD8, 0xD8),
-        PlayerColor = Color.FromRgb(0xFF, 0x5A, 0x4F);
+        PlayerColor = Color.FromRgb(0xFF, 0x5A, 0x4F),
+        LooseLootColor = Color.FromRgb(0xE8, 0xC0, 0x4A), LockLootColor = Color.FromRgb(0xE0, 0x7A, 0x3C), ContainerLootColor = Color.FromRgb(0x8A, 0xC0, 0xD8);
+
+    /// <summary>Raised when the hovered quest or loot marker changes (including leaving it). Used for wiki pictures.</summary>
+    public event Action<QuestMarker?, LootMarker?, Point>? MarkerHovered;
 
     public static Color ColorFor(ExtractKind k) => k switch
     {
@@ -68,6 +75,15 @@ public sealed class MapView : FrameworkElement
         _extracts = extracts; _listed = listed;
         _quests = _def == null ? quests : quests.Where(q => !CoversMap(q.Spot)).ToList();
         _hover = null;
+        MarkerHovered?.Invoke(null, null, _mouse);
+        InvalidateVisual();
+    }
+
+    public void SetLoot(IReadOnlyList<LootMarker> loot)
+    {
+        _loot = loot ?? Array.Empty<LootMarker>();
+        _hover = null;
+        MarkerHovered?.Invoke(null, null, _mouse);
         InvalidateVisual();
     }
 
@@ -196,12 +212,23 @@ public sealed class MapView : FrameworkElement
             return;
         }
         var h = HitTestMarker(_mouse);
-        if (!Equals(h, _hover) || h != null) { _hover = h; InvalidateVisual(); }
+        if (!Equals(h, _hover))
+        {
+            _hover = h;
+            MarkerHovered?.Invoke(h as QuestMarker, h as LootMarker, _mouse);
+            InvalidateVisual();
+        }
+        else if (h != null) InvalidateVisual();
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
-        if (_hover != null) { _hover = null; InvalidateVisual(); }
+        if (_hover != null)
+        {
+            _hover = null;
+            MarkerHovered?.Invoke(null, null, _mouse);
+            InvalidateVisual();
+        }
     }
 
     private object? HitTestMarker(Point m)
@@ -215,6 +242,7 @@ public sealed class MapView : FrameworkElement
         }
         if (_player != null) Try(_player, ToScreen(_player.Position));
         foreach (var q in _quests) Try(q, ToScreen(q.Spot.Position));
+        foreach (var l in _loot) Try(l, ToScreen(l.Position));
         foreach (var x in _extracts) Try(x, ToScreen(x.Position));
         return best;
     }
@@ -246,6 +274,7 @@ public sealed class MapView : FrameworkElement
         }
         if (ShowLabels && !NoText) DrawLabels(dc);
         foreach (var x in _extracts) DrawExtract(dc, x);
+        foreach (var l in _loot) DrawLoot(dc, l);
         foreach (var q in _quests) DrawQuest(dc, q);
         if (_player != null) DrawPlayer(dc, _player);
         if (!NoText) DrawAttribution(dc);
@@ -343,6 +372,34 @@ public sealed class MapView : FrameworkElement
         dc.DrawText(ft, tp);
     }
 
+
+    private void DrawLoot(DrawingContext dc, LootMarker l)
+    {
+        var s = ToScreen(l.Position);
+        if (s.X < -40 || s.Y < -40 || s.X > ActualWidth + 40 || s.Y > ActualHeight + 40) return;
+        var fill = B(l.Color);
+        if (l.Kind == LootKind.LockedByKey)
+        {
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(s.X, s.Y - 7), true, true);
+                ctx.LineTo(new Point(s.X + 6, s.Y + 5), true, false);
+                ctx.LineTo(new Point(s.X - 6, s.Y + 5), true, false);
+            }
+            g.Freeze();
+            dc.DrawGeometry(fill, new Pen(Brushes.Black, 1.4), g);
+        }
+        else if (l.Kind == LootKind.ContainerType)
+        {
+            dc.DrawRectangle(fill, new Pen(Brushes.Black, 1.4), new Rect(s.X - 5, s.Y - 5, 10, 10));
+        }
+        else
+        {
+            dc.DrawEllipse(fill, new Pen(Brushes.Black, 1.4), s, 5.5, 5.5);
+        }
+    }
+
     private void DrawQuest(DrawingContext dc, QuestMarker q)
     {
         var s = ToScreen(q.Spot.Position);
@@ -438,7 +495,17 @@ public sealed class MapView : FrameworkElement
             case QuestMarker q:
                 title = q.TaskName; c = q.Color;
                 body = $"{q.Trader}{(q.Active ? " · active" : " · available")}{(q.Optional ? " · optional" : "")}\n{q.Objective}" +
-                       (q.Spot.PossibleSpawn ? "\n(one of several possible spots)" : "");
+                       (q.Spot.PossibleSpawn ? "\n(one of several possible spots)" : "") +
+                       (string.IsNullOrWhiteSpace(q.WikiLink) ? "" : "\nHover for Tarkov Wiki pictures of this objective.");
+                break;
+            case LootMarker l:
+                title = l.Label; c = l.Color;
+                body = l.Kind switch
+                {
+                    LootKind.LooseSpawn => l.Detail,
+                    LootKind.LockedByKey => l.Detail,
+                    _ => l.Detail,
+                };
                 break;
             case PlayerMarker p:
                 title = "You"; c = PlayerColor;

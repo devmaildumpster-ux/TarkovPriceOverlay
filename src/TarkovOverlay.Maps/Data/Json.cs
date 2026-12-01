@@ -9,6 +9,28 @@ internal static class J
     public static JsonElement? Prop(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined) ? v : null;
 
+
+    /// <summary>A string id, or the "id" / "item" of a nested object (REST dumps use both shapes).</summary>
+    public static string? Id(JsonElement e, string name)
+    {
+        if (Prop(e, name) is not { } v) return null;
+        if (v.ValueKind == JsonValueKind.String) return v.GetString();
+        if (v.ValueKind == JsonValueKind.Object) return Str(v, "id") ?? Str(v, "item") ?? Str(v, "name");
+        return null;
+    }
+
+    /// <summary>An array of string ids or of objects with an "id".</summary>
+    public static List<string> Ids(JsonElement e, string name)
+    {
+        var res = new List<string>();
+        foreach (var x in Arr(e, name))
+        {
+            if (x.ValueKind == JsonValueKind.String && x.GetString() is { Length: > 0 } s) res.Add(s);
+            else if (x.ValueKind == JsonValueKind.Object && (Str(x, "id") ?? Str(x, "item")) is { Length: > 0 } id) res.Add(id);
+        }
+        return res;
+    }
+
     public static string? Str(JsonElement e, string name) => Prop(e, name) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
 
     public static double? Num(JsonElement e, string name) =>

@@ -1,0 +1,30 @@
+{
+  "query": {
+    "pages": {
+      "1": {
+        "title": "File:Prapor.jpg",
+        "imageinfo": [{ "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/p/prapor.jpg", "thumburl": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/p/prapor.jpg/thumb", "width": 400, "height": 600, "mime": "image/jpeg", "extmetadata": { "ObjectName": { "value": "Prapor" } } }]
+      },
+      "2": {
+        "title": "File:Site-logo.png",
+        "imageinfo": [{ "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/l/logo.png", "width": 64, "height": 64, "mime": "image/png" }]
+      },
+      "3": {
+        "title": "File:Quest_icon.png",
+        "imageinfo": [{ "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/i/icon.png", "width": 32, "height": 32, "mime": "image/png" }]
+      },
+      "4": {
+        "title": "File:Factory_Gate_3_location.jpg",
+        "imageinfo": [{ "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/f/factory_gate.jpg", "thumburl": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/f/factory_gate.jpg/thumb", "width": 1280, "height": 720, "mime": "image/jpeg", "extmetadata": { "ImageDescription": { "value": "Gate 3 extract on Factory, looking in from the yard." } } }]
+      },
+      "5": {
+        "title": "File:Office_window_inside.jpg",
+        "imageinfo": [{ "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/o/office.jpg", "thumburl": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/o/office.jpg/thumb", "width": 800, "height": 450, "mime": "image/jpeg" }]
+      },
+      "6": {
+        "title": "File:Mechanic_portrait.png",
+        "imageinfo": [{ "url": "https://static.wikia.nocookie.net/escapefromtarkov_gamepedia/images/m/mechanic.png", "width": 300, "height": 400, "mime": "image/png" }]
+      }
+    }
+  }
+}

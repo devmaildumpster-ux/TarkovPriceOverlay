@@ -60,8 +60,15 @@ public sealed class EftLogWatcher : IDisposable
             var batch = new List<(LogEvent E, bool Initial)>();
             foreach (var f in new[] { app, notes })
                 if (f != null) ReadAppended(f, batch);
-            // Merge application + notifications entries in time order.
-            foreach (var (e, initial) in batch.OrderBy(b => b.E.Time ?? DateTimeOffset.MinValue)) _onEvent(e, initial);
+            // Merge application + notifications entries in time order. On the first read of a folder,
+            // apply Session mode first so early quest messages in the same folder get the right PvE/PvP mode.
+            var ordered = batch.OrderBy(b => b.E.Time ?? DateTimeOffset.MinValue).ToList();
+            if (ordered.Any(b => b.Initial))
+            {
+                int i = ordered.FindIndex(b => b.E.Kind == LogEventKind.SessionMode);
+                if (i > 0) { var ev = ordered[i]; ordered.RemoveAt(i); ordered.Insert(0, ev); }
+            }
+            foreach (var (e, initial) in ordered) _onEvent(e, initial);
             Status = "watching " + Path.GetFileName(_folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

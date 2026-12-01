@@ -16,6 +16,8 @@ public sealed class AppPaths
     public string UpdateCheckFile => Path.Combine(Root, "update-check.json");
     /// <summary>1.2.8: Update now's download, staging, backup, plan and result (update\).</summary>
     public string UpdateDir => Path.Combine(Root, "update");
+    /// <summary>1.5.0: Tarkov Wiki location thumbnails for quest-marker hover.</summary>
+    public string WikiCacheDir => Path.Combine(Root, "wiki-cache");
 
     private static string Sanitize(string s) => string.Concat(s.Where(c => char.IsLetterOrDigit(c) || c == '-' || c == '_'));
 

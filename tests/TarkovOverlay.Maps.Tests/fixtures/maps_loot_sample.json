@@ -1,0 +1,42 @@
+{
+  "data": {
+    "maps": [
+      {
+        "id": "map-woods",
+        "name": "Woods",
+        "normalizedName": "woods",
+        "lootLoose": [
+          { "position": { "x": 10, "y": 0, "z": 20 }, "items": ["item-ledx", "item-other"] },
+          { "position": { "x": 11, "y": 0, "z": 21 }, "items": ["item-ledx"] }
+        ],
+        "lootContainers": [
+          { "lootContainer": "type-jacket", "position": { "x": 30, "y": 0, "z": 40 } },
+          { "id": "ignored-without-type", "position": { "x": 1, "y": 0, "z": 1 } }
+        ],
+        "locks": [
+          { "key": "item-zb014", "position": { "x": 50, "y": 1, "z": 60 }, "name": "ZB-014 bunker" }
+        ],
+        "extracts": [],
+        "transits": [],
+        "switches": []
+      },
+      {
+        "id": "map-customs",
+        "name": "Customs",
+        "normalizedName": "customs",
+        "lootLoose": [
+          { "position": { "x": 100, "y": 0, "z": 200 }, "items": ["item-ledx"] }
+        ],
+        "lootContainers": [
+          { "lootContainer": { "id": "type-jacket" }, "position": { "x": 110, "y": 0, "z": 210 } }
+        ],
+        "locks": [
+          { "key": { "id": "item-marked" }, "position": { "x": 120, "y": 0, "z": 220 }, "name": "Marked room" }
+        ],
+        "extracts": [],
+        "transits": [],
+        "switches": []
+      }
+    ]
+  }
+}

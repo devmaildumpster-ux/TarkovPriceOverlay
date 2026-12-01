@@ -23,6 +23,13 @@ Ideas and feedback are welcome: open an issue.
   not-yet-done quests, or unbuilt hideout upgrades — showing counts, Found-in-Raid status, and both PvP and PvE
   progress. Hideout station levels are entered manually in Hideout levels… (Map › Hideout…) because Tarkov's logs
   do not record hideout upgrades. *Status: Done*
+- **Quest tracker, wiki pictures and loot finder** (1.5.0). The overlay reads every Tarkov `log_*` session
+  folder at start (not just the latest one) so Active quests started in earlier sessions are selected, and
+  a folder's PvE/PvP session mode applies to quest messages written before the "Session mode" line. Hovering
+  a quest marker on the map shows Tarkov Wiki location pictures (cached under wiki-cache; trader portraits
+  and icons are skipped). The Map window's Loot finder marks possible loose spawns and the locks a key
+  opens; container types (Jacket, Safe, …) are shown only when you search the container itself, because
+  tarkov.dev does not publish item-to-container loot tables. *Status: Done*
 
 ## Planned
 
@@ -36,8 +43,9 @@ Ideas and feedback are welcome: open an issue.
 
 ### Map
 
-- **Quest objectives and locked rooms.** Show quest objectives and locked rooms on the 2D map, with the key each
-  room needs and what that key costs. *Status: Planned*
+- **Locked rooms and key prices on the map.** The 1.5.0 Loot finder already marks the door or room a searched
+  key opens. Still planned: a full locked-room overlay with every key and what that key costs, without searching
+  first. *Status: Planned*
 - **Extract requirements.** Show what each of your extracts needs: paying, a switch, no backpack and so on.
   *Status: Planned*
 

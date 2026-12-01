@@ -94,6 +94,28 @@ public sealed class MapFeature : IDisposable
     {
         ApplyWatchers();
         Log.Write($"map: feature started (logs {(Settings.WatchGameLogs ? "on" : "off")}, screenshots {(Settings.WatchScreenshots ? "on" : "off")})");
+        // 1.5.0: the live watcher only tails the newest log_* folder. Read every session folder once at
+        // start so Active quests started in earlier sessions (and still unfinished) get selected.
+        if (Settings.WatchGameLogs && Settings.UpdateQuestsFromLogs)
+            _ = AutoImportQuestHistoryAsync();
+    }
+
+    private readonly SemaphoreSlim _importLock = new(1, 1);
+    private int _autoImported;
+
+    private async Task AutoImportQuestHistoryAsync()
+    {
+        if (Interlocked.Exchange(ref _autoImported, 1) == 1) return;
+        try
+        {
+            var msg = await ImportQuestHistoryAsync(_ => { });
+            Log.Write("map: auto quest-history import: " + msg);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException or FormatException)
+        {
+            Log.Write("map: auto quest-history import failed: " + ex.Message);
+        }
     }
 
     /// <summary>(Re)starts the log and screenshot watchers from the current settings.</summary>
@@ -449,6 +471,9 @@ public sealed class MapFeature : IDisposable
     // ---------------- quest history import ----------------
     public async Task<string> ImportQuestHistoryAsync(Action<string> progress)
     {
+        await _importLock.WaitAsync(_cts.Token);
+        try
+        {
         var logs = Install?.LogsDir ?? await Task.Run(() => EftInstallLocator.Locate(Settings.EftInstallDir, Log.Write)?.LogsDir);
         if (logs == null) return "Couldn't find the game's Logs folder. Set the Escape from Tarkov folder in Map settings first.";
         var defaultMode = _app.Settings.ModeId;
@@ -467,6 +492,8 @@ public sealed class MapFeature : IDisposable
         return entries.Count == 0
             ? $"No quest messages found in {logs}. (The game deletes old log folders, so only recent sessions are available.)"
             : $"Read {entries.Count} quest events ({modes}); {changed} quest states updated.";
+        }
+        finally { _importLock.Release(); }
     }
 
     // ---------------- exit list OCR (experimental) ----------------

@@ -108,7 +108,9 @@ Default keys; every shortcut can be changed or cleared in **Settings…**.
 | More ▾ (map) | Exits for auto / PMC / Scav, Show transits, Browse all quests, Area names, Fit whole map, Quest tracker…, Hideout tracker…, Ammo chart…, Test position…, Map settings…, Controls & hotkeys. |
 | Quests… | Quest tracker. Double-click or Space marks a quest done / not done. |
 | Hideout… | Hideout tracker: the station levels you've built (cards skip those needs). |
-| Deselect all / Only my active quests | Quick quest-pin choices under the map. |
+| Deselect all / Only my active quests / Active on this map | Quick quest-pin choices under the map. |
+| Hover a quest marker | Shows Tarkov Wiki location pictures (cached; works offline after the first load). |
+| Loot finder | Type an item on the map to mark possible loose spawns, the locks a key opens, or container-type locations. |
 | Pop out card / Load price history / Wiki / tarkov.dev | Buttons under the item card in the main window. |
 | Popped-out card | Drag to move; double-click or Esc closes it. |
 | − / + / × | Tracked items: one handed in, one more, stop tracking. |

@@ -40,7 +40,7 @@ public static class QuestLog
 
     /// <summary>
     /// Reads every session folder under the Logs folder (oldest first) and returns the quest events with the
-    /// session mode in effect at the time. Folders without a "Session mode" line use <paramref name="defaultMode"/>.
+    /// session mode of that folder. When "Session mode" appears later in the folder, earlier quest messages still use it. Folders with no session line use <paramref name="defaultMode"/>.
     /// </summary>
     public static List<QuestLogEntry> ReadHistory(string logsDir, string defaultMode, Action<string>? progress = null, CancellationToken ct = default)
     {
@@ -78,12 +78,14 @@ public static class QuestLog
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
-            string mode = defaultMode;
-            bool sawMode = false;
-            foreach (var e in events.OrderBy(e => e.Time ?? DateTimeOffset.MinValue))
+            // If the folder recorded a session mode (often after a few early lines), use it for earlier
+            // quest events in the same folder too — they belong to that session, not the app's default mode.
+            var ordered = events.OrderBy(e => e.Time ?? DateTimeOffset.MinValue).ToList();
+            string mode = ordered.Select(e => e.Kind == LogEventKind.SessionMode ? e.Value : null).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)) ?? defaultMode;
+            foreach (var e in ordered)
             {
-                if (e.Kind == LogEventKind.SessionMode) { mode = e.Value ?? mode; sawMode = true; continue; }
-                res.Add(new QuestLogEntry(sawMode ? mode : defaultMode, e.Value!, e.Extra!, e.Time));
+                if (e.Kind == LogEventKind.SessionMode) { if (!string.IsNullOrWhiteSpace(e.Value)) mode = e.Value!; continue; }
+                res.Add(new QuestLogEntry(mode, e.Value!, e.Extra!, e.Time));
             }
         }
         return res;

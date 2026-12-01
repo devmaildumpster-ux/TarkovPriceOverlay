@@ -36,7 +36,7 @@ public sealed class MapSettingsPanel : StackPanel
         })));
         p.Children.Add(detected);
         var watchLogs = Check("Read the game's logs (map, raid, PMC/Scav, quest started/finished messages)", s.WatchGameLogs);
-        var questLogs = Check("Update quest progress automatically from the game's quest messages", s.UpdateQuestsFromLogs);
+        var questLogs = Check("Update quest progress automatically from the game's quest messages (reads every log folder at start, not just the latest session)", s.UpdateQuestsFromLogs);
         p.Children.Add(watchLogs); p.Children.Add(questLogs);
 
         // screenshots

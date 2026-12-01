@@ -198,7 +198,7 @@ public sealed class EftLogParser
         {
             using var d = JsonDocument.Parse(json);
             if (!d.RootElement.TryGetProperty("message", out var msg) || msg.ValueKind != JsonValueKind.Object) return null;
-            if (!msg.TryGetProperty("type", out var ty) || ty.ValueKind != JsonValueKind.Number || !ty.TryGetInt32(out var type)) return null;
+            if (!msg.TryGetProperty("type", out var ty) || !TryQuestType(ty, out var type)) return null;
             var status = type switch { 10 => "started", 11 => "failed", 12 => "finished", _ => null };
             if (status == null) return null;
             if (!msg.TryGetProperty("templateId", out var tid) || tid.ValueKind != JsonValueKind.String) return null;
@@ -207,6 +207,16 @@ public sealed class EftLogParser
             return new LogEvent(LogEventKind.TaskStatus, time, id, status);
         }
         catch (JsonException) { return null; }
+    }
+
+
+    /// <summary>Quest message type as a number (10) or a numeric string ("10").</summary>
+    private static bool TryQuestType(JsonElement ty, out int type)
+    {
+        type = 0;
+        if (ty.ValueKind == JsonValueKind.Number) return ty.TryGetInt32(out type);
+        if (ty.ValueKind == JsonValueKind.String && int.TryParse(ty.GetString(), out type)) return true;
+        return false;
     }
 
     public static string? ModeId(string raw) => raw.Trim().ToLowerInvariant() switch

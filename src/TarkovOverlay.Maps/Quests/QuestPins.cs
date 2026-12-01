@@ -52,6 +52,15 @@ public static class QuestPins
 
     public static int DeselectShown(TaskFeed feed, ModeProgress p, QuestListFilter f) => Deselect(p, Filter(feed, p, f).Select(t => t.Id));
 
+
+    /// <summary>Puts every currently Active quest on the map (all maps). Does not clear existing pins first.</summary>
+    public static int SelectActive(ModeProgress p) =>
+        Select(p, p.States.Where(kv => kv.Value == QuestState.Active).Select(kv => kv.Key));
+
+    /// <summary>Puts Active quests that have an objective on these map ids on the map. Leaves other pins alone.</summary>
+    public static int SelectActiveOnMap(TaskFeed feed, ModeProgress p, IReadOnlyCollection<string> mapIds) =>
+        Select(p, feed.Tasks.Where(t => p.Get(t.Id) == QuestState.Active && QuestLogic.TouchesMap(t, mapIds)).Select(t => t.Id));
+
     public static bool Toggle(ModeProgress p, string id) { if (p.Pinned.Remove(id)) return false; p.Pinned.Add(id); return true; }
 
     /// <summary>Pinned quests that are still open (not done/failed), overall and touching the map ids.</summary>

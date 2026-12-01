@@ -132,6 +132,18 @@ public class LogParserTests
     }
 
     [Fact]
+    public void Quest_status_accepts_type_as_a_string()
+    {
+        var ev = new EftLogParser().Feed(
+            "2025-07-29 05:01:00.000 +02:00|0.16.8.1|Info|notifications|Got notification | ChatMessageReceived\n" +
+            "{ \"message\": { \"type\": \"10\", \"templateId\": \"5a68663e86f774501078f78a description\" } }\n");
+        var e = Assert.Single(ev);
+        Assert.Equal(LogEventKind.TaskStatus, e.Kind);
+        Assert.Equal("started", e.Extra);
+        Assert.Equal("5a68663e86f774501078f78a", e.Value);
+    }
+
+    [Fact]
     public void Matching_aborted_returns_to_menu()
     {
         var p = new EftLogParser();

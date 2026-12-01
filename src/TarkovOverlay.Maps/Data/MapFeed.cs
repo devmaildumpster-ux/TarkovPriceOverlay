@@ -11,14 +11,28 @@ public sealed record TransitInfo(string Id, string Description, string? TargetMa
 
 public sealed record SwitchInfo(string Id, string Name, Vec3? Position);
 
+/// <summary>A container of a known type (Jacket, Safe, Dead Scav, …). The API gives the type and position, not what can spawn inside.</summary>
+public sealed record LootContainerSpot(string TypeId, Vec3 Position);
+
+/// <summary>A loose world spawn that can roll one of the listed item ids (possible, not guaranteed).</summary>
+public sealed record LootLooseSpot(IReadOnlyList<string> ItemIds, Vec3 Position);
+
+/// <summary>A locked door or room and the key item id that opens it.</summary>
+public sealed record LockSpot(string KeyId, Vec3 Position, string? Name);
+
 public sealed record MapInfo(
     string Id, string Name, string NormalizedName, string? NameId, string? ScenePath,
-    IReadOnlyList<ExtractInfo> Extracts, IReadOnlyList<TransitInfo> Transits, IReadOnlyList<SwitchInfo> Switches);
+    IReadOnlyList<ExtractInfo> Extracts, IReadOnlyList<TransitInfo> Transits, IReadOnlyList<SwitchInfo> Switches)
+{
+    public IReadOnlyList<LootContainerSpot> LootContainers { get; init; } = Array.Empty<LootContainerSpot>();
+    public IReadOnlyList<LootLooseSpot> LootLoose { get; init; } = Array.Empty<LootLooseSpot>();
+    public IReadOnlyList<LockSpot> Locks { get; init; } = Array.Empty<LockSpot>();
+}
 
-/// <summary>Trimmed copy of json.tarkov.dev/{mode}/maps (+ maps_en) with only what the map window draws.</summary>
+/// <summary>Trimmed copy of json.tarkov.dev/{mode}/maps (+ maps_en) with extracts, transits, switches, and 1.5.0 loot (loose spawns, container types, locks).</summary>
 public sealed class MapFeed
 {
-    public const int CurrentSchema = 1;
+    public const int CurrentSchema = 2;
     public int Schema { get; set; } = CurrentSchema;
     public string ModeId { get; set; } = "";
     public DateTimeOffset FetchedAt { get; set; }
@@ -75,8 +89,32 @@ public sealed class MapFeed
                 var sname = J.Str(s, "name");
                 switches.Add(new SwitchInfo(sid, J.Tr(sname, tr, sname ?? "Switch"), J.Vec(s, "position")));
             }
+            var containers = new List<LootContainerSpot>();
+            foreach (var c in J.Arr(m, "lootContainers"))
+            {
+                var pos = J.Vec(c, "position");
+                var typeId = J.Id(c, "lootContainer") ?? J.Str(c, "lootContainer");
+                if (pos == null || typeId == null) continue;
+                containers.Add(new LootContainerSpot(typeId, pos.Value));
+            }
+            var loose = new List<LootLooseSpot>();
+            foreach (var l in J.Arr(m, "lootLoose"))
+            {
+                var pos = J.Vec(l, "position");
+                var ids = J.Ids(l, "items");
+                if (pos == null || ids.Count == 0) continue;
+                loose.Add(new LootLooseSpot(ids, pos.Value));
+            }
+            var locks = new List<LockSpot>();
+            foreach (var k in J.Arr(m, "locks"))
+            {
+                var pos = J.Vec(k, "position");
+                var keyId = J.Id(k, "key") ?? J.Str(k, "key");
+                if (pos == null || keyId == null) continue;
+                locks.Add(new LockSpot(keyId, pos.Value, J.Str(k, "name") ?? J.Str(k, "lockType") ?? J.Str(k, "lockName")));
+            }
             var nameKey = J.Str(m, "name");
-            feed.Maps.Add(new MapInfo(id, J.Tr(nameKey, tr, Pretty(nn)), nn, J.Str(m, "nameId"), J.Str(m, "scenePath"), extracts, transits, switches));
+            feed.Maps.Add(new MapInfo(id, J.Tr(nameKey, tr, Pretty(nn)), nn, J.Str(m, "nameId"), J.Str(m, "scenePath"), extracts, transits, switches) { LootContainers = containers, LootLoose = loose, Locks = locks });
         }
         if (feed.Maps.Count == 0) throw new FormatException("maps feed contained no maps");
         return feed;

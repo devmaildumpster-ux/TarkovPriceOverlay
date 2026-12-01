@@ -7,6 +7,7 @@ namespace TarkovOverlay.App.Services;
 public static class LinkLauncher
 {
     public static bool OpenWiki(CatalogItem? item) => item != null && Open(ItemLinks.Wiki(item), "wiki", item.Name);
+    public static bool OpenWikiPage(string? url) => ItemLinks.Safe(url, ItemLinks.WikiHost) is { } u && Open(u, "wiki page", url ?? "");
     public static bool OpenTarkovDev(CatalogItem? item) => item != null && Open(ItemLinks.TarkovDev(item), "tarkov.dev", item.Name);
 
     /// <summary>1.2.6: the GitHub release page from the update banner (only this repo's https pages).</summary>

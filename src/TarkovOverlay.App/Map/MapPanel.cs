@@ -12,6 +12,10 @@ using TarkovOverlay.Maps.Logs;
 using TarkovOverlay.Maps.Quests;
 using TarkovOverlay.Maps.Position;
 using TarkovOverlay.Maps.Geometry;
+using System.Windows.Media.Imaging;
+using TarkovOverlay.Core;
+using TarkovOverlay.Maps.Wiki;
+using TarkovOverlay.Maps.Loot;
 
 namespace TarkovOverlay.App.Map;
 
@@ -43,6 +47,24 @@ public sealed class MapPanel : DockPanel
     private readonly Border _hintBox;
     private readonly TextBlock _hint = new() { Foreground = Brushes.White, FontSize = 12.5, FontWeight = FontWeights.SemiBold };
     private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(2.2) };
+    private readonly DispatcherTimer _wikiHide = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private readonly WikiImageService _wiki;
+    private readonly DockPanel _lootBar;
+    private readonly TextBox _lootQuery = new() { MinWidth = 180, Width = 220, Margin = new Thickness(2, 0, 4, 0), ToolTip = "Type an item or container type (Jacket, Safe, a key…). Marks possible loose spawns, locks that key opens, or container-type locations on this map." };
+    private readonly ListBox _lootSuggest = new() { MaxHeight = 140, Visibility = Visibility.Collapsed, Margin = new Thickness(2, 0, 0, 4) };
+    private readonly TextBlock _lootStatus = Ui.Text("", 11, Theme.Muted, wrap: true);
+    private readonly CheckBox _lootCb;
+    private readonly Border _wikiBox;
+    private readonly System.Windows.Controls.Image _wikiImg = new() { Stretch = Stretch.Uniform, MaxWidth = 260, MaxHeight = 180 };
+    private readonly TextBlock _wikiCaption = Ui.Text("", 11, Theme.Text, wrap: true);
+    private readonly TextBlock _wikiNote = Ui.Text("", 11, Theme.Muted, wrap: true);
+    private readonly Button _wikiOpen, _wikiPrev, _wikiNext;
+    private WikiPageImages? _wikiPage;
+    private int _wikiIndex;
+    private string? _wikiTaskId;
+    private CancellationTokenSource? _wikiCts;
+    private IReadOnlyList<LootMarker> _lootMarkers = Array.Empty<LootMarker>();
+    private Grid _surface = null!;
     /// <summary>Style of the picture on screen (null before the first map loads).</summary>
     public MapStyle? ShownStyle { get; private set; }
     private readonly CheckBox _questsCb;
@@ -73,6 +95,7 @@ public sealed class MapPanel : DockPanel
     {
         _f = f;
         _renderer = new MapImageRenderer(f.Paths, f.Http);
+        _wiki = new WikiImageService(new AppPaths().WikiCacheDir, new WikiHttpClient(f.Http));
         LastChildFill = true;
 
         // ---- toolbar ----
@@ -95,6 +118,9 @@ public sealed class MapPanel : DockPanel
         row1.Children.Add(Toggle("Exits", () => f.Settings.ShowExtracts, v => f.Settings.ShowExtracts = v));
         _questsCb = Toggle("Quests", () => f.Settings.ShowQuests, v => f.Settings.ShowQuests = v, "Show the quests you picked (Quests on this map, below, or Quests…)");
         row1.Children.Add(_questsCb);
+        _lootCb = Toggle("Loot finder", () => false, v => { _lootBar.Visibility = v ? Visibility.Visible : Visibility.Collapsed; if (!v) { _lootQuery.Text = ""; ApplyLootSearch(); } }, "Search for an item and mark possible loose spawns, key-locks, or container types on this map");
+        // the Toggle helper writes settings; loot finder is a session tool, not a saved setting — unhook and drive visibility only
+        row1.Children.Add(_lootCb);
         row1.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
         row1.Children.Add(_popBtn);
         row1.Children.Add(_fullBtn);
@@ -162,8 +188,13 @@ public sealed class MapPanel : DockPanel
         _questTools.Children.Add(Ui.Button("Only my active quests", (_, _) => PinBulk(p =>
         {
             QuestPins.DeselectAll(p);
-            return QuestPins.Select(p, p.States.Where(kv => kv.Value == QuestState.Active).Select(kv => kv.Key));
+            return QuestPins.SelectActive(p);
         }, "{0} active quest(s) on the map."), "Show just the quests you've started (all maps)"));
+        _questTools.Children.Add(Ui.Button("Active on this map", (_, _) => PinBulk(p =>
+        {
+            var ids = CurrentMapIds ?? Array.Empty<string>();
+            return _f.TaskFeed is { } tf ? QuestPins.SelectActiveOnMap(tf, p, ids) : 0;
+        }, "{0} active quest(s) on this map added."), "Add every started quest that has an objective on this map, without taking other maps' pins off"));
         _questTools.Children.Add(Ui.Button("Quests…", (_, _) => f.OpenQuests(), "Pick quests by trader, search or \"this map only\""));
 
         var legend = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
@@ -176,11 +207,30 @@ public sealed class MapPanel : DockPanel
         }
         Key("PMC", MapView.PmcColor); Key("Scav", MapView.ScavColor); Key("Both", MapView.SharedColor); Key("Co-op", MapView.CoOpColor);
         Key("Transit", MapView.TransitColor, true); Key("You", MapView.PlayerColor);
+        Key("Loose spawn", MapView.LooseLootColor); Key("Lock / key", MapView.LockLootColor);
+        Key("Container type", MapView.ContainerLootColor);
         legend.Children.Add(Ui.Text("  · white dot = requirement (hover) · ◇ quest spot, hollow = possible spot", 10.5, Theme.Muted));
 
         var top = new StackPanel();
+        _lootQuery.Background = Theme.Panel; _lootQuery.Foreground = Theme.Text;
+        _lootQuery.TextChanged += (_, _) => UpdateLootSuggestions();
+        _lootQuery.KeyDown += LootQueryKey;
+        _lootSuggest.Background = Theme.Panel; _lootSuggest.Foreground = Theme.Text;
+        _lootSuggest.MouseDoubleClick += (_, _) => PickLootSuggestion();
+        _lootBar = new DockPanel { Margin = new Thickness(0, 4, 0, 2), Visibility = Visibility.Collapsed };
+        var lootRow = new WrapPanel();
+        lootRow.Children.Add(Ui.Text("Find loot:", 11, Theme.Text));
+        lootRow.Children.Add(_lootQuery);
+        lootRow.Children.Add(Ui.Button("Find", (_, _) => ApplyLootSearch(useBox: true), "Mark possible locations of this item on the current map"));
+        lootRow.Children.Add(Ui.Button("Clear", (_, _) => { _lootQuery.Text = ""; ApplyLootSearch(); }, "Clear loot marks"));
+        var lootStack = new StackPanel();
+        lootStack.Children.Add(lootRow);
+        lootStack.Children.Add(_lootSuggest);
+        lootStack.Children.Add(_lootStatus);
+        _lootBar.Children.Add(lootStack);
         top.Children.Add(row1);
         top.Children.Add(legend);
+        top.Children.Add(_lootBar);
         top.Children.Add(_status);
         _posStatus.Visibility = Visibility.Collapsed;
         _posStatus.ToolTip = "Click to hide";
@@ -197,14 +247,32 @@ public sealed class MapPanel : DockPanel
         SetDock(_questsBox, Dock.Bottom);
         Children.Add(_questsBox);
 
-        var surface = new Grid { MinHeight = 120 };
-        surface.Children.Add(new Border { BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Child = _view });
+        _surface = new Grid { MinHeight = 120 };
+        _surface.Children.Add(new Border { BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Child = _view });
         _overlay.HorizontalAlignment = HorizontalAlignment.Center;
         _overlay.VerticalAlignment = VerticalAlignment.Center;
         _overlay.TextAlignment = TextAlignment.Center;
         _overlay.Margin = new Thickness(16);
         _overlay.IsHitTestVisible = false;
-        surface.Children.Add(_overlay);
+        _surface.Children.Add(_overlay);
+        _wikiPrev = Ui.Button("◀", (_, _) => ShowWiki(_wikiIndex - 1), "Previous picture");
+        _wikiNext = Ui.Button("▶", (_, _) => ShowWiki(_wikiIndex + 1), "Next picture");
+        _wikiOpen = Ui.Button("Open wiki", (_, _) => Services.LinkLauncher.OpenWikiPage(_wikiPage?.PageUrl), "Open this quest's Tarkov Wiki page");
+        var wikiButtons = new WrapPanel();
+        wikiButtons.Children.Add(_wikiPrev); wikiButtons.Children.Add(_wikiNext); wikiButtons.Children.Add(_wikiOpen);
+        var wikiBody = new StackPanel { Children = { _wikiImg, _wikiCaption, _wikiNote, wikiButtons } };
+        _wikiBox = new Border
+        {
+            Child = wikiBody, Background = Theme.Card, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MaxWidth = 284,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Visibility = Visibility.Collapsed, IsHitTestVisible = true,
+        };
+        _wikiBox.MouseEnter += (_, _) => _wikiHide.Stop();
+        _wikiBox.MouseLeave += (_, _) => _wikiHide.Start();
+        _wikiHide.Tick += (_, _) => { _wikiHide.Stop(); HideWiki(); };
+        _surface.Children.Add(_wikiBox);
+        _view.MarkerHovered += OnMarkerHovered;
         _hintBox = new Border
         {
             Child = _hint, Background = new SolidColorBrush(Color.FromArgb(200, 12, 14, 16)), CornerRadius = new CornerRadius(11),
@@ -212,9 +280,9 @@ public sealed class MapPanel : DockPanel
             VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Visibility = Visibility.Collapsed,
             BorderBrush = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), BorderThickness = new Thickness(1),
         };
-        surface.Children.Add(_hintBox);
+        _surface.Children.Add(_hintBox);
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); _hintBox.Visibility = Visibility.Collapsed; };
-        Children.Add(surface);
+        Children.Add(_surface);
 
         f.RaidChanged += OnRaidChanged;
         f.PositionChanged += OnPosition;
@@ -409,7 +477,7 @@ public sealed class MapPanel : DockPanel
         if (_f.TaskFeed is { } tf && _f.MapFeed is { } mf)
         {
             var defs = _f.Definitions ?? MapDataService.LoadFallbackDefinitions();
-            var mapIds = mf.Maps.Where(m => MapDefinitionParser.Resolve(defs, m.NormalizedName)?.Key == _def.Key).Select(m => m.Id).ToList();
+            var mapIds = MapFamily.IdsOnDrawing(mf, defs, _def);
             bool mapChanged = CurrentMapIds == null || !CurrentMapIds.SequenceEqual(mapIds);
             CurrentMapIds = mapIds;
             if (mapChanged) _f.RaiseMapShown();
@@ -426,7 +494,7 @@ public sealed class MapPanel : DockPanel
                 foreach (var o in drawn)
                     foreach (var spot in o.Spots)
                         markers.Add(new QuestMarker(o.Task.Id, o.Task.Name, o.Task.TraderName, o.Objective.Description, spot,
-                            colors.TryGetValue(o.Task.Id, out var c) ? c : Palette[0], o.Objective.Optional, o.Availability == QuestAvailability.Active));
+                            colors.TryGetValue(o.Task.Id, out var c) ? c : Palette[0], o.Objective.Optional, o.Availability == QuestAvailability.Active, o.Task.WikiLink));
             pinnedHere = tasks.Count(t => t.Pinned);
             foreach (var row in tasks)
             {
@@ -460,6 +528,7 @@ public sealed class MapPanel : DockPanel
         else { _questsBox.Header = Ui.Text("Quests on this map (quest data not loaded yet)", 11, Theme.Muted); _questsCb.Content = "Quests"; }
 
         _view.SetMarkers(extracts, markers, _f.ListedExtracts);
+        ApplyLootSearch(keepQuery: true);
         UpdateStatus();
     }
 
@@ -586,6 +655,194 @@ public sealed class MapPanel : DockPanel
         if (_f.Settings.AutoSwitchMap && r.Map != null && r.Phase != RaidPhase.Menu && !string.Equals(r.Map, _mapName, StringComparison.OrdinalIgnoreCase))
             _ = LoadMapAsync(r.Map);
         else RebuildMarkers();
+    }
+
+
+    // ---------------- loot finder ----------------
+    private void LootQueryKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter) { PickLootSuggestion(); e.Handled = true; }
+        if (e.Key == System.Windows.Input.Key.Escape) { _lootSuggest.Visibility = Visibility.Collapsed; e.Handled = true; }
+    }
+
+    private void UpdateLootSuggestions()
+    {
+        var q = _lootQuery.Text?.Trim() ?? "";
+        if (q.Length < 2 || _f.MapFeed == null) { _lootSuggest.Visibility = Visibility.Collapsed; return; }
+        var hits = LootFinder.Suggest(q, LootCatalog(), 10);
+        _lootSuggest.Items.Clear();
+        foreach (var h in hits)
+            _lootSuggest.Items.Add(new LootChoice(h));
+        _lootSuggest.Visibility = hits.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private sealed record LootChoice(LootSuggestion Item)
+    {
+        public override string ToString() => string.IsNullOrWhiteSpace(Item.ShortName) || Item.ShortName == Item.Name ? Item.Name : $"{Item.Name} ({Item.ShortName})";
+    }
+
+    private void PickLootSuggestion()
+    {
+        if (_lootSuggest.SelectedItem is LootChoice c) _lootQuery.Text = c.Item.Name;
+        else if (_lootSuggest.Items.Count == 1 && _lootSuggest.Items[0] is LootChoice only) _lootQuery.Text = only.Item.Name;
+        _lootSuggest.Visibility = Visibility.Collapsed;
+        ApplyLootSearch(useBox: true);
+    }
+
+    private IReadOnlyList<LootSuggestion> LootCatalog()
+    {
+        var extras = new List<LootSuggestion>();
+        if (_f.App.Catalog.Context?.Snapshot is { } snap)
+            foreach (var i in snap.Items.Values)
+                extras.Add(new LootSuggestion(i.Id, i.Name, i.ShortName));
+        string? Name(string id)
+        {
+            var i = _f.App.Catalog.Context?.Snapshot.Item(id);
+            return i?.Name ?? _f.ItemName(id);
+        }
+        return _f.MapFeed == null ? extras : LootFinder.CatalogFrom(_f.MapFeed, Name, extras);
+    }
+
+    /// <param name="keepQuery">Rebuild markers should not wipe a typed search, just refresh pins.</param>
+    private void ApplyLootSearch(bool keepQuery = false, bool useBox = false)
+    {
+        if (_def == null) return;
+        if (!keepQuery && !useBox && string.IsNullOrWhiteSpace(_lootQuery.Text))
+        {
+            _lootMarkers = Array.Empty<LootMarker>();
+            _view.SetLoot(_lootMarkers);
+            _lootStatus.Text = _lootBar.Visibility == Visibility.Visible ? "Type an item name (or a container type like Jacket or Safe)." : "";
+            return;
+        }
+        var q = _lootQuery.Text?.Trim() ?? "";
+        if (q.Length == 0)
+        {
+            _lootMarkers = Array.Empty<LootMarker>();
+            _view.SetLoot(_lootMarkers);
+            _lootStatus.Text = _lootBar.Visibility == Visibility.Visible ? "Type an item name (or a container type like Jacket or Safe)." : "";
+            return;
+        }
+        if (_f.MapFeed == null)
+        {
+            _lootStatus.Text = "Map data is not loaded yet.";
+            _view.SetLoot(Array.Empty<LootMarker>());
+            return;
+        }
+        var result = LootFinder.Search(_f.MapFeed, q, _mapName, LootCatalog());
+        _lootMarkers = result.OnThisMap.Select(h => new LootMarker(h.Kind, h.Position, h.Label, h.Detail, ColorForLoot(h.Kind))).ToList();
+        _view.SetLoot(_lootMarkers);
+        _lootStatus.Text = result.Summary;
+        _lootSuggest.Visibility = Visibility.Collapsed;
+    }
+
+    private static System.Windows.Media.Color ColorForLoot(LootKind k) => k switch
+    {
+        LootKind.LooseSpawn => MapView.LooseLootColor,
+        LootKind.LockedByKey => MapView.LockLootColor,
+        _ => MapView.ContainerLootColor,
+    };
+
+    // ---------------- wiki hover pictures ----------------
+    private void OnMarkerHovered(QuestMarker? quest, LootMarker? loot, System.Windows.Point mouse)
+    {
+        if (quest == null)
+        {
+            _wikiHide.Start();
+            return;
+        }
+        _wikiHide.Stop();
+        _ = LoadWikiAsync(quest, mouse);
+    }
+
+    private async Task LoadWikiAsync(QuestMarker quest, System.Windows.Point mouse)
+    {
+        _wikiCts?.Cancel();
+        _wikiCts = new CancellationTokenSource();
+        var ct = _wikiCts.Token;
+        _wikiTaskId = quest.TaskId;
+        _wikiNote.Text = "Loading pictures from the Tarkov Wiki…";
+        _wikiCaption.Text = quest.TaskName;
+        _wikiImg.Source = null;
+        _wikiPage = null;
+        PlaceWiki(mouse);
+        _wikiBox.Visibility = Visibility.Visible;
+        try
+        {
+            var page = await _wiki.GetPageImagesAsync(quest.WikiLink, ct);
+            if (ct.IsCancellationRequested || _wikiTaskId != quest.TaskId) return;
+            _wikiPage = page;
+            if (page.Images.Count == 0)
+            {
+                _wikiImg.Source = null;
+                _wikiCaption.Text = quest.TaskName;
+                _wikiNote.Text = page.Note ?? "No location pictures for this quest.";
+                _wikiPrev.Visibility = Visibility.Collapsed;
+                _wikiNext.Visibility = Visibility.Collapsed;
+                _wikiOpen.Visibility = string.IsNullOrWhiteSpace(page.PageUrl) ? Visibility.Collapsed : Visibility.Visible;
+                PlaceWiki(mouse);
+                return;
+            }
+            await ShowWikiAsync(0, ct);
+            PlaceWiki(mouse);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException)
+        {
+            if (_wikiTaskId == quest.TaskId)
+                _wikiNote.Text = "Couldn't load wiki pictures (" + ex.Message + ").";
+        }
+    }
+
+    private async Task ShowWikiAsync(int index, CancellationToken ct)
+    {
+        if (_wikiPage == null || _wikiPage.Images.Count == 0) return;
+        _wikiIndex = (index + _wikiPage.Images.Count) % _wikiPage.Images.Count;
+        var img = _wikiPage.Images[_wikiIndex];
+        _wikiCaption.Text = WikiImageFilter.DisplayCaption(img) + (_wikiPage.Images.Count > 1 ? $"  ({_wikiIndex + 1}/{_wikiPage.Images.Count})" : "");
+        _wikiNote.Text = _wikiPage.Note ?? "";
+        _wikiPrev.Visibility = _wikiPage.Images.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _wikiNext.Visibility = _wikiPage.Images.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _wikiOpen.Visibility = Visibility.Visible;
+        var path = await _wiki.GetThumbnailPathAsync(img, ct);
+        if (ct.IsCancellationRequested) return;
+        if (path != null)
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.UriSource = new Uri(path);
+            bmp.EndInit();
+            bmp.Freeze();
+            _wikiImg.Source = bmp;
+        }
+        else _wikiImg.Source = null;
+    }
+
+    private void ShowWiki(int index)
+    {
+        if (_wikiPage == null) return;
+        _wikiCts?.Cancel();
+        _wikiCts = new CancellationTokenSource();
+        _ = ShowWikiAsync(index, _wikiCts.Token);
+    }
+
+    private void PlaceWiki(System.Windows.Point mouseInView)
+    {
+        var p = _view.TranslatePoint(mouseInView, _surface);
+        double x = p.X + 18, y = p.Y + 12;
+        _wikiBox.Measure(new System.Windows.Size(_surface.ActualWidth, _surface.ActualHeight));
+        var w = Math.Max(_wikiBox.DesiredSize.Width, 80);
+        var h = Math.Max(_wikiBox.DesiredSize.Height, 40);
+        if (x + w > _surface.ActualWidth - 6) x = Math.Max(6, p.X - w - 12);
+        if (y + h > _surface.ActualHeight - 6) y = Math.Max(6, _surface.ActualHeight - h - 6);
+        _wikiBox.Margin = new Thickness(x, y, 0, 0);
+    }
+
+    private void HideWiki()
+    {
+        _wikiBox.Visibility = Visibility.Collapsed;
+        _wikiCts?.Cancel();
+        _wikiTaskId = null;
     }
 
     public static string Ago(TimeSpan t) => t.TotalSeconds < 60 ? "just now" : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" : $"{(int)t.TotalHours} h {(int)t.Minutes} min ago";
