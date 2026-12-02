@@ -1,0 +1,68 @@
+Tarkov Price Overlay 1.7.0 (applies over 1.0.0 – 1.6.2, self-contained build)
+
+INSTALL (update)
+From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
+1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
+2. Copy every file and folder in TarkovPriceOverlay-update-1.7.0.zip (including "licenses") into
+   <your install folder>\TarkovPriceOverlay\self-contained
+   and choose "Replace the files in the destination". Copy everything, not just the exe.
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.7.0.0).
+   Settings, tracked items, quest progress and map settings are kept.
+New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
+Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+FIX: MAP PICTURE CARD AND TEXT TOOLTIP NO LONGER OVERLAP
+- Hovering a quest or Battle Pass document marker opened a picture card (wiki photos or tarkovdocsmap.com
+  screenshots) and a separate canvas text tooltip at almost the same place next to the cursor, so the
+  picture card covered the title and details. The marker's title and details now sit at the top of the
+  same card, and the canvas tooltip is hidden while the picture card is open, including near map edges
+  and corners. Moving the mouse onto the card to click Previous, Next or Open still works. Exits, loot
+  and the player dot still use the normal text tooltip.
+
+NEW: BOSSES AND SNIPERS ON THE MAP
+- Tick "Bosses" and "Snipers" on the map toolbar (saved with your other map settings; there is no
+  shortcut; both start off) to mark high-danger areas on the current map.
+- Boss, Raider, Rogue, Black Division and VSRF spawn zones are diamonds (red for named bosses, orange
+  for groups). AI sniper scav spots are purple downward triangles. Nearby spawn points of one zone
+  share a marker. Hover a marker for each boss or group with its chance per raid (or per wave when
+  there are several waves), the chance for that area if it spawns, timing (Cultist Priest night window
+  22:00–07:00 in-game, "~N min into the raid", random time, or after a switch or lever), escorts such
+  as "Reshala Guard ×2–4", other areas tarkov.dev has no map position for, roaming bosses with no
+  fixed area (Partisan), and the floor. Positions and chances come from tarkov.dev. Terminal's four
+  sniper scav spots are not in the API spawn list; they come from the MIT-licensed tarkov-dev
+  maps_static data and are credited in the source.
+- Ordinary PMC and scav spawns, Ground Zero player "sniper" starts, and test bots are not drawn.
+
+NEW: RICHER ITEM CARDS — KEYS, MEDS, FOOD, ARMOR AND HEADSETS
+- Item hover cards and the main detail card add one compact row of use stats from tarkov.dev item
+  properties. Price, per-slot value, ammo and quest or hideout rows are unchanged. Older cached
+  catalogs still load; the new rows appear after the next catalog refresh.
+- Keys and keycards: uses, the maps and lock types they open (for example "Customs ×2 (door)", with
+  "needs power" when the lock needs power) once map data is loaded, and the quests that need the key.
+  Door info is left off until the map feed is loaded, rather than wrongly saying the key opens nothing.
+- Medkits: HP, heal per use, what they treat, bleed costs and use time. Painkillers: uses, duration
+  and energy or hydration penalties. Surgical kits and stims: what they treat. Food and drink: energy,
+  hydration and units.
+- Armor and helmets: class, durability, protected zones in plain words (top, nape, ears, thorax, front
+  plate and so on), material, type and speed or ergo penalties. Headsets: ambient volume, gain and
+  distance. A ricochet rating is not shown; the feed's numbers have no published low, medium or high
+  scale, so a label would be a guess.
+
+NEW: LOCKED DOORS ON THE MAP
+- Tick "Locks" on the map toolbar (saved with your other map settings; there is no shortcut; starts
+  off) to mark every locked door from tarkov.dev as a gold padlock. A cyan underline marks locks that
+  need power. Hover one for the required key's name, flea and trader price, uses and the quests that
+  need it; "Needs power turned on" where it applies; the floor, height and the nearest named exit or
+  switch within about 40 m; the container types tarkov.dev places within about 10 m on the same floor
+  (for example "Weapon box ×2, Duffle bag ×2, Safe"); and nearby loose spawns, highest-value items
+  first with prices, always labelled as nearby possible spawns and not a loot table for the room.
+- No GPL-compatible container-level or locked-room loot table exists: tarkov.dev's API gives positions
+  and container types, not what rolls inside a container; SPT's staticLoot.json and the Tarkov Wiki
+  text are CC BY-NC-SA, which cannot be bundled in this GPL-3.0 project. The Locks layer only uses
+  nearby tarkov.dev spawns for that reason.
+
+ALSO
+- Includes everything from 1.0.1–1.6.2 (Battle Pass document spawn markers with tarkovdocsmap.com
+  hover screenshots, Obdolbos/tooltip OCR fixes, highlighted-cell icon recognition, FPS compass,
+  quest log sync, wiki hover pictures, map loot finder, close-name matching, short-name hover cards,
+  exit-list and double-O fixes, quest and hideout flags, ammo chart, self-update).
