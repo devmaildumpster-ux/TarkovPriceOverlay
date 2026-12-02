@@ -140,6 +140,7 @@ public static class FeedParser
                 GridImageLink = Str(r, "gridImageLink"),
                 ContainsItems = Arr(r, "containsItems").Select(c => Str(c, "item") is { } cid ? new ContainedItem(cid, Dbl(c, "count") ?? 1) : null).Where(c => c != null).Cast<ContainedItem>().ToArray(),
                 Ammo = ParseAmmo(r),
+                Stats = ItemStats.Parse(r),
             };
             items[id] = item;
         }
@@ -251,9 +252,23 @@ public static class FeedParser
                 handIns.Add(new QuestHandIn(oid, ids, count, Bool(o, "foundInRaid") ?? false, Bool(o, "optional") ?? false));
             }
             var prereq = Arr(t, "taskRequirements").Select(x => Str(x, "task")).Where(x => x != null).Cast<string>().ToArray();
-            list.Add(new QuestInfo(id, name, Str(t, "trader"), Int(t, "minPlayerLevel"), prereq, handIns, Bool(t, "kappaRequired") ?? false));
+            list.Add(new QuestInfo(id, name, Str(t, "trader"), Int(t, "minPlayerLevel"), prereq, handIns, Bool(t, "kappaRequired") ?? false) { KeyIds = QuestKeys(t) });
         }
         return (list, names);
+    }
+
+    /// <summary>Key ids a quest needs: "neededKeys":[{"map","keys":[…]}] and objectives' "requiredKeys":[[…alternatives…]].</summary>
+    internal static string[] QuestKeys(JsonElement t)
+    {
+        static string? IdOf(JsonElement x) => x.ValueKind == JsonValueKind.String ? x.GetString() : Str(x, "id");
+        var ids = new List<string>();
+        foreach (var nk in Arr(t, "neededKeys"))
+            ids.AddRange(Arr(nk, "keys").Select(IdOf).Where(x => x != null)!);
+        foreach (var o in Arr(t, "objectives"))
+            foreach (var group in Arr(o, "requiredKeys"))
+                if (group.ValueKind == JsonValueKind.Array) ids.AddRange(group.EnumerateArray().Select(IdOf).Where(x => x != null)!);
+                else if (IdOf(group) is { } one) ids.Add(one);
+        return ids.Distinct(StringComparer.Ordinal).ToArray();
     }
 
     // ---------- hideout ----------

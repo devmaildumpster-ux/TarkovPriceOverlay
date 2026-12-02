@@ -59,6 +59,8 @@ public sealed class CatalogItem
     public string? GridImageLink { get; init; }
     /// <summary>1.3.0: ballistic stats when the item is ammo; null for everything else and for caches written before 1.3.0.</summary>
     public AmmoStats? Ammo { get; init; }
+    /// <summary>1.6.3: key uses, meds, food/drink, armor, helmet and headset stats; null for other items and for caches written before 1.6.3.</summary>
+    public ItemStats? Stats { get; init; }
 
     [JsonIgnore] public bool IsNoFlea => Types.Any(t => string.Equals(t, "noFlea", StringComparison.OrdinalIgnoreCase));
     [JsonIgnore] public bool IsPreset => Types.Contains("preset");
@@ -76,7 +78,11 @@ public sealed record QuestHandIn(string ObjectiveId, IReadOnlyList<string> ItemI
 public sealed record QuestInfo(
     string Id, string Name, string? TraderId, int? MinPlayerLevel,
     IReadOnlyList<string> PrerequisiteTaskIds, IReadOnlyList<QuestHandIn> HandIns,
-    bool KappaRequired);
+    bool KappaRequired)
+{
+    /// <summary>1.6.3: keys this quest needs (task "neededKeys" + objectives' "requiredKeys"); empty in caches written before 1.6.3.</summary>
+    public IReadOnlyList<string> KeyIds { get; init; } = Array.Empty<string>();
+}
 
 public sealed record HideoutItemRequirement(string RequirementId, string ItemId, int Count, bool FoundInRaid);
 public sealed record HideoutStationRequirement(string StationId, int Level);

@@ -339,6 +339,7 @@ public sealed class CardBuilder
         if (here == null && fullRow != null) rows.Add(fullRow);
         if (!compact) rows.RemoveAll(r => r.Value == "—");
         rows.AddRange(AmmoRows(item));
+        if (_o.ShowItemStats) rows.AddRange(StatsRows(item));
 
         var facts = Facts(item).ToList();
         if (stackable && stack != null && stack.Count == null)
@@ -477,6 +478,96 @@ public sealed class CardBuilder
         {
             new CardRow(AmmoCaliber.Display(stats.Caliber), value, detail.Count > 0 ? string.Join(" · ", detail) : null, ArmorClasses: ArmorEffect.For(stats.Penetration)),
         };
+    }
+
+    // ---------------- 1.6.3: key / meds / food / armor ----------------
+    private static string N(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Signed(int v) => v > 0 ? "+" + v : v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string Pct(double v) => (v * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>"LightBleeding" → "light bleed".</summary>
+    public static string CureWord(string c) => c switch
+    {
+        "LightBleeding" => "light bleed", "HeavyBleeding" => "heavy bleed", "Fracture" => "fracture", "Pain" => "pain",
+        "Contusion" => "contusion", "LostLimb" => "destroyed limb", "Intoxication" => "poison", "RadExposure" => "radiation",
+        "Tremor" => "tremor", "Dehydration" => "dehydration", "Exhaustion" => "exhaustion",
+        _ => c.ToLowerInvariant(),
+    };
+
+    private static string Cures(IReadOnlyList<string> cures) => cures.Count == 0 ? "" : "treats " + string.Join(", ", cures.Select(CureWord).Distinct());
+
+    /// <summary>Quests that need this key (task neededKeys / objectives' requiredKeys).</summary>
+    public IReadOnlyList<string> QuestsNeedingKey(string itemId) =>
+        (Snap.Quests ?? new List<QuestInfo>()).Where(q => q.KeyIds.Contains(itemId)).Select(q => q.Name).Distinct().ToList();
+
+    /// <summary>One compact row with the item's use stats (none for items without them).</summary>
+    public IReadOnlyList<CardRow> StatsRows(CatalogItem item)
+    {
+        var st = item.Stats;
+        if (st == null) return Array.Empty<CardRow>();
+        var rows = new List<CardRow>();
+        string? J(params string?[] parts) { var p = parts.Where(x => !string.IsNullOrWhiteSpace(x)).ToList(); return p.Count == 0 ? null : string.Join(" · ", p); }
+        switch (st.Kind)
+        {
+            case ItemStatsKind.Key:
+            {
+                var doors = _o.KeyDoors?.Invoke(item.Id) ?? Array.Empty<string>();
+                var quests = QuestsNeedingKey(item.Id);
+                string value = st.Uses is > 0 ? $"{st.Uses} use{(st.Uses == 1 ? "" : "s")}" : "unlimited uses";
+                string? opens = doors.Count == 0 ? (_o.KeyDoors == null ? null : "no lock on the map data") : "Opens " + string.Join("; ", doors.Take(3)) + (doors.Count > 3 ? $"; +{doors.Count - 3} more" : "");
+                string? quest = quests.Count == 0 ? null : "Quest key: " + string.Join(", ", quests.Take(2)) + (quests.Count > 2 ? $" +{quests.Count - 2}" : "");
+                rows.Add(new CardRow("Key", value, J(opens, quest)));
+                break;
+            }
+            case ItemStatsKind.MedKit:
+            {
+                string value = st.Hitpoints is { } hp ? $"{hp} HP" + (st.MaxHealPerUse is { } m ? $" · {m}/use" : "") : "medkit";
+                var cost = new List<string>();
+                if (st.HpCostLightBleed is { } lb) cost.Add($"light bleed −{lb}");
+                if (st.HpCostHeavyBleed is { } hb) cost.Add($"heavy bleed −{hb}");
+                rows.Add(new CardRow("Medkit", value, J(Cures(st.Cures), cost.Count > 0 ? string.Join(", ", cost) + " HP" : null, st.UseTime is { } t ? N(t) + " s" : null)));
+                break;
+            }
+            case ItemStatsKind.Medical or ItemStatsKind.Surgical:
+            {
+                string value = st.Uses is { } u ? $"{u} use{(u == 1 ? "" : "s")}" : "—";
+                rows.Add(new CardRow(st.Kind == ItemStatsKind.Surgical ? "Surgery" : "Medical", value, J(Cures(st.Cures), st.UseTime is { } t ? N(t) + " s" : null)));
+                break;
+            }
+            case ItemStatsKind.Painkiller:
+            {
+                string value = J(st.Uses is { } u ? $"{u} use{(u == 1 ? "" : "s")}" : null, st.PainkillerDuration is { } d ? $"{d} s" : null) ?? "—";
+                var pen = new List<string>();
+                if (st.EnergyImpact is { } e && e != 0) pen.Add($"energy {Signed(e)}");
+                if (st.HydrationImpact is { } h && h != 0) pen.Add($"hydration {Signed(h)}");
+                rows.Add(new CardRow("Painkiller", value, J(Cures(st.Cures), pen.Count > 0 ? string.Join(", ", pen) + " per use" : null, st.UseTime is { } t ? N(t) + " s use" : null)));
+                break;
+            }
+            case ItemStatsKind.Stim:
+                rows.Add(new CardRow("Stim", st.UseTime is { } stimTime ? N(stimTime) + " s use" : "—", Cures(st.Cures) is { Length: > 0 } stimCures ? stimCures : null));
+                break;
+            case ItemStatsKind.FoodDrink:
+            {
+                string value = J(st.Energy is { } e && e != 0 ? $"energy {Signed(e)}" : null, st.Hydration is { } h && h != 0 ? $"hydration {Signed(h)}" : null) ?? "no energy / hydration";
+                rows.Add(new CardRow((st.Hydration ?? 0) > (st.Energy ?? 0) ? "Drink" : "Food", value, st.Units is > 1 ? $"{st.Units} units" : null));
+                break;
+            }
+            case ItemStatsKind.Armor or ItemStatsKind.Helmet:
+            {
+                string value = J(st.ArmorClass is { } c ? $"Class {c}" : null, st.Durability is { } d ? $"{d} dur" : null) ?? "—";
+                var pen = new List<string>();
+                if (st.SpeedPenalty is < 0 and var sp) pen.Add($"speed {Pct(sp)}");
+                if (st.ErgoPenalty is < 0 and var er) pen.Add($"ergo {Pct(er)}");
+                rows.Add(new CardRow(st.Kind == ItemStatsKind.Helmet ? "Helmet" : "Armor", value,
+                    J(st.Zones.Count > 0 ? string.Join(", ", st.Zones.Take(6)) + (st.Zones.Count > 6 ? "…" : "") : null, st.Material, st.ArmorType is { } at && at != "None" ? at.ToLowerInvariant() : null, pen.Count > 0 ? string.Join(", ", pen) : null)));
+                break;
+            }
+            case ItemStatsKind.Headset:
+                rows.Add(new CardRow("Headset", st.AmbientVolume is { } amb ? $"ambient {amb} dB" : "—",
+                    J(st.CompressorGain is { } gain ? $"gain +{gain} dB" : null, st.DistanceModifier is { } dist ? $"distance ×{N(dist)}" : null)));
+                break;
+        }
+        return rows;
     }
 
     // ---------------- facts ----------------

@@ -21,6 +21,10 @@ public sealed record CardOptions
     public IProgressView? Progress { get; init; }
     /// <summary>1.2.5: shown on every card while tarkov.dev is down / not updating (see PriceStatus.CardNote).</summary>
     public string? Notice { get; init; }
+    /// <summary>1.6.3: key item id → where it opens ("Customs: 2 doors"), from the map feed's locks. Null when map data isn't loaded.</summary>
+    public Func<string, IReadOnlyList<string>>? KeyDoors { get; init; }
+    /// <summary>1.6.3: key uses, meds, food/drink and armor rows on the card.</summary>
+    public bool ShowItemStats { get; init; } = true;
 
     public static readonly CardOptions Default = new();
 

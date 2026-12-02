@@ -155,7 +155,11 @@ public sealed class AppServices : IDisposable
     }
 
     /// <summary>Card builder with the user's field / filter settings and progress.</summary>
-    public CardBuilder Cards(CatalogContext ctx) => new(ctx, Tracker, options: CardOptions.From(Settings, Progress) with { Notice = PriceNotice(ctx) });
+    public CardBuilder Cards(CatalogContext ctx) => new(ctx, Tracker, options: CardOptions.From(Settings, Progress) with { Notice = PriceNotice(ctx), KeyDoors = KeyDoors() });
+
+    /// <summary>1.6.3: key → maps/doors it opens, from the loaded map feed (null until map data is loaded, so cards don't claim "no lock").</summary>
+    private static Func<string, IReadOnlyList<string>>? KeyDoors() =>
+        Map.MapFeature.Instance?.MapFeed is { } feed ? id => TarkovOverlay.Maps.Loot.KeyAccess.Doors(feed, id) : null;
 
     /// <summary>1.2.5: "tarkov.dev down · prices from 1 h ago" (or null) for cards and the search footer.</summary>
     public string? PriceNotice(CatalogContext? ctx) =>
