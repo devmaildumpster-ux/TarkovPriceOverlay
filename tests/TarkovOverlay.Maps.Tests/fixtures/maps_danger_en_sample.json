@@ -1,0 +1,13 @@
+{
+  "data": {
+    "map-a Name": "Sample Port",
+    "map-b Name": "Terminal",
+    "bossBully": "Reshala",
+    "followerBully": "Reshala Guard",
+    "sectantPriest": "Cultist Priest",
+    "bossPartisan": "Partisan",
+    "ZoneFort": "Fortress",
+    "ZoneDorms": "Dorms",
+    "type-safe Name": "Safe"
+  }
+}

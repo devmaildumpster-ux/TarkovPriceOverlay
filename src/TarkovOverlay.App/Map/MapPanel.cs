@@ -52,6 +52,7 @@ public sealed class MapPanel : DockPanel
     private readonly WikiImageService _wiki;
     private readonly DocsMapService _docsSvc;
     private readonly CheckBox _docsCb;
+    private readonly CheckBox _bossesCb, _snipersCb;
     private readonly Dictionary<string, (DocSpawnSet Set, DateTime At, bool Complete)> _docSets = new();
     private static readonly TimeSpan DocsRetryAfter = TimeSpan.FromMinutes(5);
     private string? _docKeyInFlight;
@@ -144,6 +145,13 @@ public sealed class MapPanel : DockPanel
             "Show Battle Pass document spawns (Financial, Project, Blueprints, Medical, User, PMC, Test, Technical) on this map.\n" +
             "Positions: tarkov.dev. Hover a marker for its screenshot from tarkovdocsmap.com (community map).");
         row1.Children.Add(_docsCb);
+        // 1.6.3: danger layers. Plain saved toggles, off by default, no shortcut.
+        _bossesCb = Toggle("Bosses", () => f.Settings.ShowBosses, v => f.Settings.ShowBosses = v,
+            "Show boss, raider and rogue spawn areas on this map.\nHover a marker for the spawn chance, the chance for that area, timing and escorts. Data: tarkov.dev.");
+        row1.Children.Add(_bossesCb);
+        _snipersCb = Toggle("Snipers", () => f.Settings.ShowSnipers, v => f.Settings.ShowSnipers = v,
+            "Show AI sniper scav spots on this map. Data: tarkov.dev.");
+        row1.Children.Add(_snipersCb);
         row1.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
         row1.Children.Add(_popBtn);
         row1.Children.Add(_fullBtn);
@@ -570,7 +578,35 @@ public sealed class MapPanel : DockPanel
         _view.SetMarkers(extracts, markers, _f.ListedExtracts);
         ApplyLootSearch(keepQuery: true);
         ApplyDocs();
+        ApplyDanger();
         UpdateStatus();
+    }
+
+    // ---------------- 1.6.3: boss areas and sniper spots ----------------
+    private void ApplyDanger()
+    {
+        bool bosses = _f.Settings.ShowBosses, snipers = _f.Settings.ShowSnipers;
+        var info = _def == null ? null : _f.MapFeed?.ByNormalizedName(_mapName) ?? _f.MapFeed?.ByNormalizedName(_def.Key);
+        if ((!bosses && !snipers) || info == null || _def == null)
+        {
+            _view.SetDanger(Array.Empty<DangerMarker>());
+            _bossesCb.Content = "Bosses"; _snipersCb.Content = "Snipers";
+            return;
+        }
+        var roaming = TarkovOverlay.Maps.Danger.BossAreas.Roaming(info);
+        var spots = TarkovOverlay.Maps.Danger.BossAreas.Build(info, bosses, snipers);
+        var markers = spots.Select(sp =>
+        {
+            var layer = AutoLayer.Match(_def, sp.Position);
+            var floor = layer != null && !string.Equals(layer.Name, AutoLayer.Main, StringComparison.OrdinalIgnoreCase) ? layer.Name : null;
+            return new DangerMarker(sp, TarkovOverlay.Maps.Danger.BossAreas.Describe(sp, roaming), floor);
+        }).ToList();
+        _view.SetDanger(markers);
+        int b = spots.Count(x => x.Kind != TarkovOverlay.Maps.Danger.DangerKind.Sniper), sn = spots.Count - b;
+        _bossesCb.Content = bosses ? $"Bosses ({b})" : "Bosses";
+        _snipersCb.Content = snipers ? $"Snipers ({sn})" : "Snipers";
+        _bossesCb.ToolTip = "Boss, raider and rogue spawn areas (tarkov.dev). No shortcut; toggle here." +
+            (roaming.Count > 0 ? "\nNo fixed area on this map: " + string.Join(", ", roaming.Select(r => $"{r.Name} {TarkovOverlay.Maps.Danger.BossAreas.Percent(r.SpawnChance)}")) : "");
     }
 
     private void PinBulk(Func<ModeProgress, int> op, string message)

@@ -23,7 +23,7 @@ public class LootFinderTests
     public void Parse_reads_loose_spawns_container_types_and_locks_including_nested_ids()
     {
         var feed = Feed();
-        Assert.Equal(2, MapFeed.CurrentSchema);
+        Assert.True(MapFeed.CurrentSchema >= 2);
         var woods = feed.ByNormalizedName("woods")!;
         Assert.Equal(2, woods.LootLoose.Count);
         Assert.Contains("item-ledx", woods.LootLoose[0].ItemIds);

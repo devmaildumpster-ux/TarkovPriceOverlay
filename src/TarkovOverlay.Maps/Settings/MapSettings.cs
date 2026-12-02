@@ -65,6 +65,10 @@ public sealed class MapSettings
     public bool ShowPlayer { get; set; } = true;
     /// <summary>1.6.2: Battle Pass document spawns (toolbar "Docs" toggle, no shortcut). Off until turned on.</summary>
     public bool ShowDocumentSpawns { get; set; }
+    /// <summary>1.6.3: boss / raider / rogue spawn areas (toolbar "Bosses" toggle, no shortcut). Off until turned on.</summary>
+    public bool ShowBosses { get; set; }
+    /// <summary>1.6.3: AI sniper scav spots (toolbar "Snipers" toggle, no shortcut). Off until turned on.</summary>
+    public bool ShowSnipers { get; set; }
     public bool ShowAreaNames { get; set; } = true;
     /// <summary>1.1.0/1.1.1 per-quest "hide" list; folded into the 1.1.2 selection once and then emptied.</summary>
     public List<string> HiddenQuests { get; set; } = new();

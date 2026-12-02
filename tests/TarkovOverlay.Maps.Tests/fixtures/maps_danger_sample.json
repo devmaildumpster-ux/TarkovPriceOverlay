@@ -1,0 +1,80 @@
+{
+  "data": {
+    "maps": {
+      "map-a": {
+        "id": "map-a", "name": "map-a Name", "normalizedName": "sample-port", "nameId": "sample_port",
+        "spawns": [
+          { "position": { "x": 300, "y": 2, "z": 300 }, "sides": ["scav"], "categories": ["bot", "boss"], "zoneName": "ZoneDorms" },
+          { "position": { "x": 305, "y": 2, "z": 302 }, "sides": ["scav"], "categories": ["bot", "boss"], "zoneName": "ZoneDorms" },
+          { "position": { "x": 500, "y": 30, "z": 10 }, "sides": ["scav"], "categories": ["bot", "sniper"], "zoneName": "ZoneSnipeTower" },
+          { "position": { "x": 503, "y": 30, "z": 12 }, "sides": ["scav"], "categories": ["bot", "sniper", "boss"], "zoneName": "ZoneSnipeTower" },
+          { "position": { "x": 900, "y": 1, "z": 900 }, "sides": ["all"], "categories": ["player", "sniper"], "zoneName": "pmc-start" },
+          { "position": { "x": 10, "y": 1, "z": 10 }, "sides": ["pmc"], "categories": ["player"], "zoneName": "ZoneStart" }
+        ],
+        "bosses": [
+          {
+            "mob": "bossBully", "spawnChance": 0.4, "spawnTime": -1, "spawnTimeRandom": false, "spawnTrigger": null,
+            "spawnLocations": [
+              { "name": "ZoneFort", "spawnKey": "ZoneFort", "chance": 0.5, "positions": [ { "x": 100, "y": 1, "z": 100 }, { "x": 110, "y": 1, "z": 105 }, { "x": 200, "y": 1, "z": 200 } ] },
+              { "name": "ZoneDorms", "spawnKey": "ZoneDorms", "chance": 0.5, "positions": [] },
+              { "name": "ZoneGas", "spawnKey": "ZoneGas", "chance": 0.25, "positions": [] }
+            ],
+            "escorts": [ { "mob": "followerBully", "amount": [ { "count": 2, "chance": 0.5 }, { "count": 4, "chance": 0.5 } ] } ]
+          },
+          {
+            "mob": "sectantPriest", "spawnChance": 0.2, "spawnTime": -1, "spawnTimeRandom": false,
+            "spawnLocations": [ { "name": "ZoneFort", "spawnKey": "ZoneFort", "chance": 1, "positions": [ { "x": 101, "y": 1, "z": 99 } ] } ],
+            "escorts": [ { "mob": "sectantWarrior", "amount": [ { "count": 3, "chance": 1 } ] } ]
+          },
+          {
+            "mob": "PmcBot", "spawnChance": 0.3, "spawnTime": 600, "spawnTimeRandom": false, "spawnTrigger": "Switch",
+            "spawnLocations": [ { "name": "ZoneFort", "spawnKey": "ZoneFort", "chance": 1, "positions": [ { "x": 100, "y": 1, "z": 100 } ] } ],
+            "escorts": [ { "mob": "PmcBot", "amount": [ { "count": 1, "chance": 0.6 }, { "count": 2, "chance": 0.4 } ] } ]
+          },
+          {
+            "mob": "PmcBot", "spawnChance": 0.8, "spawnTime": 600, "spawnTimeRandom": false, "spawnTrigger": "Switch",
+            "spawnLocations": [ { "name": "ZoneFort", "spawnKey": "ZoneFort", "chance": 1, "positions": [ { "x": 100, "y": 1, "z": 100 } ] } ],
+            "escorts": []
+          },
+          { "mob": "bossPartisan", "spawnChance": 0.25, "spawnLocations": [], "escorts": [] },
+          {
+            "mob": "pmcUSEC", "spawnChance": 1,
+            "spawnLocations": [ { "name": "ZoneStart", "spawnKey": "ZoneStart", "chance": 1, "positions": [ { "x": 10, "y": 1, "z": 10 } ] } ],
+            "escorts": []
+          },
+          {
+            "mob": "vsRFSniper", "spawnChance": 1,
+            "spawnLocations": [ { "name": "ZoneRoof", "spawnKey": "ZoneRoof", "chance": 1, "positions": [ { "x": 700, "y": 40, "z": 700 } ] } ],
+            "escorts": []
+          }
+        ],
+        "locks": [
+          { "id": "lock-1", "lockType": "door", "key": "item-room-key", "needsPower": false, "position": { "x": 300, "y": 2, "z": 300 } },
+          { "id": "lock-2", "lockType": "door", "key": { "id": "item-power-key" }, "needsPower": true, "position": { "x": 50, "y": 9, "z": 50 } }
+        ],
+        "lootContainers": [
+          { "lootContainer": "type-safe", "position": { "x": 304, "y": 2.5, "z": 303 } },
+          { "lootContainer": "type-jacket", "position": { "x": 306, "y": 2, "z": 296 } },
+          { "lootContainer": "type-jacket", "position": { "x": 302, "y": 2, "z": 301 } },
+          { "lootContainer": "type-safe", "position": { "x": 303, "y": 9, "z": 300 } },
+          { "lootContainer": "type-safe", "position": { "x": 340, "y": 2, "z": 300 } }
+        ],
+        "lootLoose": [
+          { "items": ["item-ledx", "item-bolts"], "position": { "x": 301, "y": 2, "z": 305 } },
+          { "items": ["item-bolts"], "position": { "x": 299, "y": 2, "z": 298 } },
+          { "items": ["item-gpu"], "position": { "x": 300, "y": 12, "z": 300 } },
+          { "items": ["item-gpu"], "position": { "x": 330, "y": 2, "z": 300 } }
+        ]
+      },
+      "map-b": {
+        "id": "map-b", "name": "map-b Name", "normalizedName": "terminal", "nameId": "sample_terminal",
+        "spawns": [], "bosses": [],
+        "locks": [ { "id": "lock-3", "lockType": "door", "key": "item-room-key", "position": { "x": 1, "y": 0, "z": 1 } } ]
+      }
+    },
+    "lootContainers": {
+      "type-safe": { "id": "type-safe", "name": "type-safe Name", "normalizedName": "safe" },
+      "type-jacket": { "id": "type-jacket", "name": "type-jacket Name", "normalizedName": "jacket" }
+    }
+  }
+}

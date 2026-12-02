@@ -16,6 +16,8 @@ public sealed record QuestMarker(string TaskId, string TaskName, string Trader, 
 public sealed record LootMarker(LootKind Kind, Vec3 Position, string Label, string Detail, Color Color);
 /// <summary>1.6.2: a Battle Pass document spawn (position from tarkov.dev, screenshot from tarkovdocsmap.com when matched).</summary>
 public sealed record DocMarker(TarkovOverlay.Maps.Docs.DocSpawnSpot Spot, Color Color, string? Floor);
+/// <summary>1.6.3: a boss / raider area or a sniper scav spot (tarkov.dev maps feed). Body is the prepared hover text.</summary>
+public sealed record DangerMarker(TarkovOverlay.Maps.Danger.DangerSpot Spot, string Body, string? Floor);
 public sealed record PlayerMarker(Vec3 Position, double Yaw, DateTimeOffset At);
 
 /// <summary>
@@ -30,6 +32,7 @@ public sealed class MapView : FrameworkElement
     private IReadOnlyList<QuestMarker> _quests = Array.Empty<QuestMarker>();
     private IReadOnlyList<LootMarker> _loot = Array.Empty<LootMarker>();
     private IReadOnlyList<DocMarker> _docs = Array.Empty<DocMarker>();
+    private IReadOnlyList<DangerMarker> _danger = Array.Empty<DangerMarker>();
     private PlayerMarker? _player;
     private IReadOnlySet<string>? _listed;
     private double _scale = 1, _ox, _oy;
@@ -50,6 +53,7 @@ public sealed class MapView : FrameworkElement
     public static readonly Color PmcColor = Color.FromRgb(0x6F, 0xD0, 0x8C), ScavColor = Color.FromRgb(0xF2, 0xC1, 0x4E),
         SharedColor = Color.FromRgb(0x7F, 0xB8, 0xF5), CoOpColor = Color.FromRgb(0xC4, 0x8D, 0xF0), TransitColor = Color.FromRgb(0x4F, 0xD8, 0xD8),
         PlayerColor = Color.FromRgb(0xFF, 0x5A, 0x4F),
+        BossColor = Color.FromRgb(0xE0, 0x30, 0x3A), GroupColor = Color.FromRgb(0xF0, 0x8A, 0x24), SniperColor = Color.FromRgb(0xC0, 0x6C, 0xF0),
         LooseLootColor = Color.FromRgb(0xE8, 0xC0, 0x4A), LockLootColor = Color.FromRgb(0xE0, 0x7A, 0x3C), ContainerLootColor = Color.FromRgb(0x8A, 0xC0, 0xD8);
 
     /// <summary>Raised when the hovered quest or loot marker changes (including leaving it). Used for wiki pictures.</summary>
@@ -105,6 +109,20 @@ public sealed class MapView : FrameworkElement
         InvalidateVisual();
     }
 
+    public void SetDanger(IReadOnlyList<DangerMarker> danger)
+    {
+        _danger = danger ?? Array.Empty<DangerMarker>();
+        if (_hover is DangerMarker) { _hover = null; MarkerHovered?.Invoke(null, _mouse); }
+        InvalidateVisual();
+    }
+
+    public static Color DangerColor(TarkovOverlay.Maps.Danger.DangerKind k) => k switch
+    {
+        TarkovOverlay.Maps.Danger.DangerKind.Boss => BossColor,
+        TarkovOverlay.Maps.Danger.DangerKind.Group => GroupColor,
+        _ => SniperColor,
+    };
+
     /// <summary>Zones like "kill anywhere on Factory" cover most of the map; drawing them hides everything else.</summary>
     private bool CoversMap(ObjectiveSpot s)
     {
@@ -132,6 +150,7 @@ public sealed class MapView : FrameworkElement
         QuestMarker q => ToScreen(q.Spot.Position),
         LootMarker l => ToScreen(l.Position),
         DocMarker d => ToScreen(d.Spot.Position),
+        DangerMarker z => ToScreen(z.Spot.Position),
         PlayerMarker p => ToScreen(p.Position),
         _ => null,
     };
@@ -168,6 +187,11 @@ public sealed class MapView : FrameworkElement
                 if (!insidePictureCard)
                     dl.Add(dm.Spot.Marker != null ? "Screenshot from tarkovdocsmap.com below." : "No exact screenshot match for this spot; browse this map's pictures of the same type below.");
                 return new HoverTip(dm.Spot.Marker?.Title ?? dm.Spot.Label, string.Join("\n", dl), dm.Color);
+            }
+            case DangerMarker z:
+            {
+                var body = z.Body + (z.Floor != null ? "\nFloor: " + z.Floor : "") + "\nSpawn data: tarkov.dev";
+                return new HoverTip(z.Spot.AreaName, body, DangerColor(z.Spot.Kind));
             }
             case PlayerMarker p:
                 return new HoverTip("You", FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {p.Yaw:0}°\nPress PrtScn in raid to update."), PlayerColor);
@@ -344,6 +368,7 @@ public sealed class MapView : FrameworkElement
         foreach (var q in _quests) Try(q, ToScreen(q.Spot.Position));
         foreach (var l in _loot) Try(l, ToScreen(l.Position));
         foreach (var d in _docs) Try(d, ToScreen(d.Spot.Position));
+        foreach (var z in _danger) Try(z, ToScreen(z.Spot.Position));
         foreach (var x in _extracts) Try(x, ToScreen(x.Position));
         return best;
     }
@@ -375,6 +400,7 @@ public sealed class MapView : FrameworkElement
         }
         if (ShowLabels && !NoText) DrawLabels(dc);
         foreach (var x in _extracts) DrawExtract(dc, x);
+        foreach (var z in _danger) DrawDanger(dc, z);
         foreach (var l in _loot) DrawLoot(dc, l);
         foreach (var d in _docs) DrawDoc(dc, d);
         foreach (var q in _quests) DrawQuest(dc, q);
@@ -499,6 +525,44 @@ public sealed class MapView : FrameworkElement
         else
         {
             dc.DrawEllipse(fill, new Pen(Brushes.Black, 1.4), s, 5.5, 5.5);
+        }
+    }
+
+    private static readonly Pen DangerEdge = new Pen(Brushes.Black, 1.4).Frozen();
+    private static readonly Pen DangerMark = new Pen(Brushes.White, 1.8).Frozen();
+
+    /// <summary>Boss: red diamond with a "!". Raiders/rogues: orange diamond. Sniper scav: purple downward triangle with a dot.</summary>
+    private void DrawDanger(DrawingContext dc, DangerMarker z)
+    {
+        var s = ToScreen(z.Spot.Position);
+        if (s.X < -40 || s.Y < -40 || s.X > ActualWidth + 40 || s.Y > ActualHeight + 40) return;
+        var fill = B(DangerColor(z.Spot.Kind));
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            if (z.Spot.Kind == TarkovOverlay.Maps.Danger.DangerKind.Sniper)
+            {
+                ctx.BeginFigure(new Point(s.X - 7, s.Y - 5), true, true);
+                ctx.LineTo(new Point(s.X + 7, s.Y - 5), true, false);
+                ctx.LineTo(new Point(s.X, s.Y + 7), true, false);
+            }
+            else
+            {
+                double r = z.Spot.Kind == TarkovOverlay.Maps.Danger.DangerKind.Boss ? 8 : 7;
+                ctx.BeginFigure(new Point(s.X, s.Y - r), true, true);
+                ctx.LineTo(new Point(s.X + r, s.Y), true, false);
+                ctx.LineTo(new Point(s.X, s.Y + r), true, false);
+                ctx.LineTo(new Point(s.X - r, s.Y), true, false);
+            }
+        }
+        g.Freeze();
+        dc.DrawGeometry(fill, DangerEdge, g);
+        if (z.Spot.Kind == TarkovOverlay.Maps.Danger.DangerKind.Sniper)
+            dc.DrawEllipse(Brushes.White, null, new Point(s.X, s.Y - 1.5), 1.6, 1.6);
+        else
+        {
+            dc.DrawLine(DangerMark, new Point(s.X, s.Y - 4), new Point(s.X, s.Y + 1));
+            dc.DrawEllipse(Brushes.White, null, new Point(s.X, s.Y + 3.4), 1.1, 1.1);
         }
     }
 
