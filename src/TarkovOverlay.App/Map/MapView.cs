@@ -18,6 +18,8 @@ public sealed record LootMarker(LootKind Kind, Vec3 Position, string Label, stri
 public sealed record DocMarker(TarkovOverlay.Maps.Docs.DocSpawnSpot Spot, Color Color, string? Floor);
 /// <summary>1.6.3: a boss / raider area or a sniper scav spot (tarkov.dev maps feed). Body is the prepared hover text.</summary>
 public sealed record DangerMarker(TarkovOverlay.Maps.Danger.DangerSpot Spot, string Body, string? Floor);
+/// <summary>1.6.3: a locked door / lock from tarkov.dev with its prepared hover title and text.</summary>
+public sealed record LockMarker(TarkovOverlay.Maps.Data.LockSpot Lock, string Title, string Body, string? Floor);
 public sealed record PlayerMarker(Vec3 Position, double Yaw, DateTimeOffset At);
 
 /// <summary>
@@ -33,6 +35,7 @@ public sealed class MapView : FrameworkElement
     private IReadOnlyList<LootMarker> _loot = Array.Empty<LootMarker>();
     private IReadOnlyList<DocMarker> _docs = Array.Empty<DocMarker>();
     private IReadOnlyList<DangerMarker> _danger = Array.Empty<DangerMarker>();
+    private IReadOnlyList<LockMarker> _locks = Array.Empty<LockMarker>();
     private PlayerMarker? _player;
     private IReadOnlySet<string>? _listed;
     private double _scale = 1, _ox, _oy;
@@ -53,6 +56,7 @@ public sealed class MapView : FrameworkElement
     public static readonly Color PmcColor = Color.FromRgb(0x6F, 0xD0, 0x8C), ScavColor = Color.FromRgb(0xF2, 0xC1, 0x4E),
         SharedColor = Color.FromRgb(0x7F, 0xB8, 0xF5), CoOpColor = Color.FromRgb(0xC4, 0x8D, 0xF0), TransitColor = Color.FromRgb(0x4F, 0xD8, 0xD8),
         PlayerColor = Color.FromRgb(0xFF, 0x5A, 0x4F),
+        LockColor = Color.FromRgb(0xD8, 0xB2, 0x4C),
         BossColor = Color.FromRgb(0xE0, 0x30, 0x3A), GroupColor = Color.FromRgb(0xF0, 0x8A, 0x24), SniperColor = Color.FromRgb(0xC0, 0x6C, 0xF0),
         LooseLootColor = Color.FromRgb(0xE8, 0xC0, 0x4A), LockLootColor = Color.FromRgb(0xE0, 0x7A, 0x3C), ContainerLootColor = Color.FromRgb(0x8A, 0xC0, 0xD8);
 
@@ -116,6 +120,13 @@ public sealed class MapView : FrameworkElement
         InvalidateVisual();
     }
 
+    public void SetLocks(IReadOnlyList<LockMarker> locks)
+    {
+        _locks = locks ?? Array.Empty<LockMarker>();
+        if (_hover is LockMarker) { _hover = null; MarkerHovered?.Invoke(null, _mouse); }
+        InvalidateVisual();
+    }
+
     public static Color DangerColor(TarkovOverlay.Maps.Danger.DangerKind k) => k switch
     {
         TarkovOverlay.Maps.Danger.DangerKind.Boss => BossColor,
@@ -151,6 +162,7 @@ public sealed class MapView : FrameworkElement
         LootMarker l => ToScreen(l.Position),
         DocMarker d => ToScreen(d.Spot.Position),
         DangerMarker z => ToScreen(z.Spot.Position),
+        LockMarker k => ToScreen(k.Lock.Position),
         PlayerMarker p => ToScreen(p.Position),
         _ => null,
     };
@@ -193,6 +205,8 @@ public sealed class MapView : FrameworkElement
                 var body = z.Body + (z.Floor != null ? "\nFloor: " + z.Floor : "") + "\nSpawn data: tarkov.dev";
                 return new HoverTip(z.Spot.AreaName, body, DangerColor(z.Spot.Kind));
             }
+            case LockMarker k:
+                return new HoverTip(k.Title, k.Body, LockColor);
             case PlayerMarker p:
                 return new HoverTip("You", FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {p.Yaw:0}°\nPress PrtScn in raid to update."), PlayerColor);
             default:
@@ -369,6 +383,7 @@ public sealed class MapView : FrameworkElement
         foreach (var l in _loot) Try(l, ToScreen(l.Position));
         foreach (var d in _docs) Try(d, ToScreen(d.Spot.Position));
         foreach (var z in _danger) Try(z, ToScreen(z.Spot.Position));
+        foreach (var k in _locks) Try(k, ToScreen(k.Lock.Position));
         foreach (var x in _extracts) Try(x, ToScreen(x.Position));
         return best;
     }
@@ -401,6 +416,7 @@ public sealed class MapView : FrameworkElement
         if (ShowLabels && !NoText) DrawLabels(dc);
         foreach (var x in _extracts) DrawExtract(dc, x);
         foreach (var z in _danger) DrawDanger(dc, z);
+        foreach (var k in _locks) DrawLock(dc, k);
         foreach (var l in _loot) DrawLoot(dc, l);
         foreach (var d in _docs) DrawDoc(dc, d);
         foreach (var q in _quests) DrawQuest(dc, q);
@@ -564,6 +580,31 @@ public sealed class MapView : FrameworkElement
             dc.DrawLine(DangerMark, new Point(s.X, s.Y - 4), new Point(s.X, s.Y + 1));
             dc.DrawEllipse(Brushes.White, null, new Point(s.X, s.Y + 3.4), 1.1, 1.1);
         }
+    }
+
+    private static readonly Pen LockEdge = new Pen(Brushes.Black, 1.3).Frozen();
+    private static readonly Pen LockShackle = new Pen(B(LockColor), 2.2).Frozen();
+    private static readonly Pen PowerPen = new Pen(B(Color.FromRgb(0x4F, 0xD8, 0xD8)), 1.6).Frozen();
+
+    /// <summary>A small padlock (body + shackle); a cyan underline when the lock needs power.</summary>
+    private void DrawLock(DrawingContext dc, LockMarker k)
+    {
+        var s = ToScreen(k.Lock.Position);
+        if (s.X < -40 || s.Y < -40 || s.X > ActualWidth + 40 || s.Y > ActualHeight + 40) return;
+        var shackle = new StreamGeometry();
+        using (var ctx = shackle.Open())
+        {
+            ctx.BeginFigure(new Point(s.X - 3.2, s.Y - 1), false, false);
+            ctx.LineTo(new Point(s.X - 3.2, s.Y - 4), true, false);
+            ctx.ArcTo(new Point(s.X + 3.2, s.Y - 4), new Size(3.2, 3.2), 0, false, SweepDirection.Clockwise, true, false);
+            ctx.LineTo(new Point(s.X + 3.2, s.Y - 1), true, false);
+        }
+        shackle.Freeze();
+        dc.DrawGeometry(null, HaloPen, shackle);
+        dc.DrawGeometry(null, LockShackle, shackle);
+        dc.DrawRoundedRectangle(B(LockColor), LockEdge, new Rect(s.X - 5.5, s.Y - 1.5, 11, 8), 1.5, 1.5);
+        dc.DrawEllipse(Brushes.Black, null, new Point(s.X, s.Y + 2.3), 1.2, 1.2);
+        if (k.Lock.NeedsPower) dc.DrawLine(PowerPen, new Point(s.X - 6, s.Y + 8.5), new Point(s.X + 6, s.Y + 8.5));
     }
 
     private static readonly Pen DocEdge = new Pen(Brushes.Black, 1.3).Frozen();

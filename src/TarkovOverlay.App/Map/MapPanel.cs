@@ -52,7 +52,7 @@ public sealed class MapPanel : DockPanel
     private readonly WikiImageService _wiki;
     private readonly DocsMapService _docsSvc;
     private readonly CheckBox _docsCb;
-    private readonly CheckBox _bossesCb, _snipersCb;
+    private readonly CheckBox _bossesCb, _snipersCb, _locksCb;
     private readonly Dictionary<string, (DocSpawnSet Set, DateTime At, bool Complete)> _docSets = new();
     private static readonly TimeSpan DocsRetryAfter = TimeSpan.FromMinutes(5);
     private string? _docKeyInFlight;
@@ -152,6 +152,9 @@ public sealed class MapPanel : DockPanel
         _snipersCb = Toggle("Snipers", () => f.Settings.ShowSnipers, v => f.Settings.ShowSnipers = v,
             "Show AI sniper scav spots on this map. Data: tarkov.dev.");
         row1.Children.Add(_snipersCb);
+        _locksCb = Toggle("Locks", () => f.Settings.ShowLocks, v => f.Settings.ShowLocks = v,
+            "Show every locked door / lock on this map. Hover one for its key (price, uses, quest key), floor, and the containers and loose spawns tarkov.dev places nearby. Data: tarkov.dev.");
+        row1.Children.Add(_locksCb);
         row1.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
         row1.Children.Add(_popBtn);
         row1.Children.Add(_fullBtn);
@@ -579,7 +582,56 @@ public sealed class MapPanel : DockPanel
         ApplyLootSearch(keepQuery: true);
         ApplyDocs();
         ApplyDanger();
+        ApplyLocks();
         UpdateStatus();
+    }
+
+    // ---------------- 1.6.3: locked doors ----------------
+    private void ApplyLocks()
+    {
+        var feed = _f.MapFeed;
+        var info = _def == null ? null : feed?.ByNormalizedName(_mapName) ?? feed?.ByNormalizedName(_def.Key);
+        if (!_f.Settings.ShowLocks || info == null || feed == null || _def == null)
+        {
+            _view.SetLocks(Array.Empty<LockMarker>());
+            _locksCb.Content = "Locks";
+            return;
+        }
+        var ctx = _f.App.Catalog.Context;
+        var snap = ctx?.Snapshot;
+        long? Value(string id)
+        {
+            if (snap?.Item(id) is not { } it) return null;
+            var s = ctx!.Prices.Summarize(it);
+            long flea = s.Flea.State != TarkovOverlay.Core.Economics.FleaState.Unavailable && s.Flea.Average is > 0 ? s.Flea.Average.Value : 0;
+            long trader = s.BestTrader?.PriceRub ?? 0;
+            long v = Math.Max(flea, trader);
+            return v > 0 ? v : null;
+        }
+        string? Name(string id) => snap?.Item(id) is { } it ? it.ShortName ?? it.Name : null;
+        var markers = new List<LockMarker>();
+        foreach (var lk in info.Locks)
+        {
+            var key = snap?.Item(lk.KeyId);
+            string? price = null;
+            if (key != null && ctx != null)
+            {
+                var s = ctx.Prices.Summarize(key);
+                var parts = new List<string>();
+                if (s.Flea.State != TarkovOverlay.Core.Economics.FleaState.Unavailable && s.Flea.Average is > 0) parts.Add("flea " + TarkovOverlay.Core.Economics.Money.Rub(s.Flea.Average.Value));
+                if (s.BestTrader is { PriceRub: > 0 } t) parts.Add("trader " + TarkovOverlay.Core.Economics.Money.Rub(t.PriceRub));
+                price = parts.Count > 0 ? string.Join(", ", parts) : null;
+            }
+            var quests = (snap?.Quests ?? new()).Where(q => q.KeyIds.Contains(lk.KeyId)).Select(q => q.Name).Distinct().ToList();
+            var keyInfo = new LockKeyInfo(key?.Name, price, key?.Stats?.Uses, quests);
+            var layer = AutoLayer.Match(_def, lk.Position);
+            var floor = layer != null && !string.Equals(layer.Name, AutoLayer.Main, StringComparison.OrdinalIgnoreCase) ? layer.Name : null;
+            var near = LockedRooms.Near(feed, info, lk.Position);
+            var body = LockedRooms.Describe(lk, keyInfo, near, Name, Value, floor, LockedRooms.Landmark(info, lk.Position), TarkovOverlay.Core.Economics.Money.Rub);
+            markers.Add(new LockMarker(lk, LockedRooms.Title(lk, keyInfo), body, floor));
+        }
+        _view.SetLocks(markers);
+        _locksCb.Content = $"Locks ({markers.Count})";
     }
 
     // ---------------- 1.6.3: boss areas and sniper spots ----------------

@@ -69,6 +69,8 @@ public sealed class MapSettings
     public bool ShowBosses { get; set; }
     /// <summary>1.6.3: AI sniper scav spots (toolbar "Snipers" toggle, no shortcut). Off until turned on.</summary>
     public bool ShowSnipers { get; set; }
+    /// <summary>1.6.3: every locked door / lock on the map with its key and nearby spawns (toolbar "Locks" toggle, no shortcut). Off until turned on.</summary>
+    public bool ShowLocks { get; set; }
     public bool ShowAreaNames { get; set; } = true;
     /// <summary>1.1.0/1.1.1 per-quest "hide" list; folded into the 1.1.2 selection once and then emptied.</summary>
     public List<string> HiddenQuests { get; set; } = new();

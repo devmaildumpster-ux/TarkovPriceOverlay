@@ -146,7 +146,12 @@ public sealed class MapFeed
         if (J.Prop(data, "lootContainers") is { } lc)
             foreach (var c in J.Rows(lc))
                 if (J.Str(c, "id") is { } cid)
-                    feed.ContainerNames[cid] = J.Tr(J.Str(c, "name"), tr, J.Str(c, "normalizedName") is { } cn ? Pretty(cn) : "Container");
+                {
+                    var fallback = J.Str(c, "normalizedName") is { } cn ? Pretty(cn) : "Container";
+                    var key = J.Str(c, "name");
+                    // an untranslated "{id} Name" key is never shown as a name
+                    feed.ContainerNames[cid] = key != null && !tr.ContainsKey(key) && key.EndsWith(" Name", StringComparison.Ordinal) ? fallback : J.Tr(key, tr, fallback);
+                }
         return feed;
     }
 
