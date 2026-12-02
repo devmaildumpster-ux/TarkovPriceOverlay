@@ -38,6 +38,8 @@ public sealed class MapView : FrameworkElement
     private Point _dragOffset;
     private object? _hover;
     private Point _mouse;
+    /// <summary>1.6.3: the picture card (wiki / document screenshots) is open, so this view does not also draw a text tooltip on top of it.</summary>
+    private bool _pictureCardOpen;
 
     public bool ShowLabels { get; set; } = true;
     /// <summary>1.2.1: the base picture is satellite tiles → labels get dark pill backdrops so they read on busy terrain.</summary>
@@ -114,6 +116,65 @@ public sealed class MapView : FrameworkElement
     }
 
     public void SetPlayer(PlayerMarker? p) { _player = p; InvalidateVisual(); }
+
+    /// <summary>Call when the hover picture card is shown or hidden. While it is open the canvas text tooltip is not drawn, so the two can never overlap.</summary>
+    public void SetPictureCardOpen(bool open)
+    {
+        if (_pictureCardOpen == open) return;
+        _pictureCardOpen = open;
+        InvalidateVisual();
+    }
+
+    /// <summary>Screen position of the hovered marker, or null when nothing is hovered.</summary>
+    public Point? HoveredMarkerScreen() => _hover switch
+    {
+        ExtractMarker x => ToScreen(x.Position),
+        QuestMarker q => ToScreen(q.Spot.Position),
+        LootMarker l => ToScreen(l.Position),
+        DocMarker d => ToScreen(d.Spot.Position),
+        PlayerMarker p => ToScreen(p.Position),
+        _ => null,
+    };
+
+    /// <summary>Title, body and accent colour for a marker's hover card. When <paramref name="insidePictureCard"/> is true, hints like "hover for pictures" are left off (the pictures are already in the card).</summary>
+    public readonly record struct HoverTip(string Title, string Body, Color Color);
+
+    public HoverTip? DescribeHover(object? h, bool insidePictureCard = false)
+    {
+        switch (h)
+        {
+            case ExtractMarker x:
+            {
+                var lines = new List<string> { x.KindLabel + (x.Secret ? " · secret exit" : "") };
+                if (_listed != null && x.Kind != ExtractKind.Transit) lines.Add(_listed.Contains(x.Id) ? "On your exit list this raid" : "Not on your exit list this raid");
+                lines.AddRange(x.Notes);
+                return new HoverTip(x.Name, string.Join("\n", lines), ColorFor(x.Kind));
+            }
+            case QuestMarker q:
+            {
+                var body = $"{q.Trader}{(q.Active ? " · active" : " · available")}{(q.Optional ? " · optional" : "")}\n{q.Objective}" +
+                       (q.Spot.PossibleSpawn ? "\n(one of several possible spots)" : "") +
+                       (insidePictureCard || string.IsNullOrWhiteSpace(q.WikiLink) ? "" : "\nHover for Tarkov Wiki pictures of this objective.");
+                return new HoverTip(q.TaskName, body, q.Color);
+            }
+            case LootMarker l:
+                return new HoverTip(l.Label, l.Detail, l.Color);
+            case DocMarker dm:
+            {
+                var dl = new List<string> { dm.Spot.Label + " · Battle Pass document spawn (possible, not guaranteed)" };
+                if (dm.Spot.Marker?.Description is { } desc) dl.Add(desc);
+                if (dm.Spot.Marker?.Requires is { } req) dl.Add("Requires: " + req);
+                dl.Add(FormattableString.Invariant($"{(dm.Floor != null ? "Floor: " + dm.Floor + " · " : "")}height {dm.Spot.Position.Y:0.#} m"));
+                if (!insidePictureCard)
+                    dl.Add(dm.Spot.Marker != null ? "Screenshot from tarkovdocsmap.com below." : "No exact screenshot match for this spot; browse this map's pictures of the same type below.");
+                return new HoverTip(dm.Spot.Marker?.Title ?? dm.Spot.Label, string.Join("\n", dl), dm.Color);
+            }
+            case PlayerMarker p:
+                return new HoverTip("You", FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {p.Yaw:0}°\nPress PrtScn in raid to update."), PlayerColor);
+            default:
+                return null;
+        }
+    }
 
     /// <summary>Centres the player's dot if it is outside the view.</summary>
     public void RevealPlayer()
@@ -581,54 +642,12 @@ public sealed class MapView : FrameworkElement
 
     private void DrawHover(DrawingContext dc, object h)
     {
-        if (NoText) return;
-        string title, body;
-        Color c;
-        switch (h)
-        {
-            case ExtractMarker x:
-                title = x.Name; c = ColorFor(x.Kind);
-                var lines = new List<string> { x.KindLabel + (x.Secret ? " · secret exit" : "") };
-                if (_listed != null && x.Kind != ExtractKind.Transit) lines.Add(_listed.Contains(x.Id) ? "On your exit list this raid" : "Not on your exit list this raid");
-                lines.AddRange(x.Notes);
-                body = string.Join("\n", lines);
-                break;
-            case QuestMarker q:
-                title = q.TaskName; c = q.Color;
-                body = $"{q.Trader}{(q.Active ? " · active" : " · available")}{(q.Optional ? " · optional" : "")}\n{q.Objective}" +
-                       (q.Spot.PossibleSpawn ? "\n(one of several possible spots)" : "") +
-                       (string.IsNullOrWhiteSpace(q.WikiLink) ? "" : "\nHover for Tarkov Wiki pictures of this objective.");
-                break;
-            case LootMarker l:
-                title = l.Label; c = l.Color;
-                body = l.Kind switch
-                {
-                    LootKind.LooseSpawn => l.Detail,
-                    LootKind.LockedByKey => l.Detail,
-                    _ => l.Detail,
-                };
-                break;
-            case DocMarker dm:
-                title = dm.Spot.Marker?.Title ?? dm.Spot.Label; c = dm.Color;
-                var dl = new List<string> { dm.Spot.Label + " · Battle Pass document spawn (possible, not guaranteed)" };
-                if (dm.Spot.Marker?.Description is { } desc) dl.Add(desc);
-                if (dm.Spot.Marker?.Requires is { } req) dl.Add("Requires: " + req);
-                dl.Add(FormattableString.Invariant($"{(dm.Floor != null ? "Floor: " + dm.Floor + " · " : "")}height {dm.Spot.Position.Y:0.#} m"));
-                dl.Add(dm.Spot.Marker != null ? "Screenshot from tarkovdocsmap.com below." : "No exact screenshot match for this spot; browse this map's pictures of the same type below.");
-                body = string.Join("\n", dl);
-                break;
-            case PlayerMarker p:
-                title = "You"; c = PlayerColor;
-                body = FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {p.Yaw:0}°\nPress PrtScn in raid to update.");
-                break;
-            default: return;
-        }
-        var tt = Text(title, 12.5, B(c));
-        var tb = Text(body, 11.5, Theme.Text, bold: false, maxWidth: 300);
+        if (NoText || _pictureCardOpen) return;
+        if (DescribeHover(h) is not { } tip) return;
+        var tt = Text(tip.Title, 12.5, B(tip.Color));
+        var tb = Text(tip.Body, 11.5, Theme.Text, bold: false, maxWidth: 300);
         double w = Math.Max(tt.Width, tb.Width) + 16, hgt = tt.Height + tb.Height + 14;
-        double x0 = _mouse.X + 16, y0 = _mouse.Y + 12;
-        if (x0 + w > ActualWidth - 4) x0 = Math.Max(4, _mouse.X - w - 12);
-        if (y0 + hgt > ActualHeight - 4) y0 = Math.Max(4, ActualHeight - hgt - 4);
+        var (x0, y0) = HoverCardPlacement.Place(w, hgt, _mouse.X, _mouse.Y, ActualWidth, ActualHeight);
         dc.DrawRoundedRectangle(Theme.Card, new Pen(Theme.CardEdge, 1), new Rect(x0, y0, w, hgt), 5, 5);
         dc.DrawText(tt, new Point(x0 + 8, y0 + 6));
         dc.DrawText(tb, new Point(x0 + 8, y0 + 8 + tt.Height));

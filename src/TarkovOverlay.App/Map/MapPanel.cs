@@ -72,6 +72,9 @@ public sealed class MapPanel : DockPanel
     private readonly System.Windows.Controls.Image _wikiImg = new() { Stretch = Stretch.Uniform, MaxWidth = 260, MaxHeight = 180 };
     private readonly TextBlock _wikiCaption = Ui.Text("", 11, Theme.Text, wrap: true);
     private readonly TextBlock _wikiNote = Ui.Text("", 11, Theme.Muted, wrap: true);
+    private readonly TextBlock _wikiTitle = Ui.Text("", 12.5, Theme.Text, wrap: true, w: FontWeights.SemiBold);
+    private readonly TextBlock _wikiBody = Ui.Text("", 11.5, Theme.Text, wrap: true);
+    private System.Windows.Point _wikiAnchor;
     private readonly Button _wikiOpen, _wikiPrev, _wikiNext;
     private WikiPageImages? _wikiPage;
     private int _wikiIndex;
@@ -288,7 +291,9 @@ public sealed class MapPanel : DockPanel
         }, "Open the source page in your browser");
         var wikiButtons = new WrapPanel();
         wikiButtons.Children.Add(_wikiPrev); wikiButtons.Children.Add(_wikiNext); wikiButtons.Children.Add(_wikiOpen);
-        var wikiBody = new StackPanel { Children = { _wikiImg, _wikiCaption, _wikiNote, wikiButtons } };
+        _wikiTitle.Margin = new Thickness(0, 0, 0, 2);
+        _wikiBody.Margin = new Thickness(0, 0, 0, 6);
+        var wikiBody = new StackPanel { Children = { _wikiTitle, _wikiBody, _wikiImg, _wikiCaption, _wikiNote, wikiButtons } };
         _wikiBox = new Border
         {
             Child = wikiBody, Background = Theme.Card, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1),
@@ -791,8 +796,13 @@ public sealed class MapPanel : DockPanel
                 _wikiHide.Stop();
                 _ = LoadDocAsync(doc, mouse);
                 break;
+            case null:
+                _wikiHide.Start(); // let the mouse reach the picture card (◀ ▶ Open) without dismissing it
+                break;
             default:
-                _wikiHide.Start();
+                // exits, loot, the player dot: only the canvas text tooltip, never under a leftover picture card
+                _wikiHide.Stop();
+                HideWiki();
                 break;
         }
     }
@@ -818,8 +828,9 @@ public sealed class MapPanel : DockPanel
         _wikiCaption.Text = quest.TaskName;
         _wikiImg.Source = null;
         _wikiPage = null;
+        FillHoverCard(quest);
         PlaceWiki(mouse);
-        _wikiBox.Visibility = Visibility.Visible;
+        ShowWikiBox();
         try
         {
             var page = await _wiki.GetPageImagesAsync(quest.WikiLink, ct);
@@ -870,6 +881,7 @@ public sealed class MapPanel : DockPanel
             _wikiImg.Source = bmp;
         }
         else _wikiImg.Source = null;
+        PlaceWiki();
     }
 
     private void ShowWiki(int index)
@@ -888,21 +900,49 @@ public sealed class MapPanel : DockPanel
         _ = ShowWikiAsync(index, _wikiCts.Token);
     }
 
-    private void PlaceWiki(System.Windows.Point mouseInView)
+    private void FillHoverCard(object marker)
     {
-        var p = _view.TranslatePoint(mouseInView, _surface);
-        double x = p.X + 18, y = p.Y + 12;
-        _wikiBox.Measure(new System.Windows.Size(_surface.ActualWidth, _surface.ActualHeight));
+        if (_view.DescribeHover(marker, insidePictureCard: true) is not { } tip)
+        {
+            _wikiTitle.Visibility = Visibility.Collapsed;
+            _wikiBody.Visibility = Visibility.Collapsed;
+            return;
+        }
+        _wikiTitle.Text = tip.Title;
+        _wikiTitle.Foreground = new SolidColorBrush(tip.Color);
+        _wikiTitle.Visibility = Visibility.Visible;
+        _wikiBody.Text = tip.Body;
+        _wikiBody.Visibility = string.IsNullOrWhiteSpace(tip.Body) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Places the single hover card next to the cursor, inside the map surface, and off the marker when there is room.</summary>
+    private void PlaceWiki(System.Windows.Point? mouseInView = null)
+    {
+        if (mouseInView is { } m) _wikiAnchor = m;
+        var p = _view.TranslatePoint(_wikiAnchor, _surface);
+        _wikiBox.Measure(new System.Windows.Size(Math.Max(1, _surface.ActualWidth), Math.Max(1, _surface.ActualHeight)));
         var w = Math.Max(_wikiBox.DesiredSize.Width, 80);
         var h = Math.Max(_wikiBox.DesiredSize.Height, 40);
-        if (x + w > _surface.ActualWidth - 6) x = Math.Max(6, p.X - w - 12);
-        if (y + h > _surface.ActualHeight - 6) y = Math.Max(6, _surface.ActualHeight - h - 6);
+        MapRect? avoid = null;
+        if (_view.HoveredMarkerScreen() is { } ms)
+        {
+            var s = _view.TranslatePoint(ms, _surface);
+            avoid = new MapRect(s.X - 12, s.Y - 12, 24, 24);
+        }
+        var (x, y) = HoverCardPlacement.Place(w, h, p.X, p.Y, _surface.ActualWidth, _surface.ActualHeight, avoid);
         _wikiBox.Margin = new Thickness(x, y, 0, 0);
+    }
+
+    private void ShowWikiBox()
+    {
+        _wikiBox.Visibility = Visibility.Visible;
+        _view.SetPictureCardOpen(true);
     }
 
     private void HideWiki()
     {
         _wikiBox.Visibility = Visibility.Collapsed;
+        _view.SetPictureCardOpen(false);
         _wikiCts?.Cancel();
         _wikiTaskId = null;
         _docSpot = null;
@@ -990,8 +1030,9 @@ public sealed class MapPanel : DockPanel
         _wikiPrev.Visibility = Visibility.Collapsed;
         _wikiNext.Visibility = Visibility.Collapsed;
         _wikiOpen.Visibility = _docSiteMapId != null ? Visibility.Visible : Visibility.Collapsed;
+        FillHoverCard(doc);
         PlaceWiki(mouse);
-        _wikiBox.Visibility = Visibility.Visible;
+        ShowWikiBox();
         if (_docPics.Count == 0) return;
         try
         {
@@ -1039,6 +1080,7 @@ public sealed class MapPanel : DockPanel
             _wikiImg.Source = null;
             _wikiNote.Text += "\n(Couldn't download this screenshot.)";
         }
+        PlaceWiki();
     }
 
     public static string Ago(TimeSpan t) => t.TotalSeconds < 60 ? "just now" : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" : $"{(int)t.TotalHours} h {(int)t.Minutes} min ago";
