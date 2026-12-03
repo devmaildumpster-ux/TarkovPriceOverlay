@@ -82,3 +82,18 @@ public class LookupThreadingTests
         Assert.Contains("_ui.CheckAccess()", code);           // Show() marshals to the dispatcher as a backstop
     }
 }
+
+/// <summary>Source guard: MapPanel must route manual picks and auto-switches through MapFollowPolicy.</summary>
+public class MapPanelFollowWiringTests
+{
+    [Fact]
+    public void MapPanel_pins_manual_picks_and_gates_both_auto_switches()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "src", "TarkovOverlay.App"))) dir = dir.Parent;
+        var src = File.ReadAllText(Path.Combine(dir!.FullName, "src", "TarkovOverlay.App", "Map", "MapPanel.cs"));
+        Assert.Contains("_follow.UserPicked(", src);
+        Assert.Contains("_follow.ShouldFollowFix(", src);
+        Assert.Contains("_follow.ShouldFollowRaid(", src);
+    }
+}

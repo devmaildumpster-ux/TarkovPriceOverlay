@@ -119,7 +119,13 @@ public sealed class MapPanel : DockPanel
 
         // ---- toolbar ----
         foreach (var c in Choices()) _map.Items.Add(c);
-        _map.SelectionChanged += (_, _) => { if (!_suppress && _map.SelectedItem is MapChoice c) _ = LoadMapAsync(c.NormalizedName); };
+        _map.SelectionChanged += (_, _) =>
+        {
+            if (_suppress || _map.SelectedItem is not MapChoice c) return;
+            // 1.7.1: a manual pick pins the map against the old screenshot / raid state (see MapFollowPolicy).
+            _follow.UserPicked(CurrentFixKey(), CurrentRaidKey());
+            _ = LoadMapAsync(c.NormalizedName);
+        };
         _floor.SelectionChanged += (_, _) => { if (!_suppress && _floor.SelectedItem is MapLayerChoice) _ = LoadImageAsync(keepView: true); };
 
         _popBtn = Ui.Button("Pop out", (_, _) => { if (f.MapPoppedOut) f.DockMap(); else f.PopOutMap(); }, "Open the map in its own window (F11 there for fullscreen on that monitor)");
@@ -722,6 +728,10 @@ public sealed class MapPanel : DockPanel
         return true;
     }
 
+    private readonly MapFollowPolicy _follow = new();
+    private string? CurrentFixKey() => _f.LastFix is { } x ? MapFollowPolicy.FixKey(x.File, x.SeenAt.UtcTicks, x.Data.Position.X, x.Data.Position.Y, x.Data.Position.Z) : null;
+    private string CurrentRaidKey() => MapFollowPolicy.RaidKey(_f.Raid.Phase.ToString(), _f.Raid.Map);
+
     private void OnPosition()
     {
         var fix = _f.LastFix;
@@ -737,7 +747,9 @@ public sealed class MapPanel : DockPanel
             {
                 // No map shown, or the raid is on another map: switch to the raid's map, or guess it from the coordinates.
                 var target = fixDef?.Key ?? MapGuess.FromPosition(defs, fix.Data.Position);
-                if (target != null && (_def == null || _f.Settings.AutoSwitchMap))
+                // 1.7.1: not for the screenshot that was already there when the user picked a map by hand (it would snap back).
+                bool follow = _f.Settings.AutoSwitchMap && CurrentFixKey() is { } fk && _follow.ShouldFollowFix(fk);
+                if (target != null && ((_def == null && _mapName == null) || follow))
                 {
                     note = $"Position is on {DisplayName(target)}: switching to it.";
                     LogPos(fix, note);
@@ -747,7 +759,9 @@ public sealed class MapPanel : DockPanel
                     return;
                 }
                 note = target != null
-                    ? $"Your position is on {DisplayName(target)} but {DisplayName(_def!.Key)} is shown (Auto-follow is off): pick {DisplayName(target)}."
+                    ? (_follow.IsPinned && _f.Settings.AutoSwitchMap
+                        ? $"Your last position is on {DisplayName(target)}; {DisplayName(_def!.Key)} is shown because you picked it. A new screenshot or raid switches back."
+                        : $"Your position is on {DisplayName(target)} but {DisplayName(_def!.Key)} is shown (Auto-follow is off): pick {DisplayName(target)}.")
                     : "Position received; pick the map you're on to see it.";
             }
             else
@@ -781,7 +795,8 @@ public sealed class MapPanel : DockPanel
     private void OnRaidChanged()
     {
         var r = _f.Raid;
-        if (_f.Settings.AutoSwitchMap && r.Map != null && r.Phase != RaidPhase.Menu && !string.Equals(r.Map, _mapName, StringComparison.OrdinalIgnoreCase))
+        if (_f.Settings.AutoSwitchMap && r.Map != null && r.Phase != RaidPhase.Menu && !string.Equals(r.Map, _mapName, StringComparison.OrdinalIgnoreCase)
+            && _follow.ShouldFollowRaid(CurrentRaidKey()))
             _ = LoadMapAsync(r.Map);
         else RebuildMarkers();
     }
