@@ -229,7 +229,10 @@ public sealed class LookupController
                 try
                 {
                     var before = outcome.Result;
-                    var after = await IconVisualTiebreaker.ApplyAsync(before, highlighted, _iconImages, enabled: true, cts.Token).ConfigureAwait(false);
+                    // 1.7.1: no ConfigureAwait(false) here. ApplyAsync can hop to the thread pool (icon download), and everything after
+                    // this point (card building, ShowCard's WPF elements) must resume on the UI thread. Resuming on a pool thread threw
+                    // "The calling thread must be STA, because many UI components require this." and the card was lost.
+                    var after = await IconVisualTiebreaker.ApplyAsync(before, highlighted, _iconImages, enabled: true, cts.Token);
                     summary += after.Repair is { Length: > 0 } vr ? $" · {vr} → {after.Kind}" : $" · icon image → {after.Kind}";
                     if (after != before)
                     {
@@ -310,6 +313,8 @@ public sealed class LookupController
     private void Show(CardModel model, (int X, int Y) origin, object? key = null)
     {
         if (_closing) return;
+        // 1.7.1: the card is a WPF window; belt and braces so no code path can build its elements off the UI thread.
+        if (!_ui.CheckAccess()) { _ui.Invoke(() => Show(model, origin, key)); return; }
         var st = _settings();
         _card.ShowCard(model, origin, st.EffectiveTooltipScale, st.DismissOnMove, st.EffectiveMoveTolerancePx, timeout: model.Expanded ? ExpandedTimeout : null, key: key);
     }

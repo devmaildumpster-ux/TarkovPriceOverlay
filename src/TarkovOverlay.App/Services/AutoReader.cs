@@ -154,12 +154,15 @@ public sealed class AutoReader
             var monitor = Desktop.MonitorAt(at.X, at.Y);
             int tol = DismissPolicy.TolerancePx(s.EffectiveMoveTolerancePx, monitor.DpiScale);
             DetectionStatus last = DetectionStatus.NotFound;
+            string lastNotes = "";
             var r = await TooltipWait.RunAsync(
                 probe: () =>
                 {
                     var rect = CaptureGeometry.First(at.X, at.Y, monitor);
                     var img = Desktop.Capture(rect);
-                    last = TooltipDetector.Detect(img, at.X - rect.X, at.Y - rect.Y, monitor.DpiScale, wideRetry: false).Status;
+                    var det = TooltipDetector.Detect(img, at.X - rect.X, at.Y - rect.Y, monitor.DpiScale, wideRetry: false);
+                    last = det.Status;
+                    lastNotes = det.Status == DetectionStatus.NotFound ? $" · crop {rect.X},{rect.Y} {rect.Width}x{rect.Height} · {LookupController.DetectionNotes(det)}" : "";
                     if (last == DetectionStatus.Found) _probeFrame = new ProbeFrame(img, rect, at, _clock.Elapsed);
                     return last != DetectionStatus.NotFound; // Found, or clipped at the crop edge (the lookup retries wider)
                 },
@@ -168,7 +171,7 @@ public sealed class AutoReader
                 maxWait: TimeSpan.FromMilliseconds(s.EffectiveAutoMaxTooltipWaitMs),
                 clock: () => _clock.Elapsed,
                 delay: d => Task.Delay(d));
-            Log.Write($"auto-read probe at {at.X},{at.Y}: {r.Result} after {r.Probes} probe(s), {r.Waited.TotalMilliseconds:0} ms ({last})");
+            Log.Write($"auto-read probe at {at.X},{at.Y}: {r.Result} after {r.Probes} probe(s), {r.Waited.TotalMilliseconds:0} ms ({last}){(r.Result == TooltipWait.Outcome.Found ? "" : lastNotes)}");
             if (r.Result == TooltipWait.Outcome.Found && !_lookup.IsBusy) _lookup.TriggerAuto();
         }
         catch (Exception ex) { Log.Write("auto-read probe failed: " + ex.Message); }
