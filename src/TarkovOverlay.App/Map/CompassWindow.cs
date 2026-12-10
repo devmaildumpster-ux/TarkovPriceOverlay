@@ -41,9 +41,12 @@ public sealed class CompassWindow : Window
 
     public bool IsCompassVisible => IsVisible;
 
-    public void SetState(double heading, CompassTarget? extract, CompassTarget? quest, double opacity)
+    /// <param name="heading">World yaw we face.</param>
+    /// <param name="mapNorth">World yaw that is "up" on the current map (<see cref="CompassMath.MapNorthYaw"/>); 0 when unknown.</param>
+    public void SetState(double heading, CompassTarget? extract, CompassTarget? quest, double opacity, double mapNorth = 0)
     {
         _tape.Heading = heading;
+        _tape.MapNorth = mapNorth;
         _tape.Extract = extract;
         _tape.Quest = quest;
         Opacity = Math.Clamp(opacity, 0, 1);
@@ -95,7 +98,10 @@ public sealed class CompassWindow : Window
 /// <summary>Horizontal compass rose: cardinals, degree ticks, a center caret, and extract / quest markers.</summary>
 internal sealed class CompassTape : FrameworkElement
 {
+    /// <summary>World yaw we face.</summary>
     public double Heading { get; set; }
+    /// <summary>1.8.0: world yaw that is up on the map; the tape's N/E/S/W and readout are relative to it.</summary>
+    public double MapNorth { get; set; }
     public CompassTarget? Extract { get; set; }
     public CompassTarget? Quest { get; set; }
 
@@ -120,7 +126,8 @@ internal sealed class CompassTape : FrameworkElement
 
         double cx = tape.X + tape.Width / 2;
         double midY = tape.Y + 18;
-        var heading = MapTransform.Normalize(Heading);
+        // 1.8.0: everything on the tape is in map-north terms (was world +Z → upside down on 180° maps).
+        var heading = CompassMath.MapHeading(Heading, MapNorth);
 
         // Degree ticks and cardinals.
         for (int deg = 0; deg < 360; deg += 5)
@@ -158,14 +165,14 @@ internal sealed class CompassTape : FrameworkElement
         var hd = T(CompassMath.FormatHeading(heading), 10.5, caretBrush, dip, bold: true);
         dc.DrawText(hd, new Point(cx - hd.Width / 2, tape.Y + tape.Height - hd.Height - 3));
 
-        DrawMarker(dc, tape, midY, heading, Extract, ExtractColor, dip, above: true);
-        DrawMarker(dc, tape, midY, heading, Quest, QuestColor, dip, above: false);
+        DrawMarker(dc, tape, midY, heading, Extract, ExtractColor, dip, above: true, MapNorth);
+        DrawMarker(dc, tape, midY, heading, Quest, QuestColor, dip, above: false, MapNorth);
     }
 
-    private static void DrawMarker(DrawingContext dc, Rect tape, double midY, double heading, CompassTarget? t, Color color, double dip, bool above)
+    private static void DrawMarker(DrawingContext dc, Rect tape, double midY, double heading, CompassTarget? t, Color color, double dip, bool above, double mapNorth)
     {
         if (t == null) return;
-        var rel = CompassMath.RelativeBearing(heading, t.WorldYaw);
+        var rel = CompassMath.RelativeBearing(heading, CompassMath.MapHeading(t.WorldYaw, mapNorth));
         var (placed, off, edge) = CompassMath.PlaceOnTape(rel);
         double x = tape.X + CompassMath.TapeFraction(placed) * tape.Width;
         var brush = new SolidColorBrush(color); brush.Freeze();

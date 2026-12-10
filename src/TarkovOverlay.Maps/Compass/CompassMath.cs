@@ -3,15 +3,32 @@ using TarkovOverlay.Maps.Geometry;
 namespace TarkovOverlay.Maps.Compass;
 
 /// <summary>
-/// World-axis compass math for Tarkov / Unity: yaw 0 faces +Z (North), 90 faces +X (East), 180 faces −Z (South),
-/// 270 faces −W… West (−X). This is the same yaw <see cref="Rotation.YawFromQuaternion"/> and screenshot
-/// filenames use. Some 2D map drawings are rotated (e.g. Customs is 180°), so "up" on those maps is not world
-/// North — the FPS compass still uses world North, consistent with Tarkov's own compass.
+/// Compass math. Yaw is Unity world yaw: 0 faces +Z, 90 faces +X (what <see cref="Rotation.YawFromQuaternion"/> and
+/// screenshot filenames use). 1.8.0: the tape's N/E/S/W follow the map's north (up on the tarkov.dev drawing),
+/// not world +Z: most drawings are rotated (coordinateRotation 180° on Customs, Woods, Shoreline…, 90° on Factory,
+/// 270° on Labs / Labyrinth), so world +Z pointed down or sideways there and the compass read S while the map
+/// arrow pointed N. Use <see cref="MapNorthYaw"/> and <see cref="MapHeading"/> for anything shown as a direction.
+/// Relative bearings (target vs. facing) are rotation-free and unchanged.
 /// </summary>
 public static class CompassMath
 {
     /// <summary>How many degrees of the horizon the tape shows at once (center ± 60°).</summary>
     public const double DefaultVisibleFov = 120;
+
+    /// <summary>
+    /// The world yaw that points straight up ("north") on a map drawing, from its projection. Exact for any rotation and
+    /// for non-square scales (e.g. Icebreaker): projects one screen pixel "up" back into the world.
+    /// </summary>
+    public static double MapNorthYaw(MapTransform t)
+    {
+        var p0 = t.ToMap(0, 0);
+        var a = t.ToGame(p0);
+        var b = t.ToGame(new MapPoint(p0.X, p0.Y - 1));
+        return WorldYaw(a.X, a.Z, b.X, b.Z);
+    }
+
+    /// <summary>A world yaw as a compass heading relative to the map's north (0 = up on the map, 90 = right).</summary>
+    public static double MapHeading(double worldYaw, double mapNorthYaw) => MapTransform.Normalize(worldYaw - mapNorthYaw);
 
     /// <summary>World yaw from one ground point toward another: atan2(Δx, Δz), normalized to [0, 360).</summary>
     public static double WorldYaw(double fromX, double fromZ, double toX, double toZ)

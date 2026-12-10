@@ -222,11 +222,11 @@ public sealed class MapView : FrameworkElement
             case LockMarker k:
                 return new HoverTip(k.Title, k.Body, LockColor);
             case PlayerMarker p:
-                return new HoverTip("You", FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {p.Yaw:0}°\nPress PrtScn in raid to update."), PlayerColor);
+                return new HoverTip("You", FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {Facing(p.Yaw):0}° (map north = 0)\nPress PrtScn in raid to update."), PlayerColor);
             case SquadMarker q:
             {
                 var age = q.Age(DateTimeOffset.Now);
-                var body = FormattableString.Invariant($"Squadmate · position from their last screenshot, {MapPanel.Ago(age)}{(q.IsStale(DateTimeOffset.Now) ? " (old)" : "")}\nPosition {q.Position.X:0.#}, {q.Position.Y:0.#}, {q.Position.Z:0.#} · facing {q.Yaw:0}°");
+                var body = FormattableString.Invariant($"Squadmate · position from their last screenshot, {MapPanel.Ago(age)}{(q.IsStale(DateTimeOffset.Now) ? " (old)" : "")}\nPosition {q.Position.X:0.#}, {q.Position.Y:0.#}, {q.Position.Z:0.#} · facing {Facing(q.Yaw):0}°");
                 if (_player != null) body += FormattableString.Invariant($"\n{Math.Sqrt(Math.Pow(q.Position.X - _player.Position.X, 2) + Math.Pow(q.Position.Z - _player.Position.Z, 2)):0} m from you, {q.Position.Y - _player.Position.Y:+0;-0;0} m height");
                 return new HoverTip(q.Name, body, SquadColor);
             }
@@ -234,6 +234,9 @@ public sealed class MapView : FrameworkElement
                 return null;
         }
     }
+
+    /// <summary>1.8.0: a world yaw as a heading on this map (0 = up), matching the FPS compass.</summary>
+    private double Facing(double worldYaw) => _def == null ? worldYaw : TarkovOverlay.Maps.Compass.CompassMath.MapHeading(worldYaw, TarkovOverlay.Maps.Compass.CompassMath.MapNorthYaw(_def.Projection));
 
     /// <summary>Centres the player's dot if it is outside the view.</summary>
     public void RevealPlayer()

@@ -35,6 +35,8 @@ public sealed class CompassService : IDisposable
     private int _topmostTicks;
     private CompassTarget? _extract;
     private CompassTarget? _quest;
+    /// <summary>1.8.0: world yaw that is up on the raid's map (compass N follows the map).</summary>
+    private double _north;
 
     public CompassService(MapFeature f, Dispatcher ui)
     {
@@ -67,13 +69,13 @@ public sealed class CompassService : IDisposable
         EnsureWindow();
         var game = TarkovWindow.PlacementRect();
         if (game == null) { Log.Write("compass: no game window / monitor to place the tape on"); return; }
-        _window!.SetState(_tracker.Heading, _extract, _quest, 1);
+        _window!.SetState(_tracker.Heading, _extract, _quest, 1, _north);
         _window.PlaceOn(game.Value);
         _shown = true;
         _topmostTicks = 0;
         _life.Stop(); _life.Start();
         UpdateTrackingTimer();
-        Log.Write($"compass: show heading={_tracker.Heading:0}° extract={_extract?.Label ?? "-"} ({_extract?.DistanceMeters:0}m) quest={_quest?.Label ?? "-"} ({_quest?.DistanceMeters:0}m) fade={_f.Settings.CompassFadeSeconds:0.#}s live={_f.Settings.CompassLiveTracking}");
+        Log.Write($"compass: show heading={CompassMath.MapHeading(_tracker.Heading, _north):0}° (world yaw {_tracker.Heading:0}°, map north {_north:0}°) extract={_extract?.Label ?? "-"} ({_extract?.DistanceMeters:0}m) quest={_quest?.Label ?? "-"} ({_quest?.DistanceMeters:0}m) fade={_f.Settings.CompassFadeSeconds:0.#}s live={_f.Settings.CompassLiveTracking}");
         if (_f.MapFeed == null) _ = WarmFeedsAsync();
     }
 
@@ -86,6 +88,7 @@ public sealed class CompassService : IDisposable
 
     public void RefreshTargets(Vec3? player = null)
     {
+        _north = MapNorth();
         var pos = player ?? _f.LastFix?.Data.Position;
         if (pos == null) { _extract = null; _quest = null; Push(); return; }
         _extract = PickExtract(pos.Value);
@@ -159,7 +162,7 @@ public sealed class CompassService : IDisposable
     private void Push(double? opacity = null)
     {
         if (_window == null || !_shown) return;
-        _window.SetState(_tracker.Heading, _extract, _quest, opacity ?? _window.Opacity);
+        _window.SetState(_tracker.Heading, _extract, _quest, opacity ?? _window.Opacity, _north);
     }
 
     private void Hide(string reason)
@@ -208,6 +211,15 @@ public sealed class CompassService : IDisposable
             }
         }
         return CompassSelection.QuestObjective(spots, player, _f.Settings.PrimaryCompassTaskId, _f.Settings.PrimaryCompassObjectiveId);
+    }
+
+    /// <summary>World yaw that is up on the drawing of the raid's map (0 when no map is known).</summary>
+    private double MapNorth()
+    {
+        var defs = _f.Definitions ?? MapDataService.LoadFallbackDefinitions();
+        foreach (var name in new[] { _f.LastFixMap, _f.Raid.Map, _f.CurrentMapIds != null ? _f.CurrentMapName : null })
+            if (name != null && MapDefinitionParser.Resolve(defs, name) is { } def) return CompassMath.MapNorthYaw(def.Projection);
+        return 0;
     }
 
     private MapInfo? MapInfo()
