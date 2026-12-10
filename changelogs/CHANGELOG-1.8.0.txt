@@ -1,0 +1,57 @@
+Tarkov Price Overlay 1.8.0 (applies over 1.0.0 – 1.7.0, self-contained build)
+
+INSTALL (update)
+From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
+1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
+2. Copy every file and folder in TarkovPriceOverlay-update-1.8.0.zip (including "licenses") into
+   <your install folder>\TarkovPriceOverlay\self-contained
+   and choose "Replace the files in the destination". Copy everything, not just the exe.
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.8.0.0).
+   Settings, tracked items, quest progress and map settings are kept.
+New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
+Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW: SQUAD LOCATION SHARING (first release)
+- See where your squad is on your map and on the FPS compass. One player hosts the squad with their squad
+  host tool; everyone else joins from this overlay.
+- How to use it: click "Squad" on the map toolbar (it's there in the pop-out window too). Type the display
+  name your squad will see, paste the invite your host sent you, and click Pair once. The pairing is saved on
+  your PC, so next time your host clicks Host and you just click Join. "Leave" disconnects, and "Forget
+  pairing" deletes the saved pairing.
+- While you're joined, every in-raid screenshot (PrtScn) shares your position with the squad. Squadmates on
+  the same map show as blue dots with their name and how long ago their position was shared. Hover one for
+  more details. They show in both the main map tab and the pop-out, and you can hide them with "Show
+  squadmates on the map".
+- On the FPS compass, squadmates on the same map show as blue pips in the direction they are from you. A
+  small ▲ above a pip means they're more than 3 m higher than you (maybe another floor up); ▼ below it
+  means more than 3 m lower. Pips fade when their position gets old.
+- Ports: the host has to forward TCP port 52487 on their router and allow it in Windows Firewall. People who
+  join don't need to open or forward any port; the connection only goes out.
+- The connection is encrypted and checked against the fingerprint in the invite. Your saved pairing key is
+  encrypted with your Windows user account. Invites, keys and the host's address are never written to the log.
+  Treat the invite like a password and share it only with your squad.
+- This is a first release of squad sharing and hasn't been tried on Windows with a real host yet.
+
+FIX: THE COMPASS NOW MATCHES THE MAP'S NORTH ON EVERY MAP
+- On many maps the FPS compass was upside down: facing north on the map showed south on the compass. The
+  compass used the game's raw north, but most map drawings are rotated. Customs, Woods, Shoreline,
+  Interchange, Reserve, Lighthouse, Streets of Tarkov, Ground Zero, Terminal and Icebreaker were 180° off;
+  Factory, The Lab and The Labyrinth were 90° off. The compass's N/E/S/W and heading number now match the
+  map on every map. The heading arrow on the map and the direction to extracts and quest objectives stay
+  correct, and hover cards on the map show your facing the same way.
+
+FIX: THE MAP DROPDOWN NO LONGER SNAPS BACK
+- Picking a map from the dropdown (in the pop-out window too) could jump back to the old raid's map. A map
+  you pick by hand now stays shown until a new screenshot position or a new raid switches it.
+
+FIX: LOOKUP CRASH "THE CALLING THREAD MUST BE STA"
+- Some lookups could fail with "The calling thread must be STA, because many UI components require this."
+  after the icon picture check, and no price card appeared. The card is now always built on the UI thread.
+  When the overlay can't find a tooltip, the log now records the checked area and why, to help track down
+  hovers that still don't show a card.
+
+ALSO
+- Includes everything from 1.0.1–1.7.0 (picture card and tooltip overlap fix, Bosses and Snipers layers,
+  richer item cards with key-to-door info, Locks layer, Battle Pass document spawn markers with
+  tarkovdocsmap.com hover screenshots, Obdolbos/tooltip OCR fixes, highlighted-cell icon recognition, FPS
+  compass, quest log sync, wiki hover pictures, map loot finder, close-name matching, self-update).
