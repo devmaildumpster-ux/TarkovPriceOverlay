@@ -20,6 +20,8 @@ public sealed class MapPaths
     public string SettingsFile => Path.Combine(Root, "map-settings.json");
     public string ProgressFile => Path.Combine(Root, "quest-progress.json");
     public string LastPositionFile => Path.Combine(Root, "last-position.json");
+    /// <summary>1.8.0: saved squad pairing (access key protected with Windows DPAPI).</summary>
+    public string SquadFile => Path.Combine(Root, "squad.json");
 
     public static string Sanitize(string s)
     {

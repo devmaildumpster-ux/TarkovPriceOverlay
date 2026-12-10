@@ -94,6 +94,7 @@ public sealed class MapPanel : DockPanel
     private string? _mapName;
     private MapDefinition? _def;
     private bool _suppress;
+    private readonly Button _squadBtn;
 
     public bool HasMap { get; private set; }
     public IReadOnlyList<ExtractMarker> CurrentExtracts { get; private set; } = Array.Empty<ExtractMarker>();
@@ -162,6 +163,9 @@ public sealed class MapPanel : DockPanel
             "Show every locked door / lock on this map. Hover one for its key (price, uses, quest key), floor, and the containers and loose spawns tarkov.dev places nearby. Data: tarkov.dev.");
         row1.Children.Add(_locksCb);
         row1.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
+        // 1.8.0: squad location sharing (pair / join / leave live in a small window; no hotkey)
+        _squadBtn = Ui.Button("Squad", (_, _) => SquadWindow.Open(f.Squad, Window.GetWindow(this)), "Squad location sharing: pair with a friend's invite, join, and see squadmates on the map");
+        row1.Children.Add(_squadBtn);
         row1.Children.Add(_popBtn);
         row1.Children.Add(_fullBtn);
 
@@ -338,13 +342,14 @@ public sealed class MapPanel : DockPanel
 
         f.RaidChanged += OnRaidChanged;
         f.PositionChanged += OnPosition;
+        f.Squad.Changed += RefreshSquad;
         f.ProgressChanged += _ => RebuildMarkers();
         f.FeedsChanged += RebuildMarkers;
         f.ExtractListChanged += RebuildMarkers;
         f.MapStyleChanged += () => { UpdateStyleButton(); if (_def != null) _ = LoadImageAsync(keepView: true); };
         UpdateStyleButton();
         _tick = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
-        _tick.Tick += (_, _) => { UpdateStatus(); if (HasMap) _view.InvalidateVisual(); };
+        _tick.Tick += (_, _) => { UpdateStatus(); RefreshSquad(); };
         IsVisibleChanged += (_, _) => { if (IsVisible) _tick.Start(); else _tick.Stop(); };
 
         _overlay.Text = "Pick a map above, or start a raid: the map switches automatically when Tarkov loads one.\n\nPress PrtScn in raid to put your position on the map.";
@@ -484,6 +489,7 @@ public sealed class MapPanel : DockPanel
             if (cts.IsCancellationRequested || _def != def) return;
             _view.Satellite = img.Style == MapStyle.Satellite;
             _view.SetMap(def, img, keepView);
+            RefreshSquad();
             ShownStyle = img.Style;
             UpdateStyleButton();
             if (_layerHint != null) { ShowHint(_layerHint); _layerHint = null; }
@@ -1184,6 +1190,16 @@ public sealed class MapPanel : DockPanel
             _wikiNote.Text += "\n(Couldn't download this screenshot.)";
         }
         PlaceWiki();
+    }
+
+    /// <summary>1.8.0: squadmates on the shown map (main tab and pop-out share this panel).</summary>
+    private void RefreshSquad()
+    {
+        var def = _def;
+        var list = def == null ? Array.Empty<TarkovOverlay.Maps.Squad.SquadMarker>()
+            : _f.Squad.MarkersFor(k => string.Equals(k, def.Key, StringComparison.OrdinalIgnoreCase) || def.AltMaps.Contains(k, StringComparer.OrdinalIgnoreCase));
+        _view.SetSquad(list);
+        _squadBtn.Content = _f.Squad.Joined ? $"Squad ({list.Count})" : "Squad";
     }
 
     public static string Ago(TimeSpan t) => t.TotalSeconds < 60 ? "just now" : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" : $"{(int)t.TotalHours} h {(int)t.Minutes} min ago";

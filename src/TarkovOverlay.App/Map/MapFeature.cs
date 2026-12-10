@@ -43,6 +43,8 @@ public sealed class MapFeature : IDisposable
     public MapDataService Data { get; }
     public HttpClient Http { get; }
     public RaidTracker Raid { get; } = new();
+    /// <summary>1.8.0: squad location sharing.</summary>
+    public SquadService Squad { get; }
     public EftInstallLocator.Found? Install { get; private set; }
     public PositionFix? LastFix { get; private set; }
     public string? LastFixMap { get; private set; }
@@ -88,6 +90,7 @@ public sealed class MapFeature : IDisposable
         _saveDebounce.Tick += (_, _) => { _saveDebounce.Stop(); SaveNow(); };
         MapIds.FeedByScene = scene => MapFeed?.ByScenePath(scene)?.NormalizedName;
         MapIds.FeedByLocation = loc => MapFeed?.ByNameId(loc)?.NormalizedName;
+        Squad = new SquadService(this, ui, Paths.SquadFile);
         Instance = this;
     }
 
@@ -196,6 +199,7 @@ public sealed class MapFeature : IDisposable
         _cts.Cancel();
         _saveDebounce.Stop();
         SaveNow();
+        Squad.Dispose();
         _compass?.Dispose();
         _exitReader?.Dispose();
         _logs?.Dispose();
@@ -258,6 +262,7 @@ public sealed class MapFeature : IDisposable
             }
             if (modeBefore != Raid.SessionMode && !MapInUse && _questsWindow == null) { MapFeed = null; TaskFeed = null; }
             UpdateExitReader();
+            Squad.OnRaidChanged();
             RaidChanged?.Invoke();
         });
     }
@@ -273,6 +278,7 @@ public sealed class MapFeature : IDisposable
             SavePosition(f, LastFixMap); // before any cleanup, so the dot survives a restart without the file
             PositionChanged?.Invoke();
             _compass?.OnFix(f);
+            Squad.OnFix(f);
             var folder = _shots?.Folder;
             if (folder != null && _cleaner.Mode != ScreenshotCleanupMode.Off)
                 _ = Task.Run(() => { try { _cleaner.AfterRead(folder, f.File); } catch (Exception ex) { Log.Write("map: screenshot cleanup failed: " + ex.Message); } });

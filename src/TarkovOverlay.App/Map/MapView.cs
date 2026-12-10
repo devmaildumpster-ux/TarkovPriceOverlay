@@ -9,6 +9,7 @@ using TarkovOverlay.Maps.Definitions;
 using TarkovOverlay.Maps.Extracts;
 using TarkovOverlay.Maps.Geometry;
 using TarkovOverlay.Maps.Loot;
+using TarkovOverlay.Maps.Squad;
 
 namespace TarkovOverlay.App.Map;
 
@@ -37,6 +38,8 @@ public sealed class MapView : FrameworkElement
     private IReadOnlyList<DangerMarker> _danger = Array.Empty<DangerMarker>();
     private IReadOnlyList<LockMarker> _locks = Array.Empty<LockMarker>();
     private PlayerMarker? _player;
+    /// <summary>1.8.0: squadmates on this map (squad sharing).</summary>
+    private IReadOnlyList<SquadMarker> _squad = Array.Empty<SquadMarker>();
     private IReadOnlySet<string>? _listed;
     private double _scale = 1, _ox, _oy;
     private bool _userMoved;
@@ -56,6 +59,7 @@ public sealed class MapView : FrameworkElement
     public static readonly Color PmcColor = Color.FromRgb(0x6F, 0xD0, 0x8C), ScavColor = Color.FromRgb(0xF2, 0xC1, 0x4E),
         SharedColor = Color.FromRgb(0x7F, 0xB8, 0xF5), CoOpColor = Color.FromRgb(0xC4, 0x8D, 0xF0), TransitColor = Color.FromRgb(0x4F, 0xD8, 0xD8),
         PlayerColor = Color.FromRgb(0xFF, 0x5A, 0x4F),
+        SquadColor = Color.FromRgb(0x3E, 0xC8, 0xFF),
         LockColor = Color.FromRgb(0xD8, 0xB2, 0x4C),
         BossColor = Color.FromRgb(0xE0, 0x30, 0x3A), GroupColor = Color.FromRgb(0xF0, 0x8A, 0x24), SniperColor = Color.FromRgb(0xC0, 0x6C, 0xF0),
         LooseLootColor = Color.FromRgb(0xE8, 0xC0, 0x4A), LockLootColor = Color.FromRgb(0xE0, 0x7A, 0x3C), ContainerLootColor = Color.FromRgb(0x8A, 0xC0, 0xD8);
@@ -146,6 +150,15 @@ public sealed class MapView : FrameworkElement
 
     public void SetPlayer(PlayerMarker? p) { _player = p; InvalidateVisual(); }
 
+    /// <summary>1.8.0: squadmates to draw (already filtered to this map).</summary>
+    public void SetSquad(IReadOnlyList<SquadMarker> squad)
+    {
+        _squad = squad;
+        if (_hover is SquadMarker h && !squad.Any(q => q.Id == h.Id)) { _hover = null; MarkerHovered?.Invoke(null, _mouse); }
+        else if (_hover is SquadMarker h2 && squad.FirstOrDefault(q => q.Id == h2.Id) is { } now) _hover = now;
+        InvalidateVisual();
+    }
+
     /// <summary>Call when the hover picture card is shown or hidden. While it is open the canvas text tooltip is not drawn, so the two can never overlap.</summary>
     public void SetPictureCardOpen(bool open)
     {
@@ -164,6 +177,7 @@ public sealed class MapView : FrameworkElement
         DangerMarker z => ToScreen(z.Spot.Position),
         LockMarker k => ToScreen(k.Lock.Position),
         PlayerMarker p => ToScreen(p.Position),
+        SquadMarker q => ToScreen(q.Position),
         _ => null,
     };
 
@@ -209,6 +223,13 @@ public sealed class MapView : FrameworkElement
                 return new HoverTip(k.Title, k.Body, LockColor);
             case PlayerMarker p:
                 return new HoverTip("You", FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {p.Yaw:0}°\nPress PrtScn in raid to update."), PlayerColor);
+            case SquadMarker q:
+            {
+                var age = q.Age(DateTimeOffset.Now);
+                var body = FormattableString.Invariant($"Squadmate · position from their last screenshot, {MapPanel.Ago(age)}{(q.IsStale(DateTimeOffset.Now) ? " (old)" : "")}\nPosition {q.Position.X:0.#}, {q.Position.Y:0.#}, {q.Position.Z:0.#} · facing {q.Yaw:0}°");
+                if (_player != null) body += FormattableString.Invariant($"\n{Math.Sqrt(Math.Pow(q.Position.X - _player.Position.X, 2) + Math.Pow(q.Position.Z - _player.Position.Z, 2)):0} m from you, {q.Position.Y - _player.Position.Y:+0;-0;0} m height");
+                return new HoverTip(q.Name, body, SquadColor);
+            }
             default:
                 return null;
         }
@@ -379,6 +400,7 @@ public sealed class MapView : FrameworkElement
             if (d < bestD) { bestD = d; best = o; }
         }
         if (_player != null) Try(_player, ToScreen(_player.Position));
+        foreach (var q in _squad) Try(q, ToScreen(q.Position));
         foreach (var q in _quests) Try(q, ToScreen(q.Spot.Position));
         foreach (var l in _loot) Try(l, ToScreen(l.Position));
         foreach (var d in _docs) Try(d, ToScreen(d.Spot.Position));
@@ -420,6 +442,7 @@ public sealed class MapView : FrameworkElement
         foreach (var l in _loot) DrawLoot(dc, l);
         foreach (var d in _docs) DrawDoc(dc, d);
         foreach (var q in _quests) DrawQuest(dc, q);
+        foreach (var q in _squad) DrawSquad(dc, q);
         if (_player != null) DrawPlayer(dc, _player);
         if (!NoText) DrawAttribution(dc);
         if (_hover != null) DrawHover(dc, _hover);
@@ -694,6 +717,35 @@ public sealed class MapView : FrameworkElement
 
     private static readonly Pen PlayerRingOuter = new Pen(B(Colors.Black, 230), 6).Frozen();
     private static readonly Pen PlayerRingInner = new Pen(Brushes.White, 3).Frozen();
+
+    /// <summary>1.8.0: a squadmate: blue dot with a heading wedge, name and age. Older than 2 min → faded.</summary>
+    private void DrawSquad(DrawingContext dc, SquadMarker q)
+    {
+        var s = ToScreen(q.Position);
+        if (s.X < -30 || s.Y < -30 || s.X > ActualWidth + 30 || s.Y > ActualHeight + 30) return;
+        var now = DateTimeOffset.Now;
+        bool stale = q.IsStale(now);
+        byte a = stale ? (byte)120 : (byte)255;
+        double heading = _def!.Projection.ScreenHeading(q.Position.X, q.Position.Z, q.Yaw);
+        var wedge = new StreamGeometry();
+        using (var ctx = wedge.Open())
+        {
+            ctx.BeginFigure(new Point(s.X, s.Y - 22), true, true);
+            ctx.LineTo(new Point(s.X + 7, s.Y - 9), true, false);
+            ctx.LineTo(new Point(s.X - 7, s.Y - 9), true, false);
+        }
+        wedge.Freeze();
+        dc.PushTransform(new RotateTransform(heading, s.X, s.Y));
+        dc.DrawGeometry(B(SquadColor, a), new Pen(B(Colors.Black, a), 1.5), wedge);
+        dc.Pop();
+        dc.DrawEllipse(B(SquadColor, a), new Pen(B(Colors.White, a), 2), s, 7, 7);
+        if (NoText) return;
+        var ft = Text(q.Name + " · " + MapPanel.Ago(q.Age(now)), 11, B(Colors.White, a), bold: true);
+        var tp = new Point(s.X - ft.Width / 2, s.Y + 11);
+        if (Satellite) Pill(dc, ft, tp, 5, 1);
+        else dc.DrawGeometry(null, HaloPen, ft.BuildGeometry(tp));
+        dc.DrawText(ft, tp);
+    }
 
     private void DrawPlayer(DrawingContext dc, PlayerMarker p)
     {

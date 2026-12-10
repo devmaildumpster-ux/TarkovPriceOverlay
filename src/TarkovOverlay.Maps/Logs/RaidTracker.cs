@@ -17,6 +17,8 @@ public sealed class RaidTracker
     private DateTimeOffset? _startingAt;
     public RaidPhase Phase { get; private set; } = RaidPhase.Menu;
     public string? Map { get; private set; }
+    /// <summary>1.8.0: the raw lower-case scene bundle from the log ("maps/customs_preset.bundle"); squad sharing sends it.</summary>
+    public string? Scene { get; private set; }
     public string? SessionMode { get; private set; }
     public PlayerSide? Side { get; private set; }
     /// <summary>Side inferred from EXIT01 vs EXFIL01 labels on the in-raid exit list (1.4.1). Cleared when the raid ends.</summary>
@@ -55,6 +57,7 @@ public sealed class RaidTracker
             case LogEventKind.MapLoading:
                 Phase = RaidPhase.Loading;
                 Map = MapIds.FromScene(e.Value, e.Extra) ?? Map;
+                Scene = string.IsNullOrWhiteSpace(e.Value) ? null : e.Value.Trim().ToLowerInvariant();
                 Side = null; ListSide = null; ShortId = null; StartedAt = null; EndedAt = null; _startingAt = null;
                 break;
             case LogEventKind.MapLoaded:
@@ -123,6 +126,15 @@ public static class MapIds
     {
         if (string.IsNullOrWhiteSpace(nameId)) return null;
         return FeedByLocation?.Invoke(nameId) ?? (Locations.TryGetValue(nameId, out var n) ? n : null);
+    }
+
+    /// <summary>1.8.0: a scene bundle for a normalized map name (reverse of <see cref="FromScene"/>), for squad sharing when the log's scene is unknown.</summary>
+    public static string? SceneFor(string? normalizedName)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedName)) return null;
+        foreach (var kv in Scenes)
+            if (kv.Key.StartsWith("maps/", StringComparison.OrdinalIgnoreCase) && string.Equals(kv.Value, normalizedName, StringComparison.OrdinalIgnoreCase)) return kv.Key.ToLowerInvariant();
+        return null;
     }
 
     public static string? FromScene(string? scenePath, string? rcid)
