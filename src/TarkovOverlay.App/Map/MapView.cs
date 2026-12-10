@@ -226,8 +226,8 @@ public sealed class MapView : FrameworkElement
             case SquadMarker q:
             {
                 var age = q.Age(DateTimeOffset.Now);
-                var body = FormattableString.Invariant($"Squadmate · position from their last screenshot, {MapPanel.Ago(age)}{(q.IsStale(DateTimeOffset.Now) ? " (old)" : "")}\nPosition {q.Position.X:0.#}, {q.Position.Y:0.#}, {q.Position.Z:0.#} · facing {Facing(q.Yaw):0}°");
-                if (_player != null) body += FormattableString.Invariant($"\n{Math.Sqrt(Math.Pow(q.Position.X - _player.Position.X, 2) + Math.Pow(q.Position.Z - _player.Position.Z, 2)):0} m from you, {q.Position.Y - _player.Position.Y:+0;-0;0} m height");
+                var body = FormattableString.Invariant($"Squadmate · position from their last screenshot, {MapPanel.Ago(age)}{(q.IsStale(DateTimeOffset.Now) ? " (old)" : "")}\nPosition {q.Position.X:0.#}, {(q.HasHeight ? q.Position.Y.ToString("0.#", CultureInfo.InvariantCulture) : "?")}, {q.Position.Z:0.#} · facing {Facing(q.Yaw):0}°");
+                if (_player != null) body += FormattableString.Invariant($"\n{Math.Sqrt(Math.Pow(q.Position.X - _player.Position.X, 2) + Math.Pow(q.Position.Z - _player.Position.Z, 2)):0} m from you") + (q.HasHeight ? FormattableString.Invariant($", {q.Position.Y - _player.Position.Y:+0;-0;0} m height") : "");
                 return new HoverTip(q.Name, body, SquadColor);
             }
             default:

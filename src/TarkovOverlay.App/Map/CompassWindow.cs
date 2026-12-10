@@ -43,8 +43,10 @@ public sealed class CompassWindow : Window
 
     /// <param name="heading">World yaw we face.</param>
     /// <param name="mapNorth">World yaw that is "up" on the current map (<see cref="CompassMath.MapNorthYaw"/>); 0 when unknown.</param>
-    public void SetState(double heading, CompassTarget? extract, CompassTarget? quest, double opacity, double mapNorth = 0)
+    public void SetState(double heading, CompassTarget? extract, CompassTarget? quest, double opacity, double mapNorth = 0,
+        IReadOnlyList<CompassSquadPip>? squad = null)
     {
+        _tape.Squad = squad ?? Array.Empty<CompassSquadPip>();
         _tape.Heading = heading;
         _tape.MapNorth = mapNorth;
         _tape.Extract = extract;
@@ -104,6 +106,9 @@ internal sealed class CompassTape : FrameworkElement
     public double MapNorth { get; set; }
     public CompassTarget? Extract { get; set; }
     public CompassTarget? Quest { get; set; }
+    /// <summary>1.8.0: squadmates (same map), nearest first.</summary>
+    public IReadOnlyList<CompassSquadPip> Squad { get; set; } = Array.Empty<CompassSquadPip>();
+    private static readonly Color SquadColor = Color.FromRgb(0x3E, 0xC8, 0xFF);
 
     private static readonly Color Bg = Color.FromArgb(0xC8, 0x10, 0x12, 0x16);
     private static readonly Color Tick = Color.FromArgb(0xEE, 0xE8, 0xEC, 0xF0);
@@ -165,6 +170,8 @@ internal sealed class CompassTape : FrameworkElement
         var hd = T(CompassMath.FormatHeading(heading), 10.5, caretBrush, dip, bold: true);
         dc.DrawText(hd, new Point(cx - hd.Width / 2, tape.Y + tape.Height - hd.Height - 3));
 
+        // squad pips under the target markers, farthest first so the nearest is drawn on top
+        for (int i = Squad.Count - 1; i >= 0; i--) DrawSquadPip(dc, tape, midY, heading, Squad[i], dip, MapNorth);
         DrawMarker(dc, tape, midY, heading, Extract, ExtractColor, dip, above: true, MapNorth);
         DrawMarker(dc, tape, midY, heading, Quest, QuestColor, dip, above: false, MapNorth);
     }
@@ -201,6 +208,37 @@ internal sealed class CompassTape : FrameworkElement
         var pillBg = new SolidColorBrush(Color.FromArgb(0x90, 0x08, 0x0A, 0x0C)); pillBg.Freeze();
         dc.DrawRoundedRectangle(pillBg, null, pill, 3, 3);
         dc.DrawText(ft, new Point(lx, ly));
+    }
+
+    /// <summary>1.8.0: a squadmate dot on the tick line, ▲ above it when they're higher (another floor up), ▼ below when lower.</summary>
+    private static void DrawSquadPip(DrawingContext dc, Rect tape, double midY, double heading, CompassSquadPip p, double dip, double mapNorth)
+    {
+        var rel = CompassMath.RelativeBearing(heading, CompassMath.MapHeading(p.WorldYaw, mapNorth));
+        var (placed, off, _) = CompassMath.PlaceOnTape(rel);
+        double x = tape.X + CompassMath.TapeFraction(placed) * tape.Width;
+        byte a = p.Stale ? (byte)0x70 : off ? (byte)0xA0 : (byte)0xFF;
+        var brush = new SolidColorBrush(Color.FromArgb(a, SquadColor.R, SquadColor.G, SquadColor.B)); brush.Freeze();
+        var edge = new Pen(new SolidColorBrush(Color.FromArgb(a, 0, 0, 0)), 1.2); edge.Freeze();
+        double y = midY + 5;
+        dc.DrawEllipse(brush, edge, new Point(x, y), off ? 3.5 : 4.5, off ? 3.5 : 4.5);
+        if (p.Level is SquadLevel.Above or SquadLevel.Below)
+        {
+            bool up = p.Level == SquadLevel.Above;
+            double ay = up ? y - 7 : y + 7; // tip of the arrow, just above / below the pip
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(x, ay + (up ? -4 : 4)), true, true);
+                ctx.LineTo(new Point(x + 4, ay), true, false);
+                ctx.LineTo(new Point(x - 4, ay), true, false);
+            }
+            g.Freeze();
+            dc.DrawGeometry(brush, edge, g);
+        }
+        if (off) return;
+        var name = p.Name.Length > 10 ? p.Name[..10] : p.Name;
+        var ft = T(name, 9, brush, dip, bold: true);
+        dc.DrawText(ft, new Point(Math.Clamp(x + 7, tape.X + 2, tape.Right - ft.Width - 2), y - ft.Height / 2));
     }
 
     private static FormattedText T(string s, double size, Brush b, double dip, bool bold = false) =>

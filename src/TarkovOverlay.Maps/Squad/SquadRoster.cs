@@ -8,6 +8,8 @@ public sealed record SquadMarker(string Id, string Name, string Map, Vec3 Positi
 {
     public TimeSpan Age(DateTimeOffset now) => now - SeenAtLocal < TimeSpan.Zero ? TimeSpan.Zero : now - SeenAtLocal;
     public bool IsStale(DateTimeOffset now) => Age(now) > SquadRoster.StaleAfter;
+    /// <summary>False when the host sent no height (Position.Y is NaN).</summary>
+    public bool HasHeight => double.IsFinite(Position.Y);
 }
 
 /// <summary>

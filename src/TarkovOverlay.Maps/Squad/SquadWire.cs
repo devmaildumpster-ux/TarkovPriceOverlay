@@ -149,8 +149,9 @@ public static class SquadWire
                 {
                     double? x = Num(p, "x"), y = Num(p, "y"), z = Num(p, "z"), yaw = Num(p, "yaw");
                     var scene = Str(p, "scene");
-                    if (x is { } xv && y is { } yv && z is { } zv && scene != null)
-                        pos = new SquadPosition(scene.ToLowerInvariant(), Str(p, "mode") ?? "", xv, yv, zv, yaw ?? 0, Time(p, "capturedAt") ?? DateTimeOffset.MinValue);
+                    // y (height) is optional for us: without it the squadmate is still drawn, just with no floor hint (NaN).
+                    if (x is { } xv && z is { } zv && scene != null)
+                        pos = new SquadPosition(scene.ToLowerInvariant(), Str(p, "mode") ?? "", xv, y ?? double.NaN, zv, yaw ?? 0, Time(p, "capturedAt") ?? DateTimeOffset.MinValue);
                 }
                 members.Add(new SquadMember(Str(m, "id") ?? "", Str(m, "name") ?? "?", pos, Time(m, "receivedAt")));
             }
