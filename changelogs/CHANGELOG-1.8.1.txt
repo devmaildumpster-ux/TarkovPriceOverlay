@@ -1,0 +1,29 @@
+Tarkov Price Overlay 1.8.1 (applies over 1.0.0 – 1.8.0, self-contained build)
+
+INSTALL (update)
+From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
+1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
+2. Copy every file and folder in TarkovPriceOverlay-update-1.8.1.zip (including "licenses") into
+   <your install folder>\TarkovPriceOverlay\self-contained
+   and choose "Replace the files in the destination". Copy everything, not just the exe.
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.8.1.0).
+   Settings, tracked items, quest progress and map settings are kept.
+New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
+Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+FIX: THE MAIN WINDOW OPENED OFF-SCREEN AFTER CLOSING WHILE MINIMIZED
+- If the overlay was closed while its main window was minimized, Windows' "minimized" position (about
+  -32000, -32000) was saved as the window position. On the next start the app ran normally, but the main
+  window opened completely off-screen, so it looked like the overlay didn't open anymore.
+- The overlay no longer saves that minimized position; it remembers where the window was before it was
+  minimized (or maximized). On start, a saved position is used only if the window's title bar can be reached
+  on one of your monitors. Otherwise the window opens in the center of the screen. A saved position on a
+  monitor to the left of or above your main monitor (negative coordinates) is still used as before.
+- The map pop-out window gets the same check.
+- A position that was already saved as -32000 is ignored automatically, so no settings file needs editing.
+
+ALSO
+- Includes everything from 1.0.1–1.8.0 (squad location sharing and squadmate pips on the compass, compass
+  north matching the map, map dropdown manual pick, lookup crash fix, picture card and tooltip overlap fix,
+  Bosses, Snipers and Locks layers, richer item cards, Battle Pass document spawn markers, FPS compass,
+  quest log sync, wiki hover pictures, map loot finder, self-update).
