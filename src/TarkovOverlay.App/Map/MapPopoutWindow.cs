@@ -24,7 +24,8 @@ public sealed class MapPopoutWindow : Window
         Width = s.PopWidth is >= 400 and <= 20000 ? s.PopWidth.Value : 1100;
         Height = s.PopHeight is >= 300 and <= 20000 ? s.PopHeight.Value : 800;
         MinWidth = 420; MinHeight = 320;
-        if (s.PopLeft is { } l && s.PopTop is { } t && OnScreen(l, t, Width, Height)) { Left = l; Top = t; WindowStartupLocation = WindowStartupLocation.Manual; }
+        // 1.8.1: also require the title bar to be on a real monitor (not in a gap, not -32000 from a minimized close).
+        if (s.PopLeft is { } l && s.PopTop is { } t && OnScreen(l, t, Width, Height) && Views.WindowPlacementUi.CanRestore(l, t, Width, Height)) { Left = l; Top = t; WindowStartupLocation = WindowStartupLocation.Manual; }
         else WindowStartupLocation = WindowStartupLocation.CenterScreen;
         panel.Margin = new Thickness(8);
         Content = panel;
@@ -47,7 +48,9 @@ public sealed class MapPopoutWindow : Window
             s.PopFullscreen = _fullscreen;
             s.PopMaximized = _fullscreen ? _beforeFullscreen == WindowState.Maximized : WindowState == WindowState.Maximized;
             var b = RestoreBounds;
-            if (!b.IsEmpty && b.Width > 0) { s.PopLeft = b.Left; s.PopTop = b.Top; s.PopWidth = b.Width; s.PopHeight = b.Height; }
+            // 1.8.1: never save Windows' minimized placeholder coordinates.
+            if (!b.IsEmpty && b.Width > 0 && Core.Settings.WindowPlacement.IsRealCoordinate(b.Left) && Core.Settings.WindowPlacement.IsRealCoordinate(b.Top))
+            { s.PopLeft = b.Left; s.PopTop = b.Top; s.PopWidth = b.Width; s.PopHeight = b.Height; }
             f.SaveSoon();
             panel.FullscreenToggleRequested -= ToggleFullscreen;
             Content = null; // hand the panel back to the main window

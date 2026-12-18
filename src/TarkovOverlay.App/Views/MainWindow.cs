@@ -66,8 +66,15 @@ public sealed class MainWindow : Window
         Title = "Tarkov Price Overlay";
         Width = 1040; Height = 760; MinWidth = 820; MinHeight = 560;
         Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
-        if (_s.Settings.MainLeft is { } l && _s.Settings.MainTop is { } t) { Left = l; Top = t; WindowStartupLocation = WindowStartupLocation.Manual; }
-        else WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        // 1.8.1: ignore a saved position that is off every monitor (e.g. -32000,-32000 saved when closed while minimized).
+        if (WindowPlacementUi.CanRestore(_s.Settings.MainLeft, _s.Settings.MainTop, Width, Height))
+        { Left = _s.Settings.MainLeft!.Value; Top = _s.Settings.MainTop!.Value; WindowStartupLocation = WindowStartupLocation.Manual; }
+        else
+        {
+            if (_s.Settings.MainLeft != null || _s.Settings.MainTop != null)
+                Log.Write($"window: saved main window position {_s.Settings.MainLeft},{_s.Settings.MainTop} is off-screen; opening centered instead");
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
         _results.Style = Ui.DarkListStyle();
         _tracked.Style = Ui.DarkListStyle();
         Content = BuildLayout();
@@ -139,7 +146,16 @@ public sealed class MainWindow : Window
         _s.Catalog.ContextChanged += _ => Dispatcher.BeginInvoke(() => { RunSearch(); RefreshTracked(); if (_selected != null) Select(_s.Catalog.Context?.Snapshot.Item(_selected.Id), keepScroll: true); });
         _lookup.Completed += r => Dispatcher.BeginInvoke(() => ShowReport(r));
         _lookup.CandidatesFound += m => Dispatcher.BeginInvoke(() => ShowCandidates(m));
-        LocationChanged += (_, _) => { _s.Settings.MainLeft = Left; _s.Settings.MainTop = Top; _s.SaveSoon(); };
+        // 1.8.1: never save minimized coordinates (-32000); maximized windows save where they were before.
+        void RememberPosition()
+        {
+            if (WindowPlacementUi.PositionToSave(this) is not { } p) return;
+            if (_s.Settings.MainLeft == p.Left && _s.Settings.MainTop == p.Top) return;
+            _s.Settings.MainLeft = p.Left; _s.Settings.MainTop = p.Top; _s.SaveSoon();
+        }
+        LocationChanged += (_, _) => RememberPosition();
+        StateChanged += (_, _) => RememberPosition();
+        Closing += (_, _) => RememberPosition();
         Closed += (_, _) => { _floating?.Close(); };
 
         // 1.2.6: release check after the window is up (background, 5 s timeout, silent on failure, never activates a window)
