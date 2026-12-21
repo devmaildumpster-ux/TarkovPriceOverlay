@@ -30,6 +30,12 @@ public static class OcrRepairs
         // "6Ø-round", "3ømm", "6o" -> 0 inside a numeric token
         (new Regex(@"(?<=\d)[øo°](?=$|[\døo°\s\-x\.,/)]|mm|m|rn|round)", RegexOptions.Compiled), "0", "Ø/O as 0 in number"),
         (new Regex(@"(?<![a-z0-9])ø(?=\d)", RegexOptions.Compiled), "0", "Ø as 0 in number"),
+        // 1.8.2: Tesseract reads Tarkov's slashed zero as "@": "SR3M.13@", "3@-round" -> 130, 30. Same numeric context as Ø.
+        (new Regex(@"(?<=\d)@(?=$|[\d@\s\-x\.,/)]|mm|m|rn|round)", RegexOptions.Compiled), "0", "@ as 0 in number"),
+        (new Regex(@"(?<![a-z0-9])@(?=\d)", RegexOptions.Compiled), "0", "@ as 0 in number"),
+        // 1.8.2: Windows OCR reads a leading "9" of a caliber as "g": "gx39" -> 9x39. Only a standalone "g" right before
+        // the caliber x ("12ga" and model codes like "G36" are untouched), and only a complete catalog name counts.
+        (new Regex(@"(?<![a-z0-9.,])g(?=x\d{2}(?:mm)?(?![a-z0-9]))", RegexOptions.Compiled), "9", "g as 9 in caliber"),
         // "1l0", "2|5" -> 1 between digits
         (new Regex(@"(?<=\d)[l|i](?=\d)", RegexOptions.Compiled), "1", "l/I as 1 in number"),
         // "30rnrn", "30mrn", "30rnm" -> 30mm (measurement suffix)
