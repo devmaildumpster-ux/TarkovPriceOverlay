@@ -76,6 +76,20 @@ public sealed class UpdateCheckCache
     public string? Url { get; set; }
     /// <summary>True when the check was refused (403/429): no version known, just "don't ask again yet".</summary>
     public bool RateLimited { get; set; }
+    /// <summary>1.8.4: the channel this result was fetched for (null in older files = stable).</summary>
+    public string? Channel { get; set; }
+}
+
+/// <summary>1.8.4: which GitHub releases the update check and Update now follow.</summary>
+public static class ReleaseChannels
+{
+    public const string Stable = "stable", Beta = "beta";
+
+    /// <summary>"beta" (any case) → beta; anything else, including null, → stable.</summary>
+    public static string Normalize(string? channel) =>
+        string.Equals(channel?.Trim(), Beta, StringComparison.OrdinalIgnoreCase) ? Beta : Stable;
+
+    public static bool IsBeta(string? channel) => Normalize(channel) == Beta;
 }
 
 /// <summary>
@@ -87,6 +101,8 @@ public sealed class UpdateChecker
 {
     public const string Owner = "devmaildumpster-ux", Repo = "TarkovPriceOverlay";
     public static readonly Uri LatestApi = new($"https://api.github.com/repos/{Owner}/{Repo}/releases/latest");
+    /// <summary>1.8.4: the beta channel reads the release list (prereleases included).</summary>
+    public static readonly Uri ReleasesApi = new($"https://api.github.com/repos/{Owner}/{Repo}/releases?per_page=50");
     public static readonly string ReleasesPage = $"https://github.com/{Owner}/{Repo}/releases";
     public static readonly TimeSpan CacheFor = TimeSpan.FromHours(6);
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
@@ -112,7 +128,19 @@ public sealed class UpdateChecker
         _api = api ?? (Uri.TryCreate(env, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? u : LatestApi);
     }
 
-    public static AppVersion CurrentVersion => AppVersion.From(typeof(UpdateChecker).Assembly.GetName().Version ?? new Version(0, 0, 0));
+    public static AppVersion CurrentVersion => CurrentVersionOf(typeof(UpdateChecker).Assembly);
+
+    /// <summary>
+    /// 1.8.4: the informational version keeps a prerelease suffix ("1.9.0-beta.1+commit"), which the assembly version
+    /// drops; fall back to the assembly version when it isn't a version.
+    /// </summary>
+    public static AppVersion CurrentVersionOf(System.Reflection.Assembly asm)
+    {
+        var info = asm.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion;
+        if (AppVersion.TryParse(info, out var v)) return v;
+        return AppVersion.From(asm.GetName().Version ?? new Version(0, 0, 0));
+    }
 
     /// <summary>The release page to open: GitHub's html_url when it is this repo's https page, else the releases list.</summary>
     public static string SafeUrl(string? htmlUrl) =>
@@ -123,30 +151,73 @@ public sealed class UpdateChecker
     /// <summary>
     /// Pure decision from what's known: disabled / failed / up to date / available / skipped by the user.
     /// </summary>
-    public static UpdateStatus Decide(bool enabled, AppVersion current, AppVersion? latest, string? skippedVersion)
+    public static UpdateStatus Decide(bool enabled, AppVersion current, AppVersion? latest, string? skippedVersion, string? channel = null)
     {
         if (!enabled) return UpdateStatus.Disabled;
         if (latest is not { } l) return UpdateStatus.Failed;
-        if (l.IsPrerelease || l <= current) return UpdateStatus.UpToDate;
+        if (!IsOffered(current, l, channel)) return UpdateStatus.UpToDate;
         if (AppVersion.TryParse(skippedVersion, out var sk) && sk.CompareTo(l) == 0) return UpdateStatus.Skipped;
         return UpdateStatus.Available;
+    }
+
+    /// <summary>
+    /// 1.8.4: whether <paramref name="target"/> (the channel's chosen release) should be offered to a copy running
+    /// <paramref name="current"/>. Stable: a newer stable release, or, when this copy is a prerelease, the latest stable
+    /// release even if it is older (switching back from Beta). Beta: any newer release, stable or prerelease.
+    /// </summary>
+    public static bool IsOffered(AppVersion current, AppVersion target, string? channel)
+    {
+        if (ReleaseChannels.IsBeta(channel)) return target > current;
+        if (target.IsPrerelease) return false;
+        if (target > current) return true;
+        return target < current && current.IsPrerelease;
+    }
+
+    /// <summary>1.8.4: picks the release a channel follows from a GitHub releases list (drafts never; stable skips prereleases).</summary>
+    public static ReleaseInfo? PickRelease(IEnumerable<ReleaseInfo> releases, string? channel)
+    {
+        bool beta = ReleaseChannels.IsBeta(channel);
+        ReleaseInfo? best = null;
+        foreach (var r in releases)
+        {
+            if (r.Draft || r.Version is not { } v) continue;
+            if (!beta && (r.Prerelease || v.IsPrerelease)) continue;
+            if (best?.Version is not { } b || v > b) best = r;
+        }
+        return best;
+    }
+
+    /// <summary>The releases-list URL that goes with the configured latest-release URL (test overrides included).</summary>
+    public Uri ListApi
+    {
+        get
+        {
+            if (_api == LatestApi) return ReleasesApi;
+            var b = new UriBuilder(_api);
+            if (b.Path.EndsWith("/latest", StringComparison.OrdinalIgnoreCase)) b.Path = b.Path[..^"/latest".Length];
+            b.Query = "per_page=50";
+            return b.Uri;
+        }
     }
 
     /// <summary>
     /// The launch check. <paramref name="force"/> (Settings › Check now) ignores the 6 h cache and the once-per-launch
     /// rule but still sends at most one request per call.
     /// </summary>
-    public async Task<UpdateCheckResult> CheckAsync(bool enabled, string? skippedVersion, AppVersion? current = null, bool force = false, CancellationToken ct = default)
+    public async Task<UpdateCheckResult> CheckAsync(bool enabled, string? skippedVersion, AppVersion? current = null, bool force = false, CancellationToken ct = default, string? channel = null)
     {
         var cur = current ?? CurrentVersion;
+        var ch = ReleaseChannels.Normalize(channel);
+        bool beta = ch == ReleaseChannels.Beta;
         if (!enabled) return new(UpdateStatus.Disabled, cur, null, ReleasesPage, "update check is off", false);
         var now = _now();
         var cache = LoadCache();
+        if (!force && cache != null && ReleaseChannels.Normalize(cache.Channel) != ch) cache = null; // 1.8.4: cached for the other channel
         if (!force && cache != null && now - cache.CheckedAt < CacheFor && now >= cache.CheckedAt)
         {
             if (cache.RateLimited) return Done(new(UpdateStatus.Failed, cur, null, ReleasesPage, "GitHub limited requests recently; not asking again yet", true));
             AppVersion? cv = AppVersion.TryParse(cache.LatestTag, out var cvv) ? cvv : null;
-            return Done(new(Decide(true, cur, cv, skippedVersion), cur, cv, SafeUrl(cache.Url), $"cached from {cache.CheckedAt:yyyy-MM-dd HH:mm} UTC", true));
+            return Done(new(Decide(true, cur, cv, skippedVersion, ch), cur, cv, SafeUrl(cache.Url), $"cached from {cache.CheckedAt:yyyy-MM-dd HH:mm} UTC", true));
         }
         if (!force && Interlocked.Exchange(ref _checked, 1) == 1)
             return new(UpdateStatus.Failed, cur, null, ReleasesPage, "already checked this launch", false);
@@ -154,11 +225,11 @@ public sealed class UpdateChecker
         try
         {
             using var http = NewClient(Timeout);
-            using var req = NewRequest(cur);
+            using var req = NewRequest(cur, beta ? ListApi : _api);
             using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
             {
-                SaveCache(new UpdateCheckCache { CheckedAt = now, RateLimited = true });
+                SaveCache(new UpdateCheckCache { CheckedAt = now, RateLimited = true, Channel = ch });
                 return Done(new(UpdateStatus.Failed, cur, null, ReleasesPage, $"GitHub answered {(int)resp.StatusCode} (rate limited); will try again in 6 h", false));
             }
             if (resp.StatusCode == HttpStatusCode.NotFound)
@@ -168,6 +239,16 @@ public sealed class UpdateChecker
             await using var body = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
             var root = doc.RootElement;
+            if (beta)
+            {
+                if (root.ValueKind != JsonValueKind.Array)
+                    return Done(new(UpdateStatus.Failed, cur, null, ReleasesPage, "GitHub's release list isn't a list", false));
+                var pick = PickRelease(root.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).Select(ReleaseInfo.Parse), ch);
+                if (pick?.Version is not { } pv)
+                    return Done(new(UpdateStatus.Failed, cur, null, ReleasesPage, "no published release found", false));
+                SaveCache(new UpdateCheckCache { CheckedAt = now, LatestTag = pick.Tag, Url = pick.HtmlUrl, Channel = ch });
+                return Done(new(Decide(true, cur, pv, skippedVersion, ch), cur, pv, SafeUrl(pick.HtmlUrl), $"newest release on the beta channel {pick.Tag}", false));
+            }
             string? tag = root.TryGetProperty("tag_name", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
             string? html = root.TryGetProperty("html_url", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
             bool draft = root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True;
@@ -176,8 +257,9 @@ public sealed class UpdateChecker
                 return Done(new(UpdateStatus.Failed, cur, null, ReleasesPage, $"release tag '{tag}' isn't a version", false));
             if (draft || pre)
                 return Done(new(UpdateStatus.UpToDate, cur, latest, ReleasesPage, $"latest is a {(draft ? "draft" : "prerelease")} ({tag}); ignored", false));
-            SaveCache(new UpdateCheckCache { CheckedAt = now, LatestTag = tag, Url = html });
-            return Done(new(Decide(true, cur, latest, skippedVersion), cur, latest, SafeUrl(html), $"latest release {tag}", false));
+            SaveCache(new UpdateCheckCache { CheckedAt = now, LatestTag = tag, Url = html, Channel = ch });
+            var st = Decide(true, cur, latest, skippedVersion, ch);
+            return Done(new(st, cur, latest, SafeUrl(html), st == UpdateStatus.Available && latest < cur ? $"latest stable release {tag} (this is a prerelease; switching back)" : $"latest release {tag}", false));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -196,9 +278,9 @@ public sealed class UpdateChecker
         return http;
     }
 
-    private HttpRequestMessage NewRequest(AppVersion cur)
+    private HttpRequestMessage NewRequest(AppVersion cur, Uri? url = null)
     {
-        var req = new HttpRequestMessage(HttpMethod.Get, _api);
+        var req = new HttpRequestMessage(HttpMethod.Get, url ?? _api);
         req.Headers.UserAgent.Add(new ProductInfoHeaderValue("TarkovPriceOverlay", cur.ToString()));
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         req.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
@@ -209,7 +291,34 @@ public sealed class UpdateChecker
     /// 1.2.8 (Update now): one fresh releases/latest request with the asset list. No cache; throws
     /// <see cref="UpdateException"/> with a plain-words reason on any failure.
     /// </summary>
-    public async Task<ReleaseInfo> FetchLatestAsync(CancellationToken ct = default)
+    public Task<ReleaseInfo> FetchLatestAsync(CancellationToken ct = default) => FetchLatestAsync(null, ct);
+
+    /// <summary>1.8.4: the release the channel follows: releases/latest for stable, the newest non-draft release (prereleases included) for beta.</summary>
+    public async Task<ReleaseInfo> FetchLatestAsync(string? channel, CancellationToken ct = default)
+    {
+        if (!ReleaseChannels.IsBeta(channel)) return await FetchLatestStableAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var http = NewClient(TimeSpan.FromSeconds(15));
+            using var req = NewRequest(CurrentVersion, ListApi);
+            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+                throw new UpdateException($"GitHub is limiting requests right now ({(int)resp.StatusCode}). Try again in a while, or use Open releases page.");
+            if (!resp.IsSuccessStatusCode) throw new UpdateException($"GitHub answered {(int)resp.StatusCode} when asked for the release list.");
+            await using var body = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) throw new UpdateException("GitHub's release list isn't a list.");
+            return PickRelease(doc.RootElement.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).Select(ReleaseInfo.Parse), channel)
+                ?? throw new UpdateException("No published release was found on GitHub.");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new UpdateException("GitHub didn't answer in time (15 s)."); }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or NotSupportedException)
+        {
+            throw new UpdateException($"Couldn't reach GitHub ({ex.GetType().Name}: {ex.Message}).");
+        }
+    }
+
+    private async Task<ReleaseInfo> FetchLatestStableAsync(CancellationToken ct = default)
     {
         try
         {

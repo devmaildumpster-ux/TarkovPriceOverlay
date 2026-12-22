@@ -175,10 +175,11 @@ public sealed class MainWindow : Window
         if (_s.SelfUpdateState.Busy) return;
         if (!r.ShowBanner || _updateDismissed || r.Latest is not { } latest) { if (_updateNote == null) _updateBar.Visibility = Visibility.Collapsed; return; }
         _updateNote = null;
-        SetUpdateBar($"Update available: {latest} (you have {r.Current})",
-            $"A newer version is on GitHub.\nUpdate now downloads it from GitHub, checks it, installs it and restarts the overlay (your settings are kept).\nRelease page opens it in your browser instead.\n{r.Url}",
+        bool back = latest < r.Current;
+        SetUpdateBar(back ? $"Switch back to stable {latest} (you have {r.Current})" : $"Update available: {latest} (you have {r.Current})",
+            (back ? $"The latest stable release is {latest}.\n" : "A newer version is on GitHub.\n") + $"Update now downloads it from GitHub, checks it, installs it and restarts the overlay (your settings are kept).\nRelease page opens it in your browser instead.\n{r.Url}",
             false,
-            Ui.Button("Update now", (_, _) => _ = _s.UpdateNowAsync(), $"Download {latest} from GitHub, install it and restart the overlay"),
+            Ui.Button(back ? "Switch to stable" : "Update now", (_, _) => _ = _s.UpdateNowAsync(), $"Download {latest} from GitHub, install it and restart the overlay"),
             Ui.Button("Release page", (_, _) => LinkLauncher.OpenRelease(r.Url), "Open the release page in your browser (manual download)"),
             Ui.Button("Skip this version", (_, _) => _s.SkipUpdate(latest), "Don't show this version again (a later one will show)"),
             CloseButton());

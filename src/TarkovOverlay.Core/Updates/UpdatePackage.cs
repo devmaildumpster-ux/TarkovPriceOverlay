@@ -23,7 +23,7 @@ public static class UpdatePackage
     public const string ExeName = "TarkovPriceOverlay.exe", MainDll = "TarkovPriceOverlay.dll", UpdaterExe = "TarkovPriceOverlay.Updater.exe";
     public const string FullZipName = "TarkovPriceOverlay-win-x64.zip", SumsName = "SHA256SUMS.txt";
     public const string FullZipRoot = "TarkovPriceOverlay";
-    public static string UpdateZipName(AppVersion v) => $"TarkovPriceOverlay-update-{v.Major}.{v.Minor}.{v.Patch}.zip";
+    public static string UpdateZipName(AppVersion v) => $"TarkovPriceOverlay-update-{v}.zip";
     public static string KindFolder(InstallKind k) => k == InstallKind.SelfContained ? "self-contained" : "framework-dependent";
 
     /// <summary>Hard limits so a broken or hostile file can't fill the disk.</summary>

@@ -163,6 +163,7 @@ public static class CardRenderer
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.RowDefinitions.Add(new RowDefinition());
         g.RowDefinitions.Add(new RowDefinition());
+        g.RowDefinitions.Add(new RowDefinition());
         var label = Label(r.Label, 9.5, Theme.Muted, FontWeights.Normal);
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         label.VerticalAlignment = VerticalAlignment.Center;
@@ -186,7 +187,8 @@ public static class CardRenderer
                 HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(6, 1, 0, 0),
                 ToolTip = "Flea 24h average now compared with about 48h ago (tarkov.dev). ▲ = higher than usual, ▼ = lower than usual.",
             };
-            Grid.SetRow(trend, 1); Grid.SetColumnSpan(trend, 2);
+            // 1.8.4: when the row also has a subtitle, the trend gets its own line under it, so the two never overlap.
+            Grid.SetRow(trend, string.IsNullOrEmpty(r.Detail) ? 1 : 2); Grid.SetColumnSpan(trend, 2);
             g.Children.Add(trend);
         }
         if (!string.IsNullOrEmpty(r.Detail))
@@ -197,7 +199,7 @@ public static class CardRenderer
             d.Margin = new Thickness(0, 1, 0, 0);
             if (!string.IsNullOrEmpty(r.Trend))
             {
-                // trend sits on the right of this line; the detail moves to the left
+                // 1.8.4: the trend sits on its own line below; the subtitle keeps the full width
                 d.HorizontalAlignment = HorizontalAlignment.Left;
                 d.Margin = new Thickness(0, 2, 0, 0);
             }

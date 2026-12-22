@@ -1,4 +1,4 @@
-﻿Tarkov Price Overlay 1.8.3 — Controls & hotkeys (default keys)
+﻿Tarkov Price Overlay 1.8.4 — Controls & hotkeys (default keys)
 In the app: the "Controls" button at the top right shows this list with YOUR current keys.
 Shortcuts can be changed or cleared in Settings… (Overlay & Card: price shortcut on/off; Overlay & Card / Map & Screenshots: Record… / Clear / Default).
 Run Tarkov in Borderless or Windowed mode (cards can't draw over exclusive Fullscreen).
@@ -100,7 +100,8 @@ BUTTONS, MENUS & WINDOWS
                                 downloads it from GitHub, checks it, installs it and restarts the overlay
                                 (settings kept; Cancel stops the download); Release page opens it in your
                                 browser instead; Skip hides that version; × hides it until next launch. Also
-                                in Settings… › Troubleshooting › Updates.
+                                in Settings… › Troubleshooting › Updates, where Release channel picks Stable
+                                (main) or Beta (prereleases).
 
 TRAY ICON (WHEN MINIMIZE TO TRAY IS ON)
   Click / double-click          Show the main window.

@@ -373,6 +373,7 @@ public sealed class SettingsWindow : Window
         if (r == null) return $"This is version {cur}. Not checked yet this launch.";
         return r.Status switch
         {
+            Core.Updates.UpdateStatus.Available when r.Latest is { } lv && lv < cur => $"The latest stable release is {lv}, older than this prerelease ({cur}). Click Update now to switch back to it (the overlay restarts), or Open releases page to download it yourself.",
             Core.Updates.UpdateStatus.Available => $"Version {r.Latest} is available (you have {cur}). Click Update now to install it (the overlay restarts), or Open releases page to download it yourself.",
             Core.Updates.UpdateStatus.Skipped => $"Version {r.Latest} is available, but you chose to skip it (you have {cur}).",
             Core.Updates.UpdateStatus.UpToDate => $"You're up to date ({cur}; latest release {r.Latest}).",
@@ -395,6 +396,26 @@ public sealed class SettingsWindow : Window
         upd.Checked += (_, _) => { s0.CheckForUpdates = true; Saved("update check = on"); };
         upd.Unchecked += (_, _) => { s0.CheckForUpdates = false; Saved("update check = off"); };
         p.Children.Add(upd);
+        // 1.8.4: Stable / Beta release channel
+        const string stableLabel = "Stable (main)", betaLabel = "Beta (prereleases)";
+        var channel = new ComboBox { Width = 170, Margin = new Thickness(0, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left,
+            ToolTip = "Stable follows the latest normal release. Beta also offers prereleases (for example 1.9.0-beta.1) so you can test them first. Switching back to Stable offers the latest stable release, even if it is older than the beta you are running." };
+        channel.Items.Add(stableLabel);
+        channel.Items.Add(betaLabel);
+        channel.SelectedItem = Core.Updates.ReleaseChannels.IsBeta(s0.ReleaseChannel) ? betaLabel : stableLabel;
+        channel.SelectionChanged += async (_, _) =>
+        {
+            var pick = channel.SelectedItem as string == betaLabel ? Core.Updates.ReleaseChannels.Beta : Core.Updates.ReleaseChannels.Stable;
+            if (pick == Core.Updates.ReleaseChannels.Normalize(s0.ReleaseChannel)) return;
+            s0.ReleaseChannel = pick; Saved("release channel = " + pick);
+            if (!s0.CheckForUpdates) { updState.Text = $"Release channel: {pick}. Turn on the update check to look for releases."; return; }
+            updState.Text = "Checking…";
+            await _h.Services.CheckForUpdatesAsync(force: true);
+        };
+        var channelRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+        channelRow.Children.Add(new TextBlock { Text = "Release channel", Foreground = Theme.Text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+        channelRow.Children.Add(channel);
+        p.Children.Add(channelRow);
         p.Children.Add(updState);
         Action<Core.Updates.UpdateCheckResult> onUpd = r => Dispatcher.BeginInvoke(() => updState.Text = UpdateText(r));
         _h.Services.UpdateResultChanged += onUpd;

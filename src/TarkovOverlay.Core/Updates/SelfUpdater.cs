@@ -44,8 +44,9 @@ public sealed class SelfUpdater
     private void Say(string m) => Log?.Invoke(m);
 
     public async Task<PreparedUpdate> PrepareAsync(AppVersion current, int pid, string logFile, IProgress<UpdateProgress>? progress = null,
-        CancellationToken ct = default, string[]? relaunchArgs = null, Func<string, AppVersion?>? versionOf = null)
+        CancellationToken ct = default, string[]? relaunchArgs = null, Func<string, AppVersion?>? versionOf = null, string? channel = null)
     {
+        var ch = ReleaseChannels.Normalize(channel);
         Say($"update: Update now · this {current} · install {InstallDir}");
         if (!File.Exists(Path.Combine(InstallDir, UpdatePackage.ExeName)))
             throw new UpdateException($"Can't find {UpdatePackage.ExeName} in {InstallDir}, so this copy can't update itself. Use Open releases page.");
@@ -54,10 +55,10 @@ public sealed class SelfUpdater
                 "Move the TarkovPriceOverlay folder somewhere you own, such as another drive, or install the update by hand from the releases page.", needsAdmin: true);
 
         progress?.Report(new("Asking GitHub for the latest release…"));
-        var release = await _checker.FetchLatestAsync(ct).ConfigureAwait(false);
+        var release = await _checker.FetchLatestAsync(ch, ct).ConfigureAwait(false);
         if (release.Version is not { } v) throw new UpdateException($"The latest release tag '{release.Tag}' isn't a version.");
-        if (release.Draft || release.Prerelease || v.IsPrerelease) throw new UpdateException($"The latest release ({release.Tag}) is a draft or prerelease; not installing it.");
-        if (v <= current) throw new UpdateException($"You already have the latest version ({current}).");
+        if (release.Draft || (ch != ReleaseChannels.Beta && (release.Prerelease || v.IsPrerelease))) throw new UpdateException($"The latest release ({release.Tag}) is a draft or prerelease; not installing it.");
+        if (!UpdateChecker.IsOffered(current, v, ch)) throw new UpdateException(v == current ? $"You already have the latest version ({current})." : $"The {ch} channel's release ({v}) isn't offered for this version ({current}).");
         var kind = UpdatePackage.DetectKind(InstallDir);
         var choice = UpdatePackage.SelectAsset(release, kind)
             ?? throw new UpdateException($"Release {v} has no {UpdatePackage.UpdateZipName(v)} or {UpdatePackage.FullZipName} to install. Use Open releases page.");

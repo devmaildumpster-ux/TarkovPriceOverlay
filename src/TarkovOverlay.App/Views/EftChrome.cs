@@ -39,9 +39,14 @@ internal sealed class EftTab : Grid
         Background = Brushes.Transparent;
         ToolTip = tip;
         _fill.StrokeThickness = 0;
-        Children.Add(_fill);
-        Children.Add(_edge);
-        Children.Add(_top);
+        // 1.8.4: the shapes live in a Canvas, which never sizes itself to its children. Assigning Path.Data makes the
+        // Path measure again; as direct Grid children that changed the tab's size, fired SizeChanged, redrew, and so on
+        // forever (the v1.8.3 layout loop that starved auto-read).
+        var shapes = new Canvas { IsHitTestVisible = false };
+        shapes.Children.Add(_fill);
+        shapes.Children.Add(_edge);
+        shapes.Children.Add(_top);
+        Children.Add(shapes);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         _row = row;
@@ -103,10 +108,16 @@ internal sealed class EftTab : Grid
     private void ApplyPadding() =>
         _row.Margin = _first ? new Thickness(11, 0, Bevel + 9, 0) : new Thickness(Bevel + 10, 0, Bevel + 10, 0);
 
+    private double _drawnW = -1, _drawnH = -1;
+    private bool _drawnFirst;
+
     private void Redraw()
     {
         double w = ActualWidth, h = ActualHeight;
         if (w <= 2 * Bevel + 2 || h <= 2) return;
+        // Same size and same shape as last time: nothing to redraw.
+        if (Math.Abs(w - _drawnW) < 0.25 && Math.Abs(h - _drawnH) < 0.25 && _drawnFirst == _first) return;
+        _drawnW = w; _drawnH = h; _drawnFirst = _first;
         // left edge: straight (0,0)->(0,H) for the first tab, diagonal (0,0)->(Bevel,H) afterwards
         double leftBottom = _first ? 0.5 : Bevel;
         var g = Geometry.Parse(FormattableString.Invariant($"M 0.5,0.5 L {w - Bevel},0.5 L {w - 0.5},{h - 0.5} L {leftBottom},{h - 0.5} Z"));

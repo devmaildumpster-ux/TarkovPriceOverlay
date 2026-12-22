@@ -1,0 +1,28 @@
+Tarkov Price Overlay 1.8.4
+
+FIX: HOVER CARDS DIDN'T APPEAR IN 1.8.3
+- In 1.8.3 the new angled tabs redrew their shapes whenever their size changed, and redrawing made
+  them measure again, which counted as another size change. This loop kept the app's UI thread busy
+  all the time. Auto-read on hover runs at a lower priority than layout, so it almost never got a
+  turn: hovering an item rarely started a check, and the checks that did run took about 3 s.
+  The backtick price shortcut still worked because it doesn't depend on auto-read.
+- The tab shapes now sit in a container that never sizes itself to its contents, and a tab only
+  redraws when its size or shape really changed. Auto-read on hover works as it did before 1.8.3.
+
+FIX: PRICE TREND OVERLAPPED THE LINE UNDER THE FLEA PRICE
+- On the hover card and item details, the Flea trend ("± 3% vs 48h") was drawn on the same line as the
+  subtitle under "Flea 24h avg" ("Flea if eligible · Lv 40+ · …"), so long subtitles ran into it.
+- The trend now has its own line under the subtitle. When a row has a trend but no subtitle, the
+  trend stays where it was.
+
+NEW: STABLE / BETA RELEASE CHANNEL
+- Settings… › Troubleshooting › Updates has a "Release channel" choice: "Stable (main)" (default) or
+  "Beta (prereleases)". Changing it checks GitHub again right away.
+- Stable works as before: it follows GitHub's latest stable release and never offers a prerelease.
+- Beta follows the newest published release on GitHub, prereleases such as 1.9.0-beta.1 included, so
+  you can try upcoming changes before they become the main version.
+- Switching back from Beta to Stable: if you are running a prerelease, the update banner offers the
+  latest stable release even when it is older ("Switch back to stable 1.8.4"), and "Switch to stable"
+  installs it the same way as Update now. A stable version is never replaced by an older stable one.
+- Versions with a prerelease suffix are compared correctly (1.9.0-beta.1 < 1.9.0-beta.2 < 1.9.0), and
+  the small update zip of a prerelease is named after it (TarkovPriceOverlay-update-1.9.0-beta.1.zip).

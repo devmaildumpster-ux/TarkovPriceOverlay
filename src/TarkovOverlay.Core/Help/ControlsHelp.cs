@@ -127,7 +127,7 @@ public static class ControlsHelp
                 new ControlRow("Pop out card / Load price history / Wiki / tarkov.dev", "Buttons under the item card in the main window."),
                 new ControlRow("Popped-out card", "Drag to move; double-click or Esc closes it."),
                 new ControlRow("− / + / ×", "Tracked items: one handed in, one more, stop tracking."),
-                new ControlRow("Update available: Update now / Release page / Skip this version / ×", "Shows under the top bar when a newer version is on GitHub. Update now downloads it from GitHub, checks it, installs it and restarts the overlay (settings kept; Cancel stops the download); Release page opens it in your browser instead; Skip hides that version; × hides it until next launch. Also in Settings… › Troubleshooting › Updates."),
+                new ControlRow("Update available: Update now / Release page / Skip this version / ×", "Shows under the top bar when a newer version is on GitHub. Update now downloads it from GitHub, checks it, installs it and restarts the overlay (settings kept; Cancel stops the download); Release page opens it in your browser instead; Skip hides that version; × hides it until next launch. Also in Settings… › Troubleshooting › Updates, where Release channel picks Stable (main) or Beta (prereleases)."),
             }),
             new ControlSection("Tray icon (when Minimize to tray is on)", new[]
             {

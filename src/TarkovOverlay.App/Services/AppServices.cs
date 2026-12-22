@@ -48,7 +48,7 @@ public sealed class AppServices : IDisposable
     {
         bool enabled = Settings.CheckForUpdates; string? skipped = Settings.SkippedUpdateVersion;
         UpdateCheckResult r;
-        try { r = await Task.Run(() => Updates.CheckAsync(enabled, skipped, force: force)).ConfigureAwait(false); }
+        try { r = await Task.Run(() => Updates.CheckAsync(enabled, skipped, force: force, channel: Settings.ReleaseChannel)).ConfigureAwait(false); }
         catch (Exception ex)
         {
             Log.Write("update check: unexpected " + ex.GetType().Name + ": " + ex.Message);
@@ -100,7 +100,7 @@ public sealed class AppServices : IDisposable
         });
         try
         {
-            var prepared = await SelfUpdate.PrepareAsync(UpdateChecker.CurrentVersion, Environment.ProcessId, Log.FilePath, progress, cts.Token, relaunchArgs);
+            var prepared = await SelfUpdate.PrepareAsync(UpdateChecker.CurrentVersion, Environment.ProcessId, Log.FilePath, progress, cts.Token, relaunchArgs, channel: Settings.ReleaseChannel);
             cts.Token.ThrowIfCancellationRequested();
             SetUpdateState(new(SelfUpdatePhase.Restarting, $"Installing {prepared.Version}: the overlay closes and reopens in a few seconds…", 1));
             SaveNow();

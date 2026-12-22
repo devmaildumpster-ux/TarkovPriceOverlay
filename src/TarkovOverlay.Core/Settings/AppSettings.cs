@@ -107,6 +107,8 @@ public sealed class AppSettings
     public bool CheckForUpdates { get; set; } = true;
     /// <summary>1.2.6: "Skip this version" on the update banner (e.g. "1.2.7"); a later version shows again.</summary>
     public string? SkippedUpdateVersion { get; set; }
+    /// <summary>1.8.4: "stable" (default: GitHub's latest stable release) or "beta" (newest release, prereleases included).</summary>
+    public string ReleaseChannel { get; set; } = "stable";
     public const string DefaultWikiHotkey = "Ctrl+Alt+W", DefaultDevHotkey = "Ctrl+Alt+D", DefaultSearchHotkey = "Alt+`", DefaultMapStyleHotkey = "Ctrl+Alt+M", DefaultAmmoChartHotkey = "Ctrl+Alt+A";
     [JsonIgnore] public string EffectiveMapStyleHotkey => MapStyleHotkey ?? DefaultMapStyleHotkey;
 
