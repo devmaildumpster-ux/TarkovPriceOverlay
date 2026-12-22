@@ -1,0 +1,47 @@
+Tarkov Price Overlay 1.8.3
+
+NEW LOOK: ESCAPE FROM TARKOV–STYLE MENUS
+- The whole app is restyled after Tarkov's own menus: cool gunmetal panels with metallic header bars,
+  beveled buttons with a crisp top highlight, silver-white for the active tab and primary buttons, and
+  the warm sand-gold accent kept for quests.
+- The text uses Chakra Petch, a free open-source font (SIL Open Font License 1.1) built into the exe,
+  with Bahnschrift / Segoe UI as fallback. Its license is in licenses\ChakraPetch-OFL.txt.
+- Angled tabs with icons across the top of the main window, like Tarkov's menu tabs: ITEMS, MAP, QUESTS,
+  AMMO and SETTINGS. Later tabs are parallelograms that sit beside each other with a clean 2px diagonal
+  gap. Settings… uses the same tabs.
+- ITEMS and MAP switch the main window. QUESTS, AMMO and SETTINGS open the same quest tracker, ammo
+  chart and settings windows as before; every shortcut still works.
+- Top right: auto-hover status, price age, shortcut, the PvP/PvE badge, Controls, and a Refresh button.
+- Less clutter: long labels and notes moved into tooltips, and the duplicate Quests… / Hideout…
+  buttons on the map toolbar are gone (both are still in More ▾).
+
+CLEANER LAYOUT
+- ITEMS: a spacious two-column view with item search, results and tracked requirements on the left and
+  item details on the right. The search box is a recessed field with a magnifier icon.
+- MAP: the map fills the whole window. The layer tick boxes (Auto-follow, Exits, Quests, Loot finder,
+  Docs, Bosses, Snipers, Locks, Me) moved into one Layers ▾ drop-down, so the toolbar stays one line:
+  map, floor, Satellite / Vector, Layers ▾, Squad, Pop out, More ▾.
+- The hover price card looks like Tarkov's inspect window: a metallic header bar with the item name,
+  gunmetal body and a soft shadow.
+- The FPS compass fades out at its left and right ends, with silver-white ticks and centre caret. Its
+  1.8.2 mouse tracking, refresh-rate redraws, map-north offset and squad pips are unchanged.
+
+FLEA PRICE TREND
+- The hover card and item details show how the Flea 24h average compares with about 48h ago, from
+  tarkov.dev's changeLast48hPercent (already in the price feed, no extra downloads):
+  "▲ +28% vs 48h" in amber when the price is clearly higher than usual, "▼ -22% vs 48h" in steel-blue
+  when clearly lower, and a muted "± 3% vs 48h" for small moves under 5%.
+- Handy when buying (is this listing far above normal?) or selling (is this price far below normal?).
+- Nothing is shown when tarkov.dev has no value, when the item can't be sold on the Flea, or for
+  absurd feed values.
+- Settings… › Overlay & Card: "Flea price trend (vs 48h)" turns it off (on by default).
+- Load price history in the main window also shows the 24h average compared with the 7-day average.
+
+SQUAD ELEVATION AND DISTANCE ON THE MAP
+- When your last screenshot position and a squadmate's position both have a height and differ by more
+  than 3 m (the same floor threshold as the compass), the squadmate's map label shows "▲ +4m" or
+  "▼ -5m", and a white up/down chevron is drawn beside their blue dot.
+- Squadmates on the same floor look as before.
+- Hovering a squadmate shows distance and floor status, e.g. "42 m away · Above you (+4.2 m)" or
+  "Same floor", plus the floor name on maps with floor layers.
+- If a height or your own position is missing, no arrow or distance is shown.
