@@ -1,0 +1,42 @@
+Tarkov Price Overlay 1.8.2 (applies over 1.0.0 – 1.8.1, self-contained build)
+
+INSTALL (update)
+From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
+1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
+2. Copy every file and folder in TarkovPriceOverlay-update-1.8.2.zip (including "licenses") into
+   <your install folder>\TarkovPriceOverlay\self-contained
+   and choose "Replace the files in the destination". Copy everything, not just the exe.
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.8.2.0).
+   Settings, tracked items, quest progress and map settings are kept.
+New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
+Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+FIX: ITEMS WITH A SLASHED ZERO OR "gx39" SHOWN AS A POSSIBLE MATCH
+- Tarkov's slashed zero (Ø) was sometimes read by Tesseract as "@", e.g. "SR3M.13@" or "3@-round", and
+  Windows OCR sometimes read the "9" of a caliber as "g", e.g. "gx39". The name then only matched
+  approximately, so the card showed POSSIBLE MATCH even when the icon agreed.
+- "@" is now read as 0 when it sits inside a number, and a lone "g" right before "x<two digits>" (as in
+  "gx39") is read as 9. "12ga" and model codes such as "G36" are not changed. As with the other repairs,
+  the repaired text only counts when it exactly matches a catalog name, so other capacities or calibers
+  (e.g. 10-round vs 30-round) are never swapped in.
+
+FPS COMPASS REWORK: MOUSE TRACKING AND SMOOTH REDRAWS
+- Live heading no longer samples pixels on the screen. It now follows raw mouse movement reported by
+  Windows (Raw Input). Nothing is hooked, injected or read from the game.
+- The tape only turns with the mouse while Tarkov is the window in front and the cursor is hidden, so the
+  inventory, stash, map and menus don't move it. Each new PrtScn snaps the tape back to the exact heading.
+- Mouse sensitivity (degrees per mouse count) is learned automatically from consecutive position
+  screenshots: the exact heading change between them divided by the mouse movement in between. Only clean
+  turns count (cursor hidden the whole time, same map, at least 15°), and odd readings such as aiming down
+  sights or freelook are ignored. Before it has settled, the tape may turn too much or too little.
+- Settings… › Map & Screenshots: the Tarkov FOV slider is gone. New controls: auto-calibrate on/off,
+  a mouse sensitivity slider, and "Invert left/right" in case the tape turns the opposite way.
+- The tape now redraws once per display frame (your monitor's refresh rate) instead of on a 20-per-second
+  timer, and only when something changed. Brushes and text are reused, so movement is smooth.
+- The 1.8.0 fixes are kept: compass north matches the map, and squadmate pips with ▲/▼ floor arrows.
+
+ALSO
+- Includes everything from 1.0.1–1.8.1 (main window no longer opens off-screen after closing while
+  minimized, squad location sharing and squadmate pips on the compass, compass north matching the map,
+  map dropdown manual pick, lookup crash fix, picture card and tooltip overlap fix, Bosses, Snipers and
+  Locks layers, richer item cards, Battle Pass document spawn markers, FPS compass, self-update).
