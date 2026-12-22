@@ -124,6 +124,7 @@ public static class FeedParser
                 Types = Arr(r, "types").Where(t => t.ValueKind == JsonValueKind.String).Select(t => t.GetString()!).ToArray(),
                 StackMaxSize = Int(r, "stackMaxSize"),
                 Avg24hPrice = Long(r, "avg24hPrice"),
+                ChangeLast48hPercent = Dbl(r, "changeLast48hPercent"),
                 LastScan = Time(r, "lastScan"),
                 LastLowPrice = Long(r, "lastLowPrice"),
                 LastOfferCount = Int(r, "lastOfferCount"),

@@ -38,6 +38,8 @@ public sealed class CatalogItem
     public IReadOnlyList<string> Types { get; init; } = Array.Empty<string>();
     public int? StackMaxSize { get; init; }
     public long? Avg24hPrice { get; init; }
+    /// <summary>tarkov.dev changeLast48hPercent: the 24h average now against about 48h ago, in percent.</summary>
+    public double? ChangeLast48hPercent { get; init; }
     public DateTimeOffset? LastScan { get; init; }
     public long? LastLowPrice { get; init; }
     public int? LastOfferCount { get; init; }

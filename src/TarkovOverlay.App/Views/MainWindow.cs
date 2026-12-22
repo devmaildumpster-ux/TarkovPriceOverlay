@@ -671,6 +671,16 @@ public sealed class MainWindow : Window
         if (points == null) { _historyHost.Children.Add(Ui.Text(_s.Availability.IsUp ? "History unavailable (network or feed error)." : $"History unavailable: {FeedAvailability.Describe(_s.Availability.State.Kind)} (not requested; checks automatically).", 11, Theme.Warn)); return; }
         var week = points.Where(p => p.Time >= now.AddDays(-7)).ToList();
         if (week.Count < 2) { _historyHost.Children.Add(Ui.Text(points.Count == 0 ? "No history for this item." : $"Not enough data in the last 7 days (latest point {Money.Age(now - points[^1].Time)}).", 11, Theme.Muted)); return; }
+        if (_s.Settings.CardShowTrend && !item.IsNoFlea && Core.Economics.PriceTrend.Versus7d(item.Avg24hPrice, week.Select(p => (double?)p.Average)) is { } vs7
+            && Core.Economics.PriceTrend.Format7d(vs7) is { } t7)
+        {
+            int lvl = (int)Core.Economics.PriceTrend.Strength(vs7);
+            var brush = lvl < 2 ? Theme.Muted : Core.Economics.PriceTrend.Move(vs7) == Core.Economics.TrendMove.Down ? Theme.Blue : Theme.Warn;
+            var line = Ui.Text("Flea trend: " + t7, 11.5, brush, lvl >= 2 ? FontWeights.Bold : FontWeights.SemiBold);
+            line.ToolTip = "Flea 24h average now compared with the average of the last 7 days of price history."
+                + (Core.Economics.PriceTrend.Format48h(item.ChangeLast48hPercent) is { } t48 ? $" Against about 48h ago: {t48}." : "");
+            _historyHost.Children.Add(line);
+        }
         _historyHost.Children.Add(Chart(week));
     }
 

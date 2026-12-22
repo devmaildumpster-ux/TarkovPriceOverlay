@@ -8,6 +8,8 @@ public sealed record CardOptions
 {
     public bool ShowFlea { get; init; } = true;
     public bool ShowFleaNet { get; init; } = true;
+    /// <summary>Flea trend ("▲ +28% vs 48h") beside the Flea 24h avg row.</summary>
+    public bool ShowTrend { get; init; } = true;
     public bool ShowTrader { get; init; } = true;
     public bool ShowBuyBack { get; init; } = true;
     public bool ShowPerSlot { get; init; } = true;
@@ -30,7 +32,7 @@ public sealed record CardOptions
 
     public static CardOptions From(AppSettings s, IProgressView? progress) => new()
     {
-        ShowFlea = s.CardShowFlea, ShowFleaNet = s.CardShowFleaNet, ShowTrader = s.CardShowTrader, ShowBuyBack = s.CardShowBuyBack,
+        ShowFlea = s.CardShowFlea, ShowTrend = s.CardShowTrend, ShowFleaNet = s.CardShowFleaNet, ShowTrader = s.CardShowTrader, ShowBuyBack = s.CardShowBuyBack,
         ShowPerSlot = s.CardShowPerSlot, ShowStack = s.CardShowStack, ShowNeedFlags = s.CardShowNeedFlags, ShowNeeds = s.CardShowNeeds, ShowRecipes = s.CardShowRecipes,
         ShowKappaBadge = s.ShowKappaBadge, FilterByProgress = s.FilterNeedsByProgress, ShowNonFirNeeds = s.ShowNonFirNeeds,
         Progress = progress,

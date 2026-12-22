@@ -227,7 +227,12 @@ public sealed class MapView : FrameworkElement
             {
                 var age = q.Age(DateTimeOffset.Now);
                 var body = FormattableString.Invariant($"Squadmate · position from their last screenshot, {MapPanel.Ago(age)}{(q.IsStale(DateTimeOffset.Now) ? " (old)" : "")}\nPosition {q.Position.X:0.#}, {(q.HasHeight ? q.Position.Y.ToString("0.#", CultureInfo.InvariantCulture) : "?")}, {q.Position.Z:0.#} · facing {Facing(q.Yaw):0}°");
-                if (_player != null) body += FormattableString.Invariant($"\n{Math.Sqrt(Math.Pow(q.Position.X - _player.Position.X, 2) + Math.Pow(q.Position.Z - _player.Position.Z, 2)):0} m from you") + (q.HasHeight ? FormattableString.Invariant($", {q.Position.Y - _player.Position.Y:+0;-0;0} m height") : "");
+                if (_player != null)
+                {
+                    body += "\n" + SquadElevation.TooltipLine(SquadElevation.Compute(_player.Position, q.Position, q.HasHeight));
+                    if (q.HasHeight && _def is { Layers.Count: > 0 } dd && dd.Layers.Any(l => l.Extents is { Count: > 0 }))
+                        body += " · floor: " + (AutoLayer.Match(dd, q.Position)?.Name ?? AutoLayer.Main);
+                }
                 return new HoverTip(q.Name, body, SquadColor);
             }
             default:
@@ -742,8 +747,35 @@ public sealed class MapView : FrameworkElement
         dc.DrawGeometry(B(SquadColor, a), new Pen(B(Colors.Black, a), 1.5), wedge);
         dc.Pop();
         dc.DrawEllipse(B(SquadColor, a), new Pen(B(Colors.White, a), 2), s, 7, 7);
+        // Elevation vs our last screenshot position: a chevron beside the dot when they are more than 3 m above/below us.
+        var elev = SquadElevation.Compute(_player?.Position, q.Position, q.HasHeight);
+        if (elev is { DifferentFloor: true })
+        {
+            bool up = elev.Level == TarkovOverlay.Maps.Compass.SquadLevel.Above;
+            double ex = s.X + 15, ey = s.Y;
+            var chev = new StreamGeometry();
+            using (var ctx = chev.Open())
+            {
+                if (up)
+                {
+                    ctx.BeginFigure(new Point(ex - 5, ey + 3), false, false);
+                    ctx.LineTo(new Point(ex, ey - 3), true, false);
+                    ctx.LineTo(new Point(ex + 5, ey + 3), true, false);
+                }
+                else
+                {
+                    ctx.BeginFigure(new Point(ex - 5, ey - 3), false, false);
+                    ctx.LineTo(new Point(ex, ey + 3), true, false);
+                    ctx.LineTo(new Point(ex + 5, ey - 3), true, false);
+                }
+            }
+            chev.Freeze();
+            dc.DrawGeometry(null, new Pen(B(Colors.Black, a), 4.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, chev);
+            dc.DrawGeometry(null, new Pen(B(Colors.White, a), 2.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, chev);
+        }
         if (NoText) return;
-        var ft = Text(q.Name + " · " + MapPanel.Ago(q.Age(now)), 11, B(Colors.White, a), bold: true);
+        string cue = SquadElevation.LabelCue(elev);
+        var ft = Text(q.Name + (cue.Length > 0 ? " · " + cue : "") + " · " + MapPanel.Ago(q.Age(now)), 11, B(Colors.White, a), bold: true);
         var tp = new Point(s.X - ft.Width / 2, s.Y + 11);
         if (Satellite) Pill(dc, ft, tp, 5, 1);
         else dc.DrawGeometry(null, HaloPen, ft.BuildGeometry(tp));

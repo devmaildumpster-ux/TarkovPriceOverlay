@@ -67,6 +67,8 @@ public sealed class AppSettings
     // card fields (all on by default)
     public bool CardShowFlea { get; set; } = true;
     public bool CardShowFleaNet { get; set; } = true;
+    /// <summary>Show the Flea price trend against about 48h ago on the card and item details (default on).</summary>
+    public bool CardShowTrend { get; set; } = true;
     public bool CardShowTrader { get; set; } = true;
     public bool CardShowBuyBack { get; set; } = true;
     public bool CardShowPerSlot { get; set; } = true;

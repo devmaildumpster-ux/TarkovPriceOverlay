@@ -397,7 +397,10 @@ public sealed class CardBuilder
         string age = f.LastScan is { } t ? Money.Age(_now() - t) : "no scan time";
         string lvl = f.MinLevel is { } l ? $"Flea if eligible · Lv {l}+" : "Flea if eligible";
         string detail = f.State == FleaState.Stale ? $"stale · {age}" : $"{lvl} · {age}";
-        return new CardRow("Flea 24h avg", Money.Rub(f.Average!.Value), detail);
+        var row = new CardRow("Flea 24h avg", Money.Rub(f.Average!.Value), detail);
+        if (_o.ShowTrend && PriceTrend.Format48h(s.Item.ChangeLast48hPercent) is { } trend)
+            row = row with { Trend = trend, TrendLevel = (int)PriceTrend.Strength(s.Item.ChangeLast48hPercent!.Value) * (PriceTrend.Move(s.Item.ChangeLast48hPercent!.Value) == TrendMove.Down ? -1 : 1) };
+        return row;
     }
 
     public CardRow? FleaNetRow(PriceSummary s)

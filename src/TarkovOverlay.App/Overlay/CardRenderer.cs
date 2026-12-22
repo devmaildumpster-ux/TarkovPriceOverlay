@@ -175,13 +175,33 @@ public static class CardRenderer
         };
         Grid.SetColumn(value, 1);
         g.Children.Add(value);
+        if (!string.IsNullOrEmpty(r.Trend))
+        {
+            // Flea trend vs ~48h ago: muted when small, amber when clearly higher than usual, steel-blue when clearly lower.
+            var trend = new TextBlock
+            {
+                Text = r.Trend, FontFamily = Theme.Numbers, FontSize = Math.Abs(r.TrendLevel) >= 2 ? 9.5 : 8.5,
+                FontWeight = Math.Abs(r.TrendLevel) >= 2 ? FontWeights.Bold : FontWeights.SemiBold,
+                Foreground = Math.Abs(r.TrendLevel) < 2 ? Theme.Muted : r.TrendLevel > 0 ? Theme.Warn : Theme.Blue,
+                HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(6, 1, 0, 0),
+                ToolTip = "Flea 24h average now compared with about 48h ago (tarkov.dev). ▲ = higher than usual, ▼ = lower than usual.",
+            };
+            Grid.SetRow(trend, 1); Grid.SetColumnSpan(trend, 2);
+            g.Children.Add(trend);
+        }
         if (!string.IsNullOrEmpty(r.Detail))
         {
             var d = Label(r.Detail!, 8.5, r.Tier is { } t2 ? Theme.ForTier(t2) : Theme.Muted, FontWeights.Normal);
             d.TextTrimming = TextTrimming.CharacterEllipsis;
             d.Opacity = r.Tier is null ? 0.85 : 0.9;
-            d.HorizontalAlignment = HorizontalAlignment.Right;
             d.Margin = new Thickness(0, 1, 0, 0);
+            if (!string.IsNullOrEmpty(r.Trend))
+            {
+                // trend sits on the right of this line; the detail moves to the left
+                d.HorizontalAlignment = HorizontalAlignment.Left;
+                d.Margin = new Thickness(0, 2, 0, 0);
+            }
+            else d.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetRow(d, 1); Grid.SetColumnSpan(d, 2);
             g.Children.Add(d);
         }
