@@ -40,8 +40,8 @@ MAP
   Floor box                     Pick a floor / underground level. Auto layer switching from screenshots: All
                                 floors & underground (Settings… › Map & Screenshots); a floor you pick stays
                                 until your next screenshot.
-  Layers ▾                      Show or hide map layers: Auto-follow, Exits, Quests, Loot finder, Docs, Bosses,
-                                Snipers, Locks and Me (your position dot).
+  Layers ▾                      Show or hide map layers: Auto-follow, Exits, Quests, Loot finder, Docs,
+                                Bosses, Snipers, Locks and Me (your position dot).
   Pop out / Dock                Open the map in its own window (remembers monitor and size), or put it back.
   F11 or Fullscreen             In the popped-out map: borderless fullscreen on that monitor.
   Esc                           Leave fullscreen (popped-out map).
@@ -67,8 +67,9 @@ SCREENSHOTS & POSITION (IN RAID)
                                 objective on this map.
 
 BUTTONS, MENUS & WINDOWS
-  Tabs (top bar)                ITEMS (search, results, tracked requirements, item details) and MAP (the full-width
-                                map). QUESTS, AMMO and SETTINGS open the quest tracker, ammo chart and settings.
+  Tabs (top bar)                ITEMS (search, results, tracked requirements, item details) and MAP (the
+                                full-width map). QUESTS, AMMO and SETTINGS open the quest tracker, ammo chart
+                                and settings.
   Ammo (tab)                    Opens the ammo chart: pick a caliber and compare every round (penetration,
                                 damage, armor classes 1–6, flea and trader prices for this PvP/PvE mode).
                                 Shortcut: the ammo-chart key above. Also More ▾ › Ammo chart….

@@ -76,7 +76,7 @@ public static class ControlsHelp
                 new ControlRow("Move the mouse", $"Hides the card (past {s.EffectiveMoveTolerancePx} px). It also hides after 7 s (15 s when expanded). The card never takes focus; clicks go through it."),
                 new ControlRow(wiki, "Open the Tarkov Wiki page of the last item looked up.", "wiki"),
                 new ControlRow(dev, "Open the last item looked up on tarkov.dev.", "tarkov.dev"),
-                new ControlRow(ammo, "Open the ammo chart for the caliber you last hovered or looked up. Every round of that caliber is compared side by side (penetration, damage, armor classes, prices). Esc closes it. Also Ammo… in the main window.", "ammo chart"),
+                new ControlRow(ammo, "Open the ammo chart for the caliber you last hovered or looked up. Every round of that caliber is compared side by side (penetration, damage, armor classes, prices). Esc closes it. Also the AMMO tab in the main window.", "ammo chart"),
             }),
             new ControlSection("Quick search bar (in game)", new[]
             {
@@ -97,7 +97,7 @@ public static class ControlsHelp
                 new ControlRow("Hover a pin", "Show the exit / transit / quest spot name and details."),
                 new ControlRow("Map box", "Pick a map. Auto-follow (tick box) switches to the raid's map by itself."),
                 new ControlRow("Floor box", $"Pick a floor / underground level. Auto layer switching from screenshots: {AutoLayerText(live?.AutoLayerMode)} (Settings… › Map & Screenshots); a floor you pick stays until your next screenshot."),
-                new ControlRow("Exits / Quests / Me", "Show or hide exits, your picked quests and your position dot."),
+                new ControlRow("Layers ▾", "Show or hide map layers: Auto-follow, Exits, Quests, Loot finder, Docs, Bosses, Snipers, Locks and Me (your position dot)."),
                 new ControlRow("Pop out / Dock", "Open the map in its own window (remembers monitor and size), or put it back."),
                 new ControlRow("F11 or Fullscreen", "In the popped-out map: borderless fullscreen on that monitor."),
                 new ControlRow("Esc", "Leave fullscreen (popped-out map)."),
@@ -112,11 +112,12 @@ public static class ControlsHelp
             }),
             new ControlSection("Buttons, menus & windows", new[]
             {
-                new ControlRow("Ammo…", "Opens the ammo chart: pick a caliber and compare every round (penetration, damage, armor classes 1–6, flea and trader prices for this PvP/PvE mode). Shortcut: the ammo-chart key above. Also More ▾ › Ammo chart…."),
-                new ControlRow("? Controls", "This list (also More ▾, the tray menu and Settings…). Shows your current keys."),
-                new ControlRow("Settings…", "Settings (also click the PvP/PvE badge): Overlay & Card, Map & Screenshots, Troubleshooting. Changes apply right away."),
+                new ControlRow("Tabs (top bar)", "ITEMS (search, results, tracked requirements, item details) and MAP (the full-width map). QUESTS, AMMO and SETTINGS open the quest tracker, ammo chart and settings."),
+                new ControlRow("Ammo (tab)", "Opens the ammo chart: pick a caliber and compare every round (penetration, damage, armor classes 1–6, flea and trader prices for this PvP/PvE mode). Shortcut: the ammo-chart key above. Also More ▾ › Ammo chart…."),
+                new ControlRow("Controls", "This list (also More ▾, the tray menu and Settings…). Shows your current keys."),
+                new ControlRow("Settings (tab)", "Settings (also click the PvP/PvE badge): Overlay & Card, Map & Screenshots, Troubleshooting. Changes apply right away."),
                 new ControlRow("Settings… › Record… / Clear / Default", "Change a shortcut: click Record… and press the new keys (Esc cancels), Clear to turn it off, Default to restore it."),
-                new ControlRow("Refresh prices", "Download fresh prices now."),
+                new ControlRow("Refresh (round arrow button)", "Download fresh prices now."),
                 new ControlRow("More ▾ (map)", "Exits for auto / PMC / Scav, Show transits, Browse all quests, Area names, Fit whole map, Quest tracker…, Hideout tracker…, Ammo chart…, Test position…, Clear primary compass objective, Map settings…, Controls & hotkeys."),
                 new ControlRow("Quests…", "Quest tracker. Double-click or Space marks a quest done / not done."),
                 new ControlRow("Hideout…", "Hideout tracker: the station levels you've built (cards skip those needs)."),
@@ -144,7 +145,7 @@ public static class ControlsHelp
         version ??= typeof(ControlsHelp).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
         var sb = new StringBuilder();
         sb.Append("Tarkov Price Overlay ").Append(version).Append(" — ").Append(Title).Append(" (default keys)\n");
-        sb.Append("In the app: the \"? Controls\" button at the top shows this list with YOUR current keys.\n");
+        sb.Append("In the app: the \"Controls\" button at the top right shows this list with YOUR current keys.\n");
         sb.Append(ChangeNote).Append('\n');
         sb.Append("Run Tarkov in Borderless or Windowed mode (cards can't draw over exclusive Fullscreen).\n");
         foreach (var sec in Build(new AppSettings()))

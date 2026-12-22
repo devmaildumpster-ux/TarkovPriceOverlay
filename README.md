@@ -58,7 +58,7 @@ Default keys; every shortcut can be changed or cleared in **Settings…**.
 | Move the mouse | Hides the card (past 6 px). It also hides after 7 s (15 s when expanded). The card never takes focus; clicks go through it. |
 | Ctrl+Alt+W | Open the Tarkov Wiki page of the last item looked up. |
 | Ctrl+Alt+D | Open the last item looked up on tarkov.dev. |
-| Ctrl+Alt+A | Open the ammo chart for the caliber you last hovered or looked up. Every round of that caliber is compared side by side (penetration, damage, armor classes, prices). Esc closes it. Also Ammo… in the main window. |
+| Ctrl+Alt+A | Open the ammo chart for the caliber you last hovered or looked up. Every round of that caliber is compared side by side (penetration, damage, armor classes, prices). Esc closes it. Also the AMMO tab in the main window. |
 
 **Quick search bar (in game)**
 
@@ -83,7 +83,7 @@ Default keys; every shortcut can be changed or cleared in **Settings…**.
 | Hover a pin | Show the exit / transit / quest spot name and details. |
 | Map box | Pick a map. Auto-follow (tick box) switches to the raid's map by itself. |
 | Floor box | Pick a floor / underground level. Auto layer switching from screenshots: All floors & underground (Settings… › Map & Screenshots); a floor you pick stays until your next screenshot. |
-| Exits / Quests / Me | Show or hide exits, your picked quests and your position dot. |
+| Layers ▾ | Show or hide map layers: Auto-follow, Exits, Quests, Loot finder, Docs, Bosses, Snipers, Locks and Me (your position dot). |
 | Pop out / Dock | Open the map in its own window (remembers monitor and size), or put it back. |
 | F11 or Fullscreen | In the popped-out map: borderless fullscreen on that monitor. |
 | Esc | Leave fullscreen (popped-out map). |
@@ -102,11 +102,12 @@ Default keys; every shortcut can be changed or cleared in **Settings…**.
 
 | Control | What it does |
 |---|---|
-| Ammo… | Opens the ammo chart: pick a caliber and compare every round (penetration, damage, armor classes 1–6, flea and trader prices for this PvP/PvE mode). Shortcut: the ammo-chart key above. Also More ▾ › Ammo chart…. |
-| ? Controls | This list (also More ▾, the tray menu and Settings…). Shows your current keys. |
-| Settings… | Settings (also click the PvP/PvE badge): Overlay & Card, Map & Screenshots, Troubleshooting. Changes apply right away. |
+| Tabs (top bar) | ITEMS (search, results, tracked requirements, item details) and MAP (the full-width map). QUESTS, AMMO and SETTINGS open the quest tracker, ammo chart and settings. |
+| Ammo (tab) | Opens the ammo chart: pick a caliber and compare every round (penetration, damage, armor classes 1–6, flea and trader prices for this PvP/PvE mode). Shortcut: the ammo-chart key above. Also More ▾ › Ammo chart…. |
+| Controls | This list (also More ▾, the tray menu and Settings…). Shows your current keys. |
+| Settings (tab) | Settings (also click the PvP/PvE badge): Overlay & Card, Map & Screenshots, Troubleshooting. Changes apply right away. |
 | Settings… › Record… / Clear / Default | Change a shortcut: click Record… and press the new keys (Esc cancels), Clear to turn it off, Default to restore it. |
-| Refresh prices | Download fresh prices now. |
+| Refresh (round arrow button) | Download fresh prices now. |
 | More ▾ (map) | Exits for auto / PMC / Scav, Show transits, Browse all quests, Area names, Fit whole map, Quest tracker…, Hideout tracker…, Ammo chart…, Test position…, Clear primary compass objective, Map settings…, Controls & hotkeys. |
 | Quests… | Quest tracker. Double-click or Space marks a quest done / not done. |
 | Hideout… | Hideout tracker: the station levels you've built (cards skip those needs). |
