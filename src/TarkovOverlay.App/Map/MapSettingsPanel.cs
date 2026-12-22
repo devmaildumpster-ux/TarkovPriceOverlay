@@ -107,14 +107,19 @@ public sealed class MapSettingsPanel : StackPanel
         // 1.6.0 FPS compass
         p.Children.Add(new Border { Height = 10 });
         p.Children.Add(Ui.Text("FPS compass (on each in-raid PrtScn)", 12, Theme.Text, FontWeights.SemiBold, wrap: true));
-        p.Children.Add(Ui.Text("A click-through heading tape on the game monitor, with your nearest available extract and a primary quest objective. It fades after a few seconds. Live tracking watches a thin strip of the game window only while the tape is visible (and only when Tarkov is in front), then stops. Fast flicks, dark rooms or close walls can drift a little; the next PrtScn snaps the heading back. No crosshair.", 10.5, Theme.Muted, wrap: true));
+        p.Children.Add(Ui.Text("A click-through heading tape on the game monitor, with your nearest available extract and a primary quest objective. It fades after a few seconds. While the tape is up it turns with your mouse (raw mouse movement, read from Windows only; nothing is read from the game), and only while Tarkov is in front and the cursor is hidden, so menus and the inventory don't move it. Each new PrtScn snaps it back to the exact heading. No crosshair.", 10.5, Theme.Muted, wrap: true));
         var showCompass = Check("Show the FPS compass when I take a position screenshot (PrtScn)", s.ShowFpsCompass);
-        var liveTrack = Check("Live screen-rotation tracking (rotate the tape as I turn, while it's visible)", s.CompassLiveTracking);
+        var liveTrack = Check("Live mouse tracking (rotate the tape as I turn, while it's visible)", s.CompassLiveTracking);
         p.Children.Add(showCompass); p.Children.Add(liveTrack);
-        var fov = new Slider { Minimum = 50, Maximum = 75, Width = 200, TickFrequency = 1, IsSnapToTickEnabled = true, Value = Math.Clamp(s.CompassFov, 50, 75), Margin = new Thickness(0, 4, 8, 2), VerticalAlignment = VerticalAlignment.Center };
-        var fovLabel = Ui.Text($"Tarkov FOV: {s.CompassFov:0}°", 12, Theme.Text);
-        fov.ToolTip = "Your Tarkov vertical FOV (Settings › Graphics), 50–75, default 63. Converted to horizontal FOV from the game window's aspect so pixel shifts become degrees.";
-        p.Children.Add(Ui.Row(fovLabel, fov));
+        var autoCal = Check("Auto-calibrate mouse sensitivity from consecutive screenshots", s.CompassAutoCalibrate);
+        autoCal.ToolTip = "Compares the exact heading change between two PrtScn screenshots with the mouse movement in between, and adjusts the sensitivity. Needs a clean turn of at least 15° with the cursor hidden the whole time.";
+        var invert = Check("Invert left/right (tick only if the tape turns the opposite way to me)", s.CompassInvertMouse);
+        p.Children.Add(autoCal); p.Children.Add(invert);
+        var sens = new Slider { Minimum = 0, Maximum = 1000, Width = 200, Value = SensToSlider(s.CompassDegreesPerCount), Margin = new Thickness(0, 4, 8, 2), VerticalAlignment = VerticalAlignment.Center };
+        var sensLabel = Ui.Text(SensText(s.CompassDegreesPerCount, s.CompassMouseCalibrated), 12, Theme.Text);
+        sens.ToolTip = "How far the view turns for a given mouse movement. Auto-calibration sets this; drag it if the tape turns too little (drag right) or too much (drag left).";
+        p.Children.Add(Ui.Row(sensLabel, sens));
+        bool sensTouched = false;
         var fade = new Slider { Minimum = 3, Maximum = 20, Width = 200, TickFrequency = 1, IsSnapToTickEnabled = true, Value = Math.Clamp(s.CompassFadeSeconds, 3, 20), Margin = new Thickness(0, 4, 8, 2), VerticalAlignment = VerticalAlignment.Center };
         var fadeLabel = Ui.Text($"Auto-fade: {s.CompassFadeSeconds:0} s", 12, Theme.Text);
         fade.ToolTip = "How long the tape stays on screen after each PrtScn (3–20 seconds, default 8). A new screenshot resets the timer.";
@@ -132,14 +137,17 @@ public sealed class MapSettingsPanel : StackPanel
             bool any = restart || s.UpdateQuestsFromLogs != (questLogs.IsChecked == true) || s.CleanupMode != cleanupMode ||
                        s.AutoSwitchMap != (autoSwitch.IsChecked == true) || s.ReadExitListWithOcr != (ocr.IsChecked == true) ||
                        s.ShowFpsCompass != (showCompass.IsChecked == true) || s.CompassLiveTracking != (liveTrack.IsChecked == true) ||
-                       Math.Abs(s.CompassFov - fov.Value) > 0.01 || Math.Abs(s.CompassFadeSeconds - fade.Value) > 0.01;
+                       s.CompassAutoCalibrate != (autoCal.IsChecked == true) || s.CompassInvertMouse != (invert.IsChecked == true) || sensTouched ||
+                       Math.Abs(s.CompassFadeSeconds - fade.Value) > 0.01;
             if (!any) return;
             s.EftInstallDir = newGame; s.ScreenshotsDir = newShots;
             s.WatchGameLogs = watchLogs.IsChecked == true; s.UpdateQuestsFromLogs = questLogs.IsChecked == true;
             s.WatchScreenshots = watchShots.IsChecked == true; s.CleanupMode = cleanupMode;
             s.AutoSwitchMap = autoSwitch.IsChecked == true; s.ReadExitListWithOcr = ocr.IsChecked == true;
             s.ShowFpsCompass = showCompass.IsChecked == true; s.CompassLiveTracking = liveTrack.IsChecked == true;
-            s.CompassFov = Math.Clamp(fov.Value, 50, 75); s.CompassFadeSeconds = Math.Clamp(fade.Value, 3, 20);
+            s.CompassAutoCalibrate = autoCal.IsChecked == true; s.CompassInvertMouse = invert.IsChecked == true;
+            if (sensTouched) { s.CompassDegreesPerCount = SliderToSens(sens.Value); s.CompassMouseCalibrated = true; sensTouched = false; }
+            s.CompassFadeSeconds = Math.Clamp(fade.Value, 3, 20);
             if (restart) f.ApplyWatchers();
             f.SettingsChanged();
             f.SaveNow();
@@ -147,8 +155,8 @@ public sealed class MapSettingsPanel : StackPanel
             Services.Log.Write("settings: map settings applied" + (restart ? " (watchers restarted)" : ""));
         }
         ApplyNow = Apply;
-        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr, showCompass, liveTrack }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
-        fov.ValueChanged += (_, _) => { fovLabel.Text = $"Tarkov FOV: {fov.Value:0}°"; if (!loading) Apply(); };
+        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr, showCompass, liveTrack, autoCal, invert }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
+        sens.ValueChanged += (_, _) => { if (loading) return; sensTouched = true; sensLabel.Text = SensText(SliderToSens(sens.Value), true); Apply(); };
         fade.ValueChanged += (_, _) => { fadeLabel.Text = $"Auto-fade: {fade.Value:0} s"; if (!loading) Apply(); };
         cleanup.SelectionChanged += (_, _) => Apply();
         gameBox.LostFocus += (_, _) => Apply();
@@ -157,6 +165,11 @@ public sealed class MapSettingsPanel : StackPanel
         shotBox.TextChanged += (_, _) => { if (!shotBox.IsKeyboardFocused) Apply(); };
         loading = false;
     }
+
+    // Sensitivity slider is logarithmic: 0..1000 → 0.005..0.5 deg/count.
+    private static double SliderToSens(double v) => 0.005 * Math.Pow(100, Math.Clamp(v, 0, 1000) / 1000.0);
+    private static double SensToSlider(double dpc) => Math.Clamp(Math.Log(Math.Max(dpc, 0.005) / 0.005) / Math.Log(100) * 1000.0, 0, 1000);
+    private static string SensText(double dpc, bool calibrated) => $"Mouse sensitivity: {dpc:0.####}°/count" + (calibrated ? "" : " (not calibrated yet)");
 
     /// <summary>Settings… puts the Satellite/Vector shortcut row here (it owns the key recorder).</summary>
     public StackPanel StyleBox { get; } = new() { Margin = new Thickness(0, 2, 0, 0) };

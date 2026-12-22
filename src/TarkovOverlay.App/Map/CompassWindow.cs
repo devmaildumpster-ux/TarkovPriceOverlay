@@ -20,6 +20,7 @@ public sealed class CompassWindow : Window
     private readonly CompassTape _tape = new();
     private IntPtr _hwnd;
     private PixelRect _physical;
+    private bool _hasState;
 
     public CompassWindow()
     {
@@ -46,12 +47,18 @@ public sealed class CompassWindow : Window
     public void SetState(double heading, CompassTarget? extract, CompassTarget? quest, double opacity, double mapNorth = 0,
         IReadOnlyList<CompassSquadPip>? squad = null)
     {
-        _tape.Squad = squad ?? Array.Empty<CompassSquadPip>();
+        squad ??= Array.Empty<CompassSquadPip>();
+        opacity = Math.Clamp(opacity, 0, 1);
+        // 1.8.2: skip redraws when nothing changed (frames are driven by the display refresh).
+        if (_hasState && heading == _tape.Heading && mapNorth == _tape.MapNorth && ReferenceEquals(extract, _tape.Extract)
+            && ReferenceEquals(quest, _tape.Quest) && ReferenceEquals(squad, _tape.Squad) && opacity == Opacity) return;
+        _hasState = true;
+        _tape.Squad = squad;
         _tape.Heading = heading;
         _tape.MapNorth = mapNorth;
         _tape.Extract = extract;
         _tape.Quest = quest;
-        Opacity = Math.Clamp(opacity, 0, 1);
+        Opacity = opacity;
         _tape.InvalidateVisual();
     }
 
@@ -78,6 +85,7 @@ public sealed class CompassWindow : Window
     {
         if (IsVisible) Hide();
         Opacity = 1;
+        _hasState = false;
     }
 
     private void ApplyNativeStyles()
@@ -117,6 +125,22 @@ internal sealed class CompassTape : FrameworkElement
     private static readonly Color QuestColor = Color.FromRgb(0xE8, 0xB8, 0x4A);
     private static readonly Color Caret = Color.FromRgb(0xFF, 0xF4, 0xD0);
     private static readonly Typeface Face = new(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    // 1.8.2: frozen, reused brushes/pens/geometry so each frame allocates (almost) nothing.
+    private static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
+    private static Pen FrozenPen(Brush b, double t) { var p = new Pen(b, t); p.Freeze(); return p; }
+    private static readonly Brush BgBrush = Frozen(Bg);
+    private static readonly Brush TickBrush = Frozen(Tick);
+    private static readonly Brush DimBrush = Frozen(Dim);
+    private static readonly Pen TickPen = FrozenPen(TickBrush, 1.6);
+    private static readonly Pen DimPen = FrozenPen(DimBrush, 1.0);
+    private static readonly Brush CaretBrush = Frozen(Caret);
+    private static readonly Brush ExtractBrush = Frozen(ExtractColor);
+    private static readonly Brush QuestBrush = Frozen(QuestColor);
+    private static readonly Pen MarkerEdgePen = FrozenPen(Frozen(Color.FromArgb(0xE0, 0, 0, 0)), 1.1);
+    private static readonly Brush PillBrush = Frozen(Color.FromArgb(0x90, 0x08, 0x0A, 0x0C));
+    private static readonly Dictionary<(string, double, bool, double, Brush), FormattedText> TextCache = new();
+    private static StreamGeometry? _caret;
+
     private static readonly Typeface FaceBold = new(Theme.Font, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
 
     protected override void OnRender(DrawingContext dc)
@@ -126,8 +150,7 @@ internal sealed class CompassTape : FrameworkElement
         double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var pad = 6.0;
         var tape = new Rect(pad, 8, w - 2 * pad, h - 16);
-        var bg = new SolidColorBrush(Bg); bg.Freeze();
-        dc.DrawRoundedRectangle(bg, null, tape, 8, 8);
+        dc.DrawRoundedRectangle(BgBrush, null, tape, 8, 8);
 
         double cx = tape.X + tape.Width / 2;
         double midY = tape.Y + 18;
@@ -144,29 +167,32 @@ internal sealed class CompassTape : FrameworkElement
             bool cardinal = deg % 45 == 0;
             bool major = deg % 15 == 0;
             double tickH = cardinal ? 11 : major ? 7 : 4;
-            var col = cardinal ? Tick : Dim;
-            var pen = new Pen(new SolidColorBrush(col), cardinal ? 1.6 : 1.0);
-            pen.Freeze();
-            dc.DrawLine(pen, new Point(x, midY - 2), new Point(x, midY - 2 + tickH));
+            dc.DrawLine(cardinal ? TickPen : DimPen, new Point(x, midY - 2), new Point(x, midY - 2 + tickH));
             if (cardinal)
             {
                 var label = CompassMath.Cardinals.First(c => (int)c.Yaw == deg).Label;
-                var ft = T(label, 11, new SolidColorBrush(Tick), dip, bold: true);
+                var ft = T(label, 11, TickBrush, dip, bold: true);
                 dc.DrawText(ft, new Point(x - ft.Width / 2, midY + 10));
             }
         }
 
         // Center caret + heading readout.
-        var caretBrush = new SolidColorBrush(Caret); caretBrush.Freeze();
-        var g = new StreamGeometry();
-        using (var ctx = g.Open())
+        var caretBrush = CaretBrush;
+        if (_caret == null)
         {
-            ctx.BeginFigure(new Point(cx, midY - 8), true, true);
-            ctx.LineTo(new Point(cx - 6, midY - 16), true, false);
-            ctx.LineTo(new Point(cx + 6, midY - 16), true, false);
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(0, 0), true, true);
+                ctx.LineTo(new Point(-6, -8), true, false);
+                ctx.LineTo(new Point(6, -8), true, false);
+            }
+            g.Freeze();
+            _caret = g;
         }
-        g.Freeze();
-        dc.DrawGeometry(caretBrush, null, g);
+        dc.PushTransform(new TranslateTransform(cx, midY - 8));
+        dc.DrawGeometry(caretBrush, null, _caret);
+        dc.Pop();
         var hd = T(CompassMath.FormatHeading(heading), 10.5, caretBrush, dip, bold: true);
         dc.DrawText(hd, new Point(cx - hd.Width / 2, tape.Y + tape.Height - hd.Height - 3));
 
@@ -182,8 +208,8 @@ internal sealed class CompassTape : FrameworkElement
         var rel = CompassMath.RelativeBearing(heading, CompassMath.MapHeading(t.WorldYaw, mapNorth));
         var (placed, off, edge) = CompassMath.PlaceOnTape(rel);
         double x = tape.X + CompassMath.TapeFraction(placed) * tape.Width;
-        var brush = new SolidColorBrush(color); brush.Freeze();
-        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0xE0, 0, 0, 0)), 1.1); pen.Freeze();
+        Brush brush = color == ExtractColor ? ExtractBrush : color == QuestColor ? QuestBrush : Frozen(color);
+        var pen = MarkerEdgePen;
 
         // Tick / diamond on the tape.
         var diamond = new StreamGeometry();
@@ -205,8 +231,7 @@ internal sealed class CompassTape : FrameworkElement
         double ly = above ? tape.Y + 1 : tape.Y + tape.Height - ft.Height - 1;
         // Soft pill so the label stays readable on the dark tape.
         var pill = new Rect(lx - 3, ly, ft.Width + 6, ft.Height);
-        var pillBg = new SolidColorBrush(Color.FromArgb(0x90, 0x08, 0x0A, 0x0C)); pillBg.Freeze();
-        dc.DrawRoundedRectangle(pillBg, null, pill, 3, 3);
+        dc.DrawRoundedRectangle(PillBrush, null, pill, 3, 3);
         dc.DrawText(ft, new Point(lx, ly));
     }
 
@@ -241,6 +266,13 @@ internal sealed class CompassTape : FrameworkElement
         dc.DrawText(ft, new Point(Math.Clamp(x + 7, tape.X + 2, tape.Right - ft.Width - 2), y - ft.Height / 2));
     }
 
-    private static FormattedText T(string s, double size, Brush b, double dip, bool bold = false) =>
-        new(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, bold ? FaceBold : Face, size, b, dip);
+    private static FormattedText T(string s, double size, Brush b, double dip, bool bold = false)
+    {
+        var key = (s, size, bold, dip, b);
+        if (TextCache.TryGetValue(key, out var ft)) return ft;
+        if (TextCache.Count > 400) TextCache.Clear();
+        ft = new FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, bold ? FaceBold : Face, size, b, dip);
+        TextCache[key] = ft;
+        return ft;
+    }
 }

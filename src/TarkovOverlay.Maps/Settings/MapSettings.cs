@@ -83,6 +83,14 @@ public sealed class MapSettings
     public bool CompassLiveTracking { get; set; } = true;
     /// <summary>Tarkov's vertical FOV setting, 50–75 (default 63). Converted to horizontal FOV from the game window's aspect.</summary>
     public double CompassFov { get; set; } = 63;
+    /// <summary>1.8.2: degrees the view turns per raw mouse count (learned by auto-calibration or set by hand).</summary>
+    public double CompassDegreesPerCount { get; set; } = 0.05;
+    /// <summary>1.8.2: flip left/right if the tape turns the wrong way.</summary>
+    public bool CompassInvertMouse { get; set; }
+    /// <summary>1.8.2: learn degrees-per-count from consecutive position screenshots.</summary>
+    public bool CompassAutoCalibrate { get; set; } = true;
+    /// <summary>1.8.2: auto-calibration has settled on a value at least once.</summary>
+    public bool CompassMouseCalibrated { get; set; }
     /// <summary>Seconds the compass stays up after each PrtScn (3–20, default 8).</summary>
     public double CompassFadeSeconds { get; set; } = 8;
     /// <summary>Manually starred quest objective for the compass (task id). Kept until cleared.</summary>
@@ -125,6 +133,7 @@ public sealed class MapSettingsStore
                 if (!Quests.TarkovTracker.Domains.Contains(s.TrackerDomain)) s.TrackerDomain = "tarkovtracker.org";
                 s.CompassFov = Math.Clamp(s.CompassFov <= 0 ? 63 : s.CompassFov, 50, 75);
                 s.CompassFadeSeconds = Math.Clamp(s.CompassFadeSeconds <= 0 ? 8 : s.CompassFadeSeconds, 3, 20);
+                s.CompassDegreesPerCount = !double.IsFinite(s.CompassDegreesPerCount) || s.CompassDegreesPerCount <= 0 ? 0.05 : Math.Clamp(s.CompassDegreesPerCount, 0.002, 1.0);
                 return s;
             }
         }

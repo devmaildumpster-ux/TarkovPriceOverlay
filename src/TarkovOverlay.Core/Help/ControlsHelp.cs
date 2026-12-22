@@ -107,7 +107,7 @@ public static class ControlsHelp
                 new ControlRow(shotKey, "Tarkov's own Screenshot key (Tarkov Settings › Controls). Each screenshot puts your dot and facing on the map, switches the floor, and (when enabled) shows the FPS compass tape on the game monitor for a few seconds. Bind it if nothing happens."),
                 new ControlRow("More ▾ › Test position from latest screenshot", "Re-reads the newest screenshot and says what happened (folder, file, position)."),
                 new ControlRow("O", $"Experimental exit-list reader ({exitOcr}; Settings… › Map & Screenshots): after you press O in raid it reads the exit list and fades and crosses out (⊗) the map's exits that aren't on it."),
-                new ControlRow("FPS compass", "Click-through heading tape on the game monitor after PrtScn (nearest extract in green, primary quest in gold). Fades after 8 seconds by default; a new screenshot resets it. Settings… › Map & Screenshots: on/off, live screen-rotation tracking, Tarkov FOV (50–75, default 63), auto-fade seconds."),
+                new ControlRow("FPS compass", "Click-through heading tape on the game monitor after PrtScn (nearest extract in green, primary quest in gold). Fades after 8 seconds by default; a new screenshot resets it. Settings… › Map & Screenshots: on/off, live mouse tracking, mouse sensitivity (auto-calibrated from consecutive screenshots), auto-fade seconds."),
                 new ControlRow("Right-click a quest marker", "Set as primary compass objective. More ▾ › Clear primary compass objective removes it. If none is starred, the tape uses the nearest active quest objective on this map."),
             }),
             new ControlSection("Buttons, menus & windows", new[]

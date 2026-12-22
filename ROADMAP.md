@@ -32,9 +32,10 @@ Ideas and feedback are welcome: open an issue.
   tarkov.dev does not publish item-to-container loot tables. *Status: Done*
 - **FPS compass** (1.6.0). Each in-raid PrtScn shows a click-through heading tape on the game monitor
   (world-axis N/E/S/W, nearest available extract, primary or nearest quest objective, 8-second fade).
-  Optional live screen-rotation tracking measures a thin strip of the game window only while the tape
-  is visible and Tarkov is in front, using your Tarkov FOV (default 63°) to convert pixel shift to
-  degrees. Fast flicks and dark rooms can drift a little; the next screenshot snaps the heading back.
+  Since 1.8.2, optional live tracking turns the tape with raw mouse movement (Win32 Raw Input, passive)
+  while Tarkov is in front and the cursor is hidden; the sensitivity (degrees per mouse count) is
+  auto-calibrated from consecutive screenshots or set by hand. The tape redraws on display refresh.
+  The next screenshot snaps the heading back to exact.
   *Status: Done*
 
 ## Planned

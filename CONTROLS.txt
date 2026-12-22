@@ -58,8 +58,9 @@ SCREENSHOTS & POSITION (IN RAID)
                                 the map's exits that aren't on it.
   FPS compass                   Click-through heading tape on the game monitor after PrtScn (nearest extract
                                 in green, primary quest in gold). Fades after 8 seconds by default; a new
-                                screenshot resets it. Settings… › Map & Screenshots: on/off, live
-                                screen-rotation tracking, Tarkov FOV (50–75, default 63), auto-fade seconds.
+                                screenshot resets it. Settings… › Map & Screenshots: on/off, live mouse
+                                tracking, mouse sensitivity (auto-calibrated from consecutive screenshots),
+                                auto-fade seconds.
   Right-click a quest marker    Set as primary compass objective. More ▾ › Clear primary compass objective
                                 removes it. If none is starred, the tape uses the nearest active quest
                                 objective on this map.
