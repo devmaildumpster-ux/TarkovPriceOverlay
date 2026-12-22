@@ -60,7 +60,9 @@ public sealed class QuestsWindow : Window
 
         var root = new DockPanel { Margin = new Thickness(8) };
         var head = new StackPanel();
-        head.Children.Add(Ui.Text("Your quests update automatically while the overlay runs: Tarkov writes each quest you accept, finish or fail to its log, and the app reads it. Use this window once to set where you are (select your current quest → \"I'm on this quest\"), and to fix anything by hand.", 11.5, Theme.Muted, wrap: true));
+        var intro = Ui.Text("Updates automatically from Tarkov's logs. First time: select your current quest → \"I'm on this quest\".", 11.5, Theme.Secondary, wrap: true);
+        intro.ToolTip = "Tarkov writes each quest you accept, finish or fail to its log, and the app reads it while it runs. Use this window once to set where you are, and to fix anything by hand.";
+        head.Children.Add(intro);
         var r1 = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         r1.Children.Add(Ui.Text("Mode ", 11, Theme.Muted)); r1.Children.Add(_mode);
         r1.Children.Add(Ui.Text("  Level ", 11, Theme.Muted)); r1.Children.Add(_level);
@@ -324,7 +326,9 @@ public sealed class QuestsWindow : Window
     {
         var s = _f.Settings;
         var box = new StackPanel();
-        box.Children.Add(Ui.Text("Not needed: the built-in tracker above works on its own. Link TarkovTracker only if you already use it (e.g. on your phone or with friends). Read-only: the app never changes your TarkovTracker data. The token is stored only on this PC (%LOCALAPPDATA%\\TarkovPriceOverlay\\maps\\map-settings.json).", 11, Theme.Muted, wrap: true));
+        var ttNote = Ui.Text("Optional: the built-in tracker works on its own. TarkovTracker is read-only; the token stays on this PC.", 11, Theme.Dim, wrap: true);
+        ttNote.ToolTip = "Link TarkovTracker only if you already use it (e.g. on your phone or with friends). The app never changes your TarkovTracker data. The token is stored only on this PC (%LOCALAPPDATA%\\TarkovPriceOverlay\\maps\\map-settings.json).";
+        box.Children.Add(ttNote);
         var domain = new ComboBox { Width = 150, Margin = new Thickness(2) };
         foreach (var d in TarkovOverlay.Maps.Quests.TarkovTracker.Domains) domain.Items.Add(d);
         domain.SelectedItem = s.TrackerDomain;

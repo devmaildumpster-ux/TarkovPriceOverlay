@@ -59,6 +59,7 @@ internal static class AmmoChartPreview
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        TarkovOverlay.App.Overlay.TarkovTheme.Apply(app);
         var win = AmmoChartWindow.Open(services, owner: null, caliber: caliber, highlightId: highlight, fromHotkey: false);
         win.ShowActivated = false;
         win.WindowStartupLocation = WindowStartupLocation.Manual;

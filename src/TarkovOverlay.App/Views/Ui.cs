@@ -16,18 +16,15 @@ internal static class Ui
 
     public static Button Button(string label, RoutedEventHandler onClick, string? tip = null)
     {
-        var b = new Button
-        {
-            Content = label, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(3), Foreground = Theme.Text,
-            Background = Theme.Panel, BorderBrush = Theme.CardEdge, ToolTip = tip, FontFamily = Theme.Font,
-        };
+        // 1.8.3: flat tactical button from the shared theme (TarkovTheme.xaml).
+        var b = new Button { Content = label, ToolTip = tip };
         b.Click += onClick;
         return b;
     }
 
     public static Border Panel(UIElement child, Thickness? margin = null) => new()
     {
-        Background = Theme.Panel, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+        Background = Theme.Panel, BorderBrush = Theme.Border, BorderThickness = new Thickness(1),
         Padding = new Thickness(8), Margin = margin ?? new Thickness(4), Child = child,
     };
 
@@ -43,7 +40,10 @@ internal static class Ui
         var s = new Style(typeof(ListBox));
         s.Setters.Add(new Setter(Control.BackgroundProperty, Theme.Window));
         s.Setters.Add(new Setter(Control.ForegroundProperty, Theme.Text));
-        s.Setters.Add(new Setter(Control.BorderBrushProperty, Theme.CardEdge));
+        s.Setters.Add(new Setter(Control.BorderBrushProperty, Theme.Border));
         return s;
     }
+
+    /// <summary>Uppercase khaki section label, like Tarkov's menu sections.</summary>
+    public static TextBlock SectionLabel(string s) => Text(s.ToUpperInvariant(), 11.5, Theme.AccentLight, FontWeights.SemiBold);
 }

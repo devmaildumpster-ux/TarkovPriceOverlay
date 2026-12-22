@@ -319,7 +319,7 @@ public sealed class AmmoChartWindow : Window
         var border = new Border
         {
             Child = g, Padding = new Thickness(4, 1, 4, 1), Tag = r.Item.Id,
-            Background = highlight ? new SolidColorBrush(Color.FromArgb(0x33, 0xE8, 0xC7, 0x84)) : Brushes.Transparent,
+            Background = highlight ? new SolidColorBrush(Color.FromArgb(0x40, 0x9A, 0x88, 0x66)) : Brushes.Transparent,
             BorderBrush = highlight ? Theme.Gold : Theme.Separator,
             BorderThickness = new Thickness(0, 0, 0, 1),
         };

@@ -22,7 +22,7 @@ public sealed class MapSettingsPanel : StackPanel
         p.Margin = new Thickness(0);
 
         // game folder
-        p.Children.Add(Ui.Text("Escape from Tarkov folder (for its Logs: map, raid start/end, PMC/Scav, quest updates)", 12, Theme.Text, FontWeights.SemiBold, wrap: true));
+        p.Children.Add(Section("Game logs", true, "The game's Logs folder: map, raid start/end, PMC/Scav, quest updates."));
         var gameBox = new TextBox { Text = s.EftInstallDir ?? "", Width = 470, Margin = new Thickness(0, 4, 4, 4), Background = Theme.Panel, Foreground = Theme.Text };
         var detected = Ui.Text(f.Install is { } i ? $"Found: {i.LogsDir} (from {i.Source})" : "Not found yet. Leave empty to auto-detect (launcher settings, registry, Steam, running game), or pick the folder.", 11, Theme.Muted, wrap: true);
         p.Children.Add(Ui.Row(gameBox, Ui.Button("Browse…", (_, _) =>
@@ -35,13 +35,12 @@ public sealed class MapSettingsPanel : StackPanel
             }
         })));
         p.Children.Add(detected);
-        var watchLogs = Check("Read the game's logs (map, raid, PMC/Scav, quest started/finished messages)", s.WatchGameLogs);
-        var questLogs = Check("Update quest progress automatically from the game's quest messages (reads every log folder at start, not just the latest session)", s.UpdateQuestsFromLogs);
+        var watchLogs = Check("Read the game's logs", s.WatchGameLogs, "Map, raid, PMC/Scav and quest started/finished messages.");
+        var questLogs = Check("Update quest progress from the game's quest messages", s.UpdateQuestsFromLogs, "Reads every log folder at start, not just the latest session.");
         p.Children.Add(watchLogs); p.Children.Add(questLogs);
 
         // screenshots
-        p.Children.Add(new Border { Height = 10 });
-        p.Children.Add(Ui.Text("Position dot (Tarkov puts your position in each in-raid screenshot's file name)", 12, Theme.Text, FontWeights.SemiBold, wrap: true));
+        p.Children.Add(Section("Position screenshots", tip: "Tarkov puts your position in each in-raid screenshot's file name; the map dot follows it."));
         var shotBox = new TextBox { Text = s.ScreenshotsDir ?? "", Width = 470, Margin = new Thickness(0, 4, 4, 4), Background = Theme.Panel, Foreground = Theme.Text };
         p.Children.Add(Ui.Row(shotBox, Ui.Button("Browse…", (_, _) =>
         {
@@ -55,7 +54,7 @@ public sealed class MapSettingsPanel : StackPanel
         p.Children.Add(Ui.Text(TarkovOverlay.Maps.Logs.ScreenshotKeyCheck.Describe(f.ScreenshotKeyStatus, f.ScreenshotKeys) +
             ". Windows 11: if PrtScn opens the Snipping Tool, Tarkov may not get the key; turn off Settings › Accessibility › Keyboard › \"Use the Print screen key to open screen capture\", or bind Tarkov's screenshot to another key.", 10.5,
             f.ScreenshotKeyStatus is "unbound" or "sysreq" ? Theme.Warn : Theme.Muted, wrap: true));
-        var watchShots = Check("Watch for new screenshots (press PrtScn in raid to update the dot)", s.WatchScreenshots);
+        var watchShots = Check("Watch for new screenshots", s.WatchScreenshots, "Press PrtScn in raid to update the dot.");
         p.Children.Add(watchShots);
         var keep = s.ScreenshotKeepCount;
         var modes = new (ScreenshotCleanupMode Mode, string Label)[]
@@ -69,18 +68,18 @@ public sealed class MapSettingsPanel : StackPanel
         foreach (var m in modes) cleanup.Items.Add(m.Label);
         cleanup.SelectedIndex = Math.Max(0, Array.FindIndex(modes, m => m.Mode == s.CleanupMode));
         p.Children.Add(Ui.Row(Ui.Text("Position screenshot cleanup: ", 12, Theme.Text), cleanup));
-        p.Children.Add(Ui.Text("Only touches Tarkov's position screenshots (files named like 2026-11-23[14-05]_123.4, 5.6, -78.9_…png) directly in the folder above. " +
-            "Other screenshots, other files and sub-folders are never touched. Your last position is saved separately, so the dot still shows after a restart.", 10.5, Theme.Muted, wrap: true));
+        var cleanupNote = Ui.Text("Only position screenshots in that folder are touched; your last position is saved separately.", 10.5, Theme.Dim, wrap: true);
+        cleanupNote.ToolTip = "Only Tarkov's position screenshots (files named like 2026-11-23[14-05]_123.4, 5.6, -78.9_…png) directly in the folder above. Other screenshots, other files and sub-folders are never touched. The dot still shows after a restart.";
+        p.Children.Add(cleanupNote);
 
         // map behaviour
-        p.Children.Add(new Border { Height = 10 });
-        p.Children.Add(Ui.Text("Map", 12, Theme.Text, FontWeights.SemiBold));
+        p.Children.Add(Section("Map"));
         var autoSwitch = Check("Switch to the raid's map automatically", s.AutoSwitchMap);
-        var ocr = Check("Experimental: read the exit list when I press O in raid (dims exits that aren't on it)", s.ReadExitListWithOcr);
+        var ocr = Check("Experimental: read the exit list when I press O in raid", s.ReadExitListWithOcr, "Dims exits that aren't on the list.");
         ocr.ToolTip = "Takes a screenshot of the top-right of the game's screen about 0.7 s and 1.5 s after O, only while in raid, and reads it with the same OCR as the price cards.";
         p.Children.Add(autoSwitch); p.Children.Add(ocr);
         // 1.2.1: map style
-        var sat = Check("Default to the satellite map where available (tarkov.dev's rendered top-down tiles; vector drawing otherwise)", s.PreferSatelliteMap);
+        var sat = Check("Default to the satellite map where available", s.PreferSatelliteMap);
         sat.ToolTip = "Satellite + vector: Customs, Woods, Shoreline, Interchange, Reserve, Factory, Ground Zero. Satellite only: The Lab, The Labyrinth, Icebreaker. Vector only: Streets of Tarkov, Lighthouse, Terminal.";
         sat.Checked += (_, _) => { if (!loading) f.SetPreferSatellite(true, "settings"); };
         sat.Unchecked += (_, _) => { if (!loading) f.SetPreferSatellite(false, "settings"); };
@@ -105,15 +104,16 @@ public sealed class MapSettingsPanel : StackPanel
         p.Children.Add(Ui.Row(Ui.Text("Auto-switch map layer on screenshot: ", 12, Theme.Text), autoLayer));
 
         // 1.6.0 FPS compass
-        p.Children.Add(new Border { Height = 10 });
-        p.Children.Add(Ui.Text("FPS compass (on each in-raid PrtScn)", 12, Theme.Text, FontWeights.SemiBold, wrap: true));
-        p.Children.Add(Ui.Text("A click-through heading tape on the game monitor, with your nearest available extract and a primary quest objective. It fades after a few seconds. While the tape is up it turns with your mouse (raw mouse movement, read from Windows only; nothing is read from the game), and only while Tarkov is in front and the cursor is hidden, so menus and the inventory don't move it. Each new PrtScn snaps it back to the exact heading. No crosshair.", 10.5, Theme.Muted, wrap: true));
-        var showCompass = Check("Show the FPS compass when I take a position screenshot (PrtScn)", s.ShowFpsCompass);
-        var liveTrack = Check("Live mouse tracking (rotate the tape as I turn, while it's visible)", s.CompassLiveTracking);
+        p.Children.Add(Section("FPS compass", tip: "Shown on each in-raid PrtScn."));
+        var compassNote = Ui.Text("Heading tape on the game monitor with your nearest extract and a quest objective. It turns with your mouse and each PrtScn snaps it back.", 10.5, Theme.Dim, wrap: true);
+        compassNote.ToolTip = "Click-through. Fades after a few seconds. Mouse movement is read from Windows only (nothing is read from the game), and only while Tarkov is in front and the cursor is hidden, so menus and the inventory don't move it.";
+        p.Children.Add(compassNote);
+        var showCompass = Check("Show the FPS compass on each position screenshot (PrtScn)", s.ShowFpsCompass);
+        var liveTrack = Check("Live mouse tracking while the tape is visible", s.CompassLiveTracking);
         p.Children.Add(showCompass); p.Children.Add(liveTrack);
-        var autoCal = Check("Auto-calibrate mouse sensitivity from consecutive screenshots", s.CompassAutoCalibrate);
+        var autoCal = Check("Auto-calibrate mouse sensitivity", s.CompassAutoCalibrate);
         autoCal.ToolTip = "Compares the exact heading change between two PrtScn screenshots with the mouse movement in between, and adjusts the sensitivity. Needs a clean turn of at least 15° with the cursor hidden the whole time.";
-        var invert = Check("Invert left/right (tick only if the tape turns the opposite way to me)", s.CompassInvertMouse);
+        var invert = Check("Invert left/right", s.CompassInvertMouse, "Tick only if the tape turns the opposite way to you.");
         p.Children.Add(autoCal); p.Children.Add(invert);
         var sens = new Slider { Minimum = 0, Maximum = 1000, Width = 200, Value = SensToSlider(s.CompassDegreesPerCount), Margin = new Thickness(0, 4, 8, 2), VerticalAlignment = VerticalAlignment.Center };
         var sensLabel = Ui.Text(SensText(s.CompassDegreesPerCount, s.CompassMouseCalibrated), 12, Theme.Text);
@@ -177,8 +177,20 @@ public sealed class MapSettingsPanel : StackPanel
     /// <summary>Applies whatever is typed now (Settings… calls this when it closes, for a folder box still focused).</summary>
     public Action ApplyNow { get; private set; } = () => { };
 
-    private static CheckBox Check(string label, bool on) => new()
+    /// <summary>1.8.3: uppercase khaki section label with a hairline.</summary>
+    private static FrameworkElement Section(string text, bool first = false, string? tip = null)
     {
+        var t = Ui.Text(text.ToUpperInvariant(), 12.5, Theme.AccentLight, FontWeights.SemiBold);
+        t.ToolTip = tip;
+        var row = new DockPanel { Margin = new Thickness(0, first ? 0 : 16, 0, 6) };
+        DockPanel.SetDock(t, Dock.Left); row.Children.Add(t);
+        row.Children.Add(new Border { Height = 1, Background = Theme.Border, Margin = new Thickness(10, 2, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    private static CheckBox Check(string label, bool on, string? tip = null) => new()
+    {
+        ToolTip = tip,
         Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, MaxWidth = 580 }, IsChecked = on, Foreground = Theme.Text, Margin = new Thickness(0, 3, 0, 3),
     };
 }

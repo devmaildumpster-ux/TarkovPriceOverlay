@@ -30,17 +30,17 @@ public sealed class MainWindow : Window
     private readonly HotkeyManager _hotkey;
     private readonly LookupController _lookup;
     private readonly TextBlock _modeBadge = Ui.Text("", 12, Theme.Window, FontWeights.Bold);
-    private readonly Border _modeBadgeBox = new() { CornerRadius = new CornerRadius(3), Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Background = Theme.Gold };
+    private readonly Border _modeBadgeBox = new() { Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Background = Theme.Gold };
     private readonly TextBlock _hotkeyText = Ui.Text("", 12, Theme.Text, FontWeights.SemiBold);
     private readonly TextBlock _autoText = Ui.Text("", 12, Theme.Text);
     private readonly TextBlock _dataState = Ui.Text("", 12, Theme.Muted);
     private readonly TextBlock _warn = Ui.Text("", 11.5, Theme.Warn, wrap: true);
     // 1.2.6: "Update available" strip under the header (hidden unless a newer release exists)
-    private readonly Border _updateBar = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0), Padding = new Thickness(8, 3, 6, 3), CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1) };
+    private readonly Border _updateBar = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0), Padding = new Thickness(8, 3, 6, 3), BorderThickness = new Thickness(1) };
     private readonly TextBlock _updateText = Ui.Text("", 12, Theme.Text, FontWeights.SemiBold);
     private bool _updateDismissed;
-    private readonly TextBox _search = new() { Margin = new Thickness(0, 4, 0, 4), Padding = new Thickness(4), FontSize = 13, Background = Theme.Window, Foreground = Theme.Text, BorderBrush = Theme.CardEdge, CaretBrush = Theme.Text };
-    private readonly TextBlock _resultsHeader = Ui.Text("Results", 11, Theme.Muted);
+    private readonly TextBox _search = new() { Margin = new Thickness(0, 0, 0, 6), FontSize = 13, ToolTip = "Search by name or shorthand" };
+    private readonly TextBlock _resultsHeader = Ui.SectionLabel("Results");
     private readonly ListBox _results = new() { MinHeight = 160 };
     private readonly ListBox _tracked = new() { MinHeight = 120 };
     private readonly StackPanel _detail = new();
@@ -75,8 +75,8 @@ public sealed class MainWindow : Window
                 Log.Write($"window: saved main window position {_s.Settings.MainLeft},{_s.Settings.MainTop} is off-screen; opening centered instead");
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
         }
-        _results.Style = Ui.DarkListStyle();
-        _tracked.Style = Ui.DarkListStyle();
+        
+        
         Content = BuildLayout();
 
         ControlsWindow.MainHotkey = _hotkey;
@@ -238,7 +238,7 @@ public sealed class MainWindow : Window
     {
         _updateText.Text = text;
         _updateBar.ToolTip = tip;
-        _updateBar.Background = warn ? new SolidColorBrush(Color.FromArgb(0x33, 0xE0, 0x9A, 0x30)) : new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0xAF, 0x50));
+        _updateBar.Background = warn ? new SolidColorBrush(Color.FromArgb(0x33, 0xD4, 0x94, 0x3A)) : new SolidColorBrush(Color.FromArgb(0x33, 0x76, 0xA3, 0x5E));
         _updateBar.BorderBrush = warn ? Theme.Warn : Theme.Green;
         _updateButtons.Children.Clear();
         foreach (var b in buttons) _updateButtons.Children.Add(b);
@@ -248,7 +248,7 @@ public sealed class MainWindow : Window
 
     private Border BuildUpdateBar()
     {
-        _updateBar.Background = new SolidColorBrush(Color.FromArgb(0x33, 0x4C, 0xAF, 0x50));
+        _updateBar.Background = new SolidColorBrush(Color.FromArgb(0x33, 0x76, 0xA3, 0x5E));
         _updateBar.BorderBrush = Theme.Green;
         var row = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(_updateButtons, Dock.Right);
@@ -289,13 +289,13 @@ public sealed class MainWindow : Window
         // Left: search, results, tracked
         var left = new DockPanel { Width = 360 };
         var searchBox = new StackPanel();
-        searchBox.Children.Add(Ui.Text("Search (name or shorthand)", 11, Theme.Muted));
+        
         searchBox.Children.Add(_search);
         searchBox.Children.Add(_resultsHeader);
         DockPanel.SetDock(searchBox, Dock.Top);
         left.Children.Add(searchBox);
         var trackedBox = new StackPanel();
-        trackedBox.Children.Add(Ui.Text("Tracked requirements (this mode)", 11, Theme.Muted));
+        trackedBox.Children.Add(Ui.SectionLabel("Tracked requirements"));
         trackedBox.Children.Add(_tracked);
         _tracked.MaxHeight = 220;
         DockPanel.SetDock(trackedBox, Dock.Bottom);
@@ -307,7 +307,7 @@ public sealed class MainWindow : Window
 
         // Right: detail + diagnostics
         var right = new DockPanel();
-        var diag = new Expander { Header = Ui.Text("Last lookup (diagnostics, in memory only)", 11, Theme.Muted), Foreground = Theme.Text, IsExpanded = false };
+        var diag = new Expander { Header = Ui.SectionLabel("Last lookup"), Foreground = Theme.Text, IsExpanded = false };
         var diagStack = new StackPanel();
         diagStack.Children.Add(_diagText);
         diagStack.Children.Add(Ui.Row(Ui.Button("Export last capture…", (_, _) => ExportLastCapture(), "Explicitly save the last title crop and report for troubleshooting")));
@@ -354,7 +354,7 @@ public sealed class MainWindow : Window
         _modeBadgeBox.MouseLeftButtonUp += (_, _) => OpenSettings();
         var info = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(_modeBadgeBox);
-        info.Children.Add(Ui.Text("Shortcut ", 12, Theme.Muted));
+        info.Children.Add(Ui.Text("SHORTCUT ", 11, Theme.Dim));
         info.Children.Add(_hotkeyText);
         info.Children.Add(Ui.Text("   ·   ", 12, Theme.Muted));
         info.Children.Add(_autoText);
@@ -365,7 +365,7 @@ public sealed class MainWindow : Window
         col.Children.Add(_warn);
         col.Children.Add(BuildUpdateBar());
         bar.Children.Add(col);
-        return Ui.Panel(bar, new Thickness(0, 0, 0, 6));
+        return new Border { Background = Theme.Panel, BorderBrush = Theme.Border, BorderThickness = new Thickness(1), Padding = new Thickness(10, 5, 6, 5), Margin = new Thickness(0, 0, 0, 6), Child = bar };
     }
 
 
@@ -392,7 +392,7 @@ public sealed class MainWindow : Window
     {
         var gm = GameMode.FromId(_s.Settings.ModeId);
         _modeBadge.Text = gm.ShortCue;
-        _modeBadgeBox.Background = gm.Id == GameMode.Regular.Id ? Theme.Gold : Theme.Blue;
+        _modeBadgeBox.Background = gm.Id == GameMode.Regular.Id ? Theme.Accent : Theme.Squad;
         _modeBadgeBox.ToolTip = $"{gm.DisplayName} — prices, cards and the map use this mode. Change it in Settings…";
     }
 
@@ -526,7 +526,9 @@ public sealed class MainWindow : Window
         else if (!ctx.Hideout.Available) _detail.Children.Add(Ui.Text("Hideout data unavailable right now.", 11, Theme.Warn));
         if (!ctx.Recipes.CraftsAvailable || !ctx.Recipes.BartersAvailable)
             _detail.Children.Add(Ui.Text("Some recipe data is unavailable right now.", 11, Theme.Warn));
-        _detail.Children.Add(Ui.Text("Craft/barter cost: consumed ingredients at the cheaper of fresh flea average or unconditional LL1 cash price, per output unit. Excludes fuel, time, flea fees and tool wear.", 10.5, Theme.Muted, wrap: true));
+        var costNote = Ui.Text("How craft/barter cost is estimated", 10.5, Theme.Dim);
+        costNote.ToolTip = "Consumed ingredients at the cheaper of fresh flea average or unconditional LL1 cash price, per output unit. Excludes fuel, time, flea fees and tool wear.";
+        _detail.Children.Add(costNote);
 
         _detail.Children.Add(new Border { Height = 8 });
         _detail.Children.Add(_historyHost);

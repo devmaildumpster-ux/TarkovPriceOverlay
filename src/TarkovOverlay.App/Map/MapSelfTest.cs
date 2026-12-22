@@ -94,6 +94,7 @@ internal static class MapUiPreview
         var outFile = i + 1 < args.Length ? args[i + 1] : Path.Combine(Path.GetTempPath(), "tpo-ui.png");
         var mapName = i + 2 < args.Length ? args[i + 2] : "customs";
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        TarkovOverlay.App.Overlay.TarkovTheme.Apply(app);
         var services = new Services.AppServices();
         var map = new MapFeature(services, app.Dispatcher);
         map.Start(); // log + screenshot watchers, as in the real app
@@ -400,6 +401,7 @@ internal static class MapStylePreview
         var prefix = i + 1 < args.Length ? args[i + 1] : Path.Combine(Path.GetTempPath(), "tpo-style");
         var mapName = i + 2 < args.Length ? args[i + 2] : "customs";
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        TarkovOverlay.App.Overlay.TarkovTheme.Apply(app);
         var services = new Services.AppServices();
         var paths = new MapPaths(services.Paths);
         using var http = new HttpClient();

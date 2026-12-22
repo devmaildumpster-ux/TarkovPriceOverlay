@@ -42,7 +42,7 @@ public static class CardRenderer
         // Header: consistent spot for the name, then status + cues on one line.
         stack.Children.Add(new TextBlock
         {
-            Text = m.Title, Foreground = Theme.Text, FontFamily = Theme.Font, FontSize = 11.5, FontWeight = FontWeights.SemiBold,
+            Text = m.Title, Foreground = Theme.Text, FontFamily = Theme.Font, FontSize = 12.5, FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 2),
         });
         var cues = new WrapPanel();
@@ -119,8 +119,9 @@ public static class CardRenderer
 
         var border = new Border
         {
+            // 1.8.3: Tarkov-style inspect frame: matte charcoal, 1px khaki-gray edge, square corners.
             Background = Theme.Card, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(7), Child = stack, Width = baseWidth,
+            Child = stack, Width = baseWidth,
             SnapsToDevicePixels = true, ClipToBounds = true, IsHitTestVisible = interactive,
         };
         TextOptions.SetTextFormattingMode(border, TextFormattingMode.Ideal);
@@ -240,14 +241,14 @@ public static class CardRenderer
         return new Border
         {
             Background = bg, BorderBrush = accent, BorderThickness = new Thickness(2.5, 0, 0, 0),
-            CornerRadius = new CornerRadius(2), Padding = new Thickness(5, 2.5, 5, 2.5), Margin = new Thickness(0, 0, 0, 2),
+            Padding = new Thickness(5, 2.5, 5, 2.5), Margin = new Thickness(0, 0, 0, 2),
             Child = tb,
         };
     }
 
     private static Border Pill(string text, Brush color) => new()
     {
-        BorderBrush = color, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
+        BorderBrush = color, BorderThickness = new Thickness(1),
         Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(0, 1, 5, 1),
         Child = new TextBlock { Text = text, FontSize = 8.5, FontWeight = FontWeights.Bold, Foreground = color, FontFamily = Theme.Font },
     };

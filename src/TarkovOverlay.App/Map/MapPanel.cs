@@ -228,8 +228,6 @@ public sealed class MapPanel : DockPanel
         more.ContextMenu = menu;
         more.Click += (_, _) => { menu.PlacementTarget = more; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.IsOpen = true; };
         row1.Children.Add(more);
-        row1.Children.Add(Ui.Button("Quests…", (_, _) => f.OpenQuests(), "Quest tracker: what you've done, what's active, quick setup"));
-        row1.Children.Add(Ui.Button("Hideout…", (_, _) => Views.HideoutWindow.Open(f.App, Window.GetWindow(this)), "Hideout tracker: the station levels you've built (price cards skip those needs)"));
         _view.ShowLabels = f.Settings.ShowLabels;
         _questTools.Children.Add(Ui.Button("Deselect all", (_, _) => PinBulk(p => QuestPins.DeselectAll(p), "Removed {0} quest(s) from the map (all traders, all maps)."), "Take every quest off the map (all traders, all maps). Quest progress isn't changed."));
         _questTools.Children.Add(Ui.Button("Only my active quests", (_, _) => PinBulk(p =>
@@ -256,8 +254,10 @@ public sealed class MapPanel : DockPanel
         Key("Transit", MapView.TransitColor, true); Key("You", MapView.PlayerColor);
         Key("Loose spawn", MapView.LooseLootColor); Key("Lock / key", MapView.LockLootColor);
         Key("Container type", MapView.ContainerLootColor);
-        Key("Primary compass", Color.FromRgb(0xE8, 0xB8, 0x4A), true);
-        legend.Children.Add(Ui.Text("  · white dot = requirement (hover) · ◇ quest spot, hollow = possible spot · right-click a quest pin to set the compass objective", 10.5, Theme.Muted));
+        Key("Primary compass", Color.FromRgb(0xD6, 0xB8, 0x6C), true);
+        // 1.8.3: the marker explanations moved into the legend's tooltip to keep the row to one short line.
+        legend.ToolTip = "White dot = requirement (hover) · ◇ quest spot, hollow = possible spot · right-click a quest pin to set the compass objective";
+        legend.Margin = new Thickness(0, 3, 0, 1);
 
         var top = new StackPanel();
         _lootQuery.Background = Theme.Panel; _lootQuery.Foreground = Theme.Text;
@@ -318,7 +318,7 @@ public sealed class MapPanel : DockPanel
         _wikiBox = new Border
         {
             Child = wikiBody, Background = Theme.Card, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6), Padding = new Thickness(8), MaxWidth = 284,
+            Padding = new Thickness(8), MaxWidth = 284,
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             Visibility = Visibility.Collapsed, IsHitTestVisible = true,
         };
@@ -331,10 +331,10 @@ public sealed class MapPanel : DockPanel
         _view.ClearPrimaryRequested += () => f.ClearPrimaryCompass();
         _hintBox = new Border
         {
-            Child = _hint, Background = new SolidColorBrush(Color.FromArgb(200, 12, 14, 16)), CornerRadius = new CornerRadius(11),
+            Child = _hint, Background = new SolidColorBrush(Color.FromArgb(215, 0x15, 0x15, 0x13)),
             Padding = new Thickness(11, 4, 11, 5), Margin = new Thickness(10), HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Visibility = Visibility.Collapsed,
-            BorderBrush = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), BorderThickness = new Thickness(1),
+            BorderBrush = Theme.Accent, BorderThickness = new Thickness(1),
         };
         _surface.Children.Add(_hintBox);
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); _hintBox.Visibility = Visibility.Collapsed; };

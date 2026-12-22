@@ -54,9 +54,10 @@ public sealed class SquadWindow : Window
         }, "Delete the saved pairing from this PC");
 
         var root = new StackPanel { Margin = new Thickness(12), Width = 470 };
-        root.Children.Add(Ui.Text("Squad location sharing", 14, Theme.Text, FontWeights.SemiBold));
-        root.Children.Add(Ui.Text("Your friend hosts. Pair once with their invite; after that they press Host and you press Join. " +
-                                  "While joined, each in-raid PrtScn shares your position and squadmates show up on your map (same map and mode only).", 11, Theme.Muted, wrap: true));
+        root.Children.Add(Ui.Text("SQUAD LOCATION SHARING", 14, Theme.AccentLight, FontWeights.SemiBold));
+        var squadNote = Ui.Text("Pair once with your friend's invite, then they press Host and you press Join.", 11, Theme.Secondary, wrap: true);
+        squadNote.ToolTip = "While joined, each in-raid PrtScn shares your position and squadmates show up on your map (same map and mode only).";
+        root.Children.Add(squadNote);
         var nameRow = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         nameRow.Children.Add(Ui.Text("Display name:", 11.5)); nameRow.Children.Add(_name);
         root.Children.Add(nameRow);

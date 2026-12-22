@@ -59,7 +59,7 @@ public sealed class MapView : FrameworkElement
     public static readonly Color PmcColor = Color.FromRgb(0x6F, 0xD0, 0x8C), ScavColor = Color.FromRgb(0xF2, 0xC1, 0x4E),
         SharedColor = Color.FromRgb(0x7F, 0xB8, 0xF5), CoOpColor = Color.FromRgb(0xC4, 0x8D, 0xF0), TransitColor = Color.FromRgb(0x4F, 0xD8, 0xD8),
         PlayerColor = Color.FromRgb(0xFF, 0x5A, 0x4F),
-        SquadColor = Color.FromRgb(0x3E, 0xC8, 0xFF),
+        SquadColor = Color.FromRgb(0x5C, 0x93, 0xB8),
         LockColor = Color.FromRgb(0xD8, 0xB2, 0x4C),
         BossColor = Color.FromRgb(0xE0, 0x30, 0x3A), GroupColor = Color.FromRgb(0xF0, 0x8A, 0x24), SniperColor = Color.FromRgb(0xC0, 0x6C, 0xF0),
         LooseLootColor = Color.FromRgb(0xE8, 0xC0, 0x4A), LockLootColor = Color.FromRgb(0xE0, 0x7A, 0x3C), ContainerLootColor = Color.FromRgb(0x8A, 0xC0, 0xD8);
@@ -808,7 +808,7 @@ public sealed class MapView : FrameworkElement
         var tb = Text(tip.Body, 11.5, Theme.Text, bold: false, maxWidth: 300);
         double w = Math.Max(tt.Width, tb.Width) + 16, hgt = tt.Height + tb.Height + 14;
         var (x0, y0) = HoverCardPlacement.Place(w, hgt, _mouse.X, _mouse.Y, ActualWidth, ActualHeight);
-        dc.DrawRoundedRectangle(Theme.Card, new Pen(Theme.CardEdge, 1), new Rect(x0, y0, w, hgt), 5, 5);
+        dc.DrawRectangle(Theme.Card, new Pen(Theme.CardEdge, 1), new Rect(x0, y0, w, hgt));
         dc.DrawText(tt, new Point(x0 + 8, y0 + 6));
         dc.DrawText(tb, new Point(x0 + 8, y0 + 8 + tt.Height));
     }

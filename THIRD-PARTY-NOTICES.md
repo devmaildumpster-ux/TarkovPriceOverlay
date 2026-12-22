@@ -2,7 +2,7 @@
 
 Tarkov Price Overlay is original code, licensed GPL-3.0-or-later (see `LICENSE`). It bundles or uses the following
 third-party components, which keep their own licenses. Apache-2.0 (Tesseract, the TesseractOCR wrapper, tessdata),
-the BSD-style Leptonica and Skia licenses and MIT (.NET, SkiaSharp, tarkov-dev maps.json) are all compatible with GPL-3.0, so the
+the BSD-style Leptonica and Skia licenses, the SIL OFL 1.1 (Chakra Petch) and MIT (.NET, SkiaSharp, tarkov-dev maps.json) are all compatible with GPL-3.0, so the
 combined program can be distributed under GPL-3.0 with these notices kept.
 Full license texts are in the `licenses\` folder next to the executable.
 
@@ -17,6 +17,7 @@ Full license texts are in the `licenses\` folder next to the executable.
 | tarkov-dev `src/data/maps.json` (the-hideout/tarkov-dev) | trimmed copy, 23 Nov 2026 | MIT (`tarkov-dev-LICENSE.txt`) | Map projection numbers, drawing/tile URLs and area labels; embedded as an offline fallback, refreshed from GitHub at runtime |
 | SkiaSharp (mono/SkiaSharp) | 2.88.9 (NuGet) | MIT (`SkiaSharp-LICENSE.txt`) | Decodes tarkov.dev item icons (WebP / PNG / JPEG) for highlighted-cell matching |
 | Skia graphics library (native, bundled by SkiaSharp) | shipped in the NuGet package | BSD-3-Clause | Native image codec used by SkiaSharp |
+| Chakra Petch font (m4rc1e/Chakra-Petch, Google Fonts) | Regular, Medium, SemiBold, Bold | SIL Open Font License 1.1 (`ChakraPetch-OFL.txt`) | Embedded UI font (1.8.3 redesign); falls back to Bahnschrift / Segoe UI |
 
 ## Data
 

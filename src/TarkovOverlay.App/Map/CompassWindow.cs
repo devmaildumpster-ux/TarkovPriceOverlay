@@ -116,14 +116,14 @@ internal sealed class CompassTape : FrameworkElement
     public CompassTarget? Quest { get; set; }
     /// <summary>1.8.0: squadmates (same map), nearest first.</summary>
     public IReadOnlyList<CompassSquadPip> Squad { get; set; } = Array.Empty<CompassSquadPip>();
-    private static readonly Color SquadColor = Color.FromRgb(0x3E, 0xC8, 0xFF);
+    private static readonly Color SquadColor = Color.FromRgb(0x5C, 0x93, 0xB8);
 
-    private static readonly Color Bg = Color.FromArgb(0xC8, 0x10, 0x12, 0x16);
-    private static readonly Color Tick = Color.FromArgb(0xEE, 0xE8, 0xEC, 0xF0);
-    private static readonly Color Dim = Color.FromArgb(0xB8, 0xA0, 0xA8, 0xB0);
-    private static readonly Color ExtractColor = Color.FromRgb(0x6F, 0xD0, 0x8C);
-    private static readonly Color QuestColor = Color.FromRgb(0xE8, 0xB8, 0x4A);
-    private static readonly Color Caret = Color.FromRgb(0xFF, 0xF4, 0xD0);
+    private static readonly Color Bg = Color.FromArgb(0xCC, 0x0E, 0x0E, 0x0D);
+    private static readonly Color Tick = Color.FromArgb(0xF2, 0xE5, 0xDE, 0xC9);
+    private static readonly Color Dim = Color.FromArgb(0xC0, 0xA6, 0x9D, 0x88);
+    private static readonly Color ExtractColor = Color.FromRgb(0x8A, 0xB8, 0x6D);
+    private static readonly Color QuestColor = Color.FromRgb(0xD6, 0xB8, 0x6C);
+    private static readonly Color Caret = Color.FromRgb(0xC7, 0xB6, 0x92);
     private static readonly Typeface Face = new(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     // 1.8.2: frozen, reused brushes/pens/geometry so each frame allocates (almost) nothing.
     private static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
@@ -137,7 +137,8 @@ internal sealed class CompassTape : FrameworkElement
     private static readonly Brush ExtractBrush = Frozen(ExtractColor);
     private static readonly Brush QuestBrush = Frozen(QuestColor);
     private static readonly Pen MarkerEdgePen = FrozenPen(Frozen(Color.FromArgb(0xE0, 0, 0, 0)), 1.1);
-    private static readonly Brush PillBrush = Frozen(Color.FromArgb(0x90, 0x08, 0x0A, 0x0C));
+    private static readonly Brush PillBrush = Frozen(Color.FromArgb(0xA0, 0x0E, 0x0E, 0x0D));
+    private static readonly Pen TapeEdgePen = FrozenPen(Frozen(Color.FromArgb(0xE0, 0x4A, 0x44, 0x38)), 1);
     private static readonly Dictionary<(string, double, bool, double, Brush), FormattedText> TextCache = new();
     private static StreamGeometry? _caret;
 
@@ -150,7 +151,7 @@ internal sealed class CompassTape : FrameworkElement
         double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var pad = 6.0;
         var tape = new Rect(pad, 8, w - 2 * pad, h - 16);
-        dc.DrawRoundedRectangle(BgBrush, null, tape, 8, 8);
+        dc.DrawRectangle(BgBrush, TapeEdgePen, tape);
 
         double cx = tape.X + tape.Width / 2;
         double midY = tape.Y + 18;

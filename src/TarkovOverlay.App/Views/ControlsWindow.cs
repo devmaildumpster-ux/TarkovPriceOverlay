@@ -90,7 +90,7 @@ public sealed class ControlsWindow : Window
         {
             _body.Children.Add(new TextBlock
             {
-                Text = sec.Title, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Theme.Blue,
+                Text = sec.Title, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Theme.AccentLight,
                 Margin = new Thickness(0, 12, 0, 4),
             });
             var grid = new Grid();
@@ -104,8 +104,8 @@ public sealed class ControlsWindow : Window
                 bool unset = r.Keys is ControlsHelp.NotSet or ControlsHelp.Off || r.Keys.StartsWith("(none", StringComparison.Ordinal);
                 var key = new Border
                 {
-                    Background = hot ? new SolidColorBrush(Color.FromRgb(0x2A, 0x24, 0x14)) : Theme.Card,
-                    BorderBrush = hot ? Theme.Gold : Theme.CardEdge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4),
+                    Background = hot ? Theme.Selected : Theme.Card,
+                    BorderBrush = hot ? Theme.Gold : Theme.CardEdge, BorderThickness = new Thickness(1), 
                     Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 3, 10, 3),
                     HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
                     Child = new TextBlock

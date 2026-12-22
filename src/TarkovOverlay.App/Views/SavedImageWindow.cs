@@ -22,7 +22,7 @@ public sealed class SavedImageWindow : Window
     private readonly Action<MatchResult> _toMain;
     private readonly Canvas _canvas = new();
     private readonly Image _image = new() { Stretch = Stretch.None };
-    private readonly Rectangle _sel = new() { Stroke = Brushes.Gold, StrokeThickness = 1.5, Fill = new SolidColorBrush(Color.FromArgb(40, 255, 215, 0)), Visibility = Visibility.Collapsed };
+    private readonly Rectangle _sel = new() { Stroke = Theme.Gold, StrokeThickness = 1.5, Fill = new SolidColorBrush(Color.FromArgb(40, 0xD6, 0xB8, 0x6C)), Visibility = Visibility.Collapsed };
     private readonly TextBlock _status = Ui.Text("Open an image, then drag a box around the item name.", 11.5, Theme.Muted, wrap: true);
     private readonly StackPanel _result = new();
     private RgbImage? _img;

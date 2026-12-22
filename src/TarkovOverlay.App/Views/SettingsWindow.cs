@@ -112,9 +112,9 @@ public sealed class SettingsWindow : Window
         foreach (var (k, v) in _tabs)
         {
             bool on = k == tab;
-            v.Tab.Background = on ? Theme.Panel : Theme.Window;
-            v.Tab.BorderBrush = on ? Theme.CardEdge : Theme.Window;
-            ((TextBlock)v.Tab.Child).Foreground = on ? Theme.Text : Theme.Muted;
+            v.Tab.Background = on ? Theme.Surface : Theme.Window;
+            v.Tab.BorderBrush = on ? Theme.Gold : Theme.Window;
+            ((TextBlock)v.Tab.Child).Foreground = on ? Theme.Text : Theme.Secondary;
         }
         _body.Content = _tabs[tab].Page;
     }
@@ -123,8 +123,8 @@ public sealed class SettingsWindow : Window
     {
         var t = new Border
         {
-            Child = Ui.Text(label, 12.5, Theme.Muted, FontWeights.SemiBold), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 2, -1),
-            BorderThickness = new Thickness(1, 1, 1, 0), Cursor = Cursors.Hand, CornerRadius = new CornerRadius(3, 3, 0, 0),
+            Child = Ui.Text(label.ToUpperInvariant(), 13, Theme.Secondary, FontWeights.SemiBold), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 0, 2, -1),
+            BorderThickness = new Thickness(1, 1, 1, 2), Cursor = Cursors.Hand,
         };
         t.MouseLeftButtonUp += (_, _) => Select(key);
         strip.Children.Add(t);
@@ -152,7 +152,7 @@ public sealed class SettingsWindow : Window
         hotkeyOn.Checked += (_, _) => { s.HotkeyEnabled = true; _h.Hotkey.Register(); UpdateHotkeyText(); Saved($"shortcut on ({_h.Hotkey.Active?.Label ?? "none available"})"); };
         hotkeyOn.Unchecked += (_, _) => { s.HotkeyEnabled = false; _h.Hotkey.Unregister(); UpdateHotkeyText(); Saved("shortcut off"); };
         p.Children.Add(Ui.Row(Ui.Text("Key: ", 12, Theme.Muted), _hotkeyText, hotkeyOn));
-        p.Children.Add(Note("Over an item tooltip: shows the card (manual lookup). With a card showing: expands / collapses it."));
+        p.Children.Add(Note("Over an item tooltip: shows the card. With a card showing: expands / collapses it."));
 
         p.Children.Add(Heading("Game mode"));
         foreach (var m in GameMode.All) _mode.Items.Add(m);
@@ -182,7 +182,7 @@ public sealed class SettingsWindow : Window
             size.Children.Add(rb);
         }
         p.Children.Add(size);
-        var fullList = Check("Always show the full list (every quest, craft and barter on the first press)", s.AlwaysShowFullList,
+        var fullList = Check("Always show the full list", s.AlwaysShowFullList,
             "Off: the card shows 2 rows per section; press the shortcut again on the same item to expand/collapse.");
         fullList.Checked += (_, _) => { s.AlwaysShowFullList = true; Saved("always show full list = on"); };
         fullList.Unchecked += (_, _) => { s.AlwaysShowFullList = false; Saved("always show full list = off"); };
@@ -194,7 +194,7 @@ public sealed class SettingsWindow : Window
         p.Children.Add(Ui.Row(Ui.Text("Mouse may drift ", 12, Theme.Muted),
             Choice(new[] { 2, 4, 6, 10, 15, 25, 40 }, s.EffectiveMoveTolerancePx, v => { s.MoveTolerancePx = v; Saved($"move tolerance {v}px"); }),
             Ui.Text(" px before the card hides", 12, Theme.Muted)));
-        p.Children.Add(Note("Also how far the mouse may drift while an item is still being read."));
+        
 
         p.Children.Add(Ui.Row(Ui.Text("Card opacity ", 12, Theme.Muted), OpacitySlider(s)));
 
@@ -223,39 +223,39 @@ public sealed class SettingsWindow : Window
         p.Children.Add(fields);
 
         p.Children.Add(Heading("Quest & hideout needs"));
-        var filter = Check("Filter needs by my quest & hideout progress (hide quests marked done and hideout levels built)", s.FilterNeedsByProgress,
+        var filter = Check("Hide needs for quests marked done and hideout levels built", s.FilterNeedsByProgress,
             "Uses Map › Quests… (the in-app quest tracker) and Map › Hideout…. Nothing is hidden until you mark quests done or set station levels.");
         filter.Checked += (_, _) => { s.FilterNeedsByProgress = true; CardSaved("filter needs by progress = on"); };
         filter.Unchecked += (_, _) => { s.FilterNeedsByProgress = false; CardSaved("filter needs by progress = off"); };
         p.Children.Add(filter);
-        var nonFir = Check("Show non-FIR needs (off: only needs that require Found in Raid)", s.ShowNonFirNeeds);
+        var nonFir = Check("Show needs that don't require Found in Raid", s.ShowNonFirNeeds, "Off: only needs that require Found in Raid are listed.");
         nonFir.Checked += (_, _) => { s.ShowNonFirNeeds = true; CardSaved("show non-FIR needs = on"); };
         nonFir.Unchecked += (_, _) => { s.ShowNonFirNeeds = false; CardSaved("show non-FIR needs = off"); };
         p.Children.Add(nonFir);
         p.Children.Add(Ui.Row(Ui.Button("Hideout levels…", (_, _) => HideoutWindow.Open(_h.Services, this), "Set the station levels you've built"),
             Ui.Button("Quests…", (_, _) => Map.MapFeature.Instance?.OpenQuests(), "Mark quests done / active (the map's quest tracker)")));
-        p.Children.Add(Note("Quests update automatically from Tarkov's logs (active / done / failed). Tarkov's logs don't record hideout upgrades, so set built station levels by hand in Hideout levels… (Map › Hideout…). FIR = must be Found in Raid. KAPPA = needed for a Kappa-required quest."));
+        p.Children.Add(Note("Quests update from Tarkov's logs. Hideout levels are set by hand in Hideout levels…."));
 
         p.Children.Add(Heading("Shortcuts for the last item / search"));
         p.Children.Add(HotkeyRow("Open Tarkov Wiki for the last item", ShellFeatures.Wiki, () => s.EffectiveWikiHotkey, v => s.WikiHotkey = v, AppSettingsDefaults.Wiki,
             () => s.WikiHotkeyEnabled, v => s.WikiHotkeyEnabled = v));
         p.Children.Add(HotkeyRow("Open tarkov.dev for the last item", ShellFeatures.Dev, () => s.EffectiveDevHotkey, v => s.DevHotkey = v, AppSettingsDefaults.Dev,
             () => s.DevHotkeyEnabled, v => s.DevHotkeyEnabled = v));
-        p.Children.Add(HotkeyRow("Ammo chart for the last hovered caliber (works in game, doesn't take focus)", ShellFeatures.AmmoChart,
+        p.Children.Add(HotkeyRow("Ammo chart for the last hovered caliber", ShellFeatures.AmmoChart,
             () => s.EffectiveAmmoChartHotkey, v => s.AmmoChartHotkey = v, AppSettingsDefaults.AmmoChart,
             () => s.AmmoChartHotkeyEnabled, v => s.AmmoChartHotkeyEnabled = v));
         p.Children.Add(HotkeyRow("In-game search bar", ShellFeatures.Search, () => s.EffectiveSearchHotkey, v => s.SearchHotkey = v, AppSettingsDefaults.Search,
             () => s.SearchHotkeyEnabled, v => s.SearchHotkeyEnabled = v));
-        p.Children.Add(Note("Ctrl, Alt or Win is required (or an F-key) so a shortcut never swallows normal typing. Ctrl+Shift+W/D aren't the defaults because browsers use them (close window / bookmark all). \"Last item\" = the last card, main-window selection or search result."));
+        p.Children.Add(Note("Shortcuts need Ctrl, Alt, Win or an F-key. \"Last item\" = the last card, selection or search result."));
 
         p.Children.Add(Heading("Window"));
-        var tray = Check("Minimize to the system tray (icon next to the clock: click to open, right-click for Settings… / Quit)", s.MinimizeToTray);
+        var tray = Check("Minimize to the system tray", s.MinimizeToTray, "Icon next to the clock: click to open, right-click for Settings… / Quit.");
         tray.Checked += (_, _) => { s.MinimizeToTray = true; _h.Shell?.ApplyTray(); Saved("minimize to tray = on"); };
         tray.Unchecked += (_, _) => { s.MinimizeToTray = false; _h.Shell?.ApplyTray(); Saved("minimize to tray = off"); };
         p.Children.Add(tray);
 
         p.Children.Add(Heading("Auto-read on hover"));
-        var auto = Check("Show the card automatically when an item's name tooltip appears (no keypress)", s.AutoReadEnabled,
+        var auto = Check("Show the card automatically when an item's name tooltip appears", s.AutoReadEnabled,
             "When the mouse rests on an item in Tarkov and its name tooltip appears, the card shows automatically.");
         auto.Checked += (_, _) => { s.AutoReadEnabled = true; _h.Auto.Apply(); Saved("auto-read = on"); };
         auto.Unchecked += (_, _) => { s.AutoReadEnabled = false; _h.Auto.Apply(); Saved("auto-read = off"); };
@@ -265,7 +265,7 @@ public sealed class SettingsWindow : Window
             Ui.Text(" ms · wait for the tooltip up to ", 12, Theme.Muted),
             Choice(new[] { 300, 450, 600, 900, 1200, 1500 }, s.EffectiveAutoMaxTooltipWaitMs, v => { s.AutoMaxTooltipWaitMs = v; _h.Auto.Apply(); Saved($"auto-read tooltip wait {v}ms"); }),
             Ui.Text(" ms", 12, Theme.Muted)));
-        var iconMatch = Check("Match the highlighted item icon (cell size + picture) to break ties", s.IconImageMatching,
+        var iconMatch = Check("Use the highlighted item icon to break ties", s.IconImageMatching,
             "On: the overlay looks at the highlighted stash/loot cell — its grid size and (for a short list of candidates) its picture, compared with tarkov.dev icons cached on disk — to break “Several possible matches” and to reject a clearly wrong shape (a 1×1 bullet vs a rifle). A verified full-name read is never overridden. Icons are fetched only for those candidates, never as a bulk download.");
         iconMatch.Checked += (_, _) => { s.IconImageMatching = true; Saved("icon image matching = on"); };
         iconMatch.Unchecked += (_, _) => { s.IconImageMatching = false; Saved("icon image matching = off"); };
@@ -398,7 +398,7 @@ public sealed class SettingsWindow : Window
         p.Children.Add(Ui.Row(Ui.Button("Refresh prices now", async (_, _) => await _h.Services.Catalog.RefreshNowAsync())));
         // 1.2.6: update check
         p.Children.Add(Heading("Updates"));
-        var upd = Check("Check for updates on launch (asks GitHub for the latest release at most every 6 h; only Update now downloads and installs)", s0.CheckForUpdates);
+        var upd = Check("Check for updates on launch", s0.CheckForUpdates, "Asks GitHub for the latest release at most every 6 h; only Update now downloads and installs.");
         var updState = Ui.Text(UpdateText(_h.Services.UpdateResult), 11, Theme.Muted, wrap: true);
         upd.Checked += (_, _) => { s0.CheckForUpdates = true; Saved("update check = on"); };
         upd.Unchecked += (_, _) => { s0.CheckForUpdates = false; Saved("update check = off"); };
@@ -535,17 +535,20 @@ public sealed class SettingsWindow : Window
     }
 
     // ---------------- helpers ----------------
-    private static TextBlock Heading(string text, bool first = false)
+    private static FrameworkElement Heading(string text, bool first = false)
     {
-        var t = Ui.Text(text, 13, Theme.Text, FontWeights.SemiBold);
-        t.Margin = new Thickness(0, first ? 0 : 14, 0, 4);
-        return t;
+        // 1.8.3: uppercase khaki section label with a hairline, like Tarkov's menu sections.
+        var t = Ui.Text(text.ToUpperInvariant(), 12.5, Theme.AccentLight, FontWeights.SemiBold);
+        var row = new DockPanel { Margin = new Thickness(0, first ? 0 : 16, 0, 6) };
+        DockPanel.SetDock(t, Dock.Left); row.Children.Add(t);
+        row.Children.Add(new Border { Height = 1, Background = Theme.Border, Margin = new Thickness(10, 2, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        return row;
     }
 
     private static TextBlock Note(string text)
     {
-        var t = Ui.Text(text, 11, Theme.Muted, wrap: true);
-        t.Margin = new Thickness(0, 2, 0, 2);
+        var t = Ui.Text(text, 10.5, Theme.Dim, wrap: true);
+        t.Margin = new Thickness(0, 1, 0, 2);
         return t;
     }
 

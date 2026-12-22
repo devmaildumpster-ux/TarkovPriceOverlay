@@ -27,7 +27,7 @@ public sealed class SearchOverlayWindow : Window
     };
     private readonly ListBox _list = new() { MaxHeight = 380, Margin = new Thickness(0, 6, 0, 0), BorderThickness = new Thickness(0), Background = Brushes.Transparent };
     private readonly ContentControl _detail = new() { Margin = new Thickness(0, 6, 0, 0) };
-    private readonly TextBlock _hint = Ui.Text("Type an item name · ↑↓ Enter for the card · Esc to close", 11, Theme.Muted);
+    private readonly TextBlock _hint = Ui.Text("Type an item name  ·  ↑↓ Enter for the card  ·  Esc to close", 11, Theme.Dim);
     private readonly System.Windows.Threading.DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(90) };
     private IntPtr _previous;
     private bool _closingForGood;
@@ -37,7 +37,7 @@ public sealed class SearchOverlayWindow : Window
         _s = s;
         Title = "Tarkov Price Overlay search";
         // opaque borderless window (no layered/transparent window: simpler focus + IME handling, works under every compositor)
-        WindowStyle = WindowStyle.None; AllowsTransparency = false; Background = Theme.Card; BorderBrush = Theme.Gold; BorderThickness = new Thickness(1);
+        WindowStyle = WindowStyle.None; AllowsTransparency = false; Background = Theme.Card; BorderBrush = Theme.Accent; BorderThickness = new Thickness(1);
         Topmost = true; ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize;
         Width = 600; SizeToContent = SizeToContent.Height; FontFamily = Theme.Font;
         WindowStartupLocation = WindowStartupLocation.Manual;

@@ -46,6 +46,7 @@ public static class Program
             return 0;
         }
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        TarkovOverlay.App.Overlay.TarkovTheme.Apply(app);
         AppServices? services = null;
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -114,6 +115,7 @@ public static class Program
         var sw = Stopwatch.StartNew();
         void Say(string m) { Console.WriteLine($"[{sw.ElapsedMilliseconds,5} ms] {m}"); Log.Write("selftest: " + m); }
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        TarkovOverlay.App.Overlay.TarkovTheme.Apply(app);
         var card = new CursorCardWindow();
         var main = new Window { Title = "lifetime selftest", Width = 200, Height = 120, ShowInTaskbar = false };
         Say($"windows created; Application.MainWindow is the {(app.MainWindow == card ? "hidden cursor card" : app.MainWindow == main ? "main window" : "nothing")}");

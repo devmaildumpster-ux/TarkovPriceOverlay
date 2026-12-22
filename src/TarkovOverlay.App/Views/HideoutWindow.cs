@@ -42,7 +42,7 @@ public sealed class HideoutWindow : Window
 
         var top = new StackPanel { Margin = new Thickness(10, 10, 10, 4) };
         top.Children.Add(Ui.Text("Your hideout: set each station to the level you've built.", 13, Theme.Text, FontWeights.SemiBold));
-        top.Children.Add(Ui.Text("Price cards then skip hideout needs you've already built (and quests marked done in Quests…). Saved per game mode.", 11, Theme.Muted, wrap: true));
+        top.Children.Add(Ui.Text("Price cards skip hideout needs you've already built. Saved per game mode.", 11, Theme.Secondary, wrap: true));
         top.Children.Add(Ui.Row(Ui.Text("Mode ", 12, Theme.Muted), _mode,
             Ui.Button("Reset this mode", (_, _) =>
             {
