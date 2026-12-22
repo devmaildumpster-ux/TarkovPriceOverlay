@@ -14,7 +14,9 @@ namespace TarkovOverlay.App.Views;
 /// </summary>
 internal sealed class EftTab : Grid
 {
-    private const double Bevel = 16;
+    internal const double Bevel = 16;
+    /// <summary>Clean parallel diagonal gap between neighbouring tabs.</summary>
+    internal const double Gap = 2;
     private readonly Path _fill = new() { Stretch = Stretch.None, SnapsToDevicePixels = true };
     private readonly Path _edge = new() { Stretch = Stretch.None, StrokeThickness = 1, SnapsToDevicePixels = true };
     private readonly Path _top = new() { Stretch = Stretch.None, StrokeThickness = 1, SnapsToDevicePixels = true };
@@ -23,6 +25,8 @@ internal sealed class EftTab : Grid
     private readonly Border? _badge;
     private bool _active;
     private bool _hover;
+    private bool _first = true;
+    private readonly StackPanel _row;
 
     public string Label => _label.Text;
     public event Action? Clicked;
@@ -30,7 +34,7 @@ internal sealed class EftTab : Grid
     public EftTab(string label, string? iconData = null, string? tip = null, string? badge = null)
     {
         Height = 34;
-        Margin = new Thickness(0, 0, -Bevel + 3, 0);
+        Margin = new Thickness(0, 0, -Bevel + Gap, 0);
         Cursor = Cursors.Hand;
         Background = Brushes.Transparent;
         ToolTip = tip;
@@ -39,7 +43,9 @@ internal sealed class EftTab : Grid
         Children.Add(_edge);
         Children.Add(_top);
 
-        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, Bevel + 7, 0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        _row = row;
+        ApplyPadding();
         if (iconData != null)
         {
             _icon = new Path { Data = Geometry.Parse(iconData), Width = 13, Height = 13, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -82,15 +88,32 @@ internal sealed class EftTab : Grid
         _badge.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>
+    /// Position in the strip. The first tab has a straight vertical left edge; later tabs are parallelograms whose
+    /// left edge is the same 45° diagonal as every right edge, so neighbours run parallel with a 2px gap and never overlap.
+    /// </summary>
+    internal void SetPosition(bool first, bool last)
+    {
+        _first = first;
+        Margin = new Thickness(0, 0, last ? Gap + 4 : -Bevel + Gap, 0);
+        ApplyPadding();
+        Redraw();
+    }
+
+    private void ApplyPadding() =>
+        _row.Margin = _first ? new Thickness(11, 0, Bevel + 9, 0) : new Thickness(Bevel + 10, 0, Bevel + 10, 0);
+
     private void Redraw()
     {
         double w = ActualWidth, h = ActualHeight;
-        if (w <= Bevel + 2 || h <= 2) return;
-        var g = Geometry.Parse(FormattableString.Invariant($"M 0.5,0.5 L {w - Bevel},0.5 L {w - 0.5},{h - 0.5} L 0.5,{h - 0.5} Z"));
+        if (w <= 2 * Bevel + 2 || h <= 2) return;
+        // left edge: straight (0,0)->(0,H) for the first tab, diagonal (0,0)->(Bevel,H) afterwards
+        double leftBottom = _first ? 0.5 : Bevel;
+        var g = Geometry.Parse(FormattableString.Invariant($"M 0.5,0.5 L {w - Bevel},0.5 L {w - 0.5},{h - 0.5} L {leftBottom},{h - 0.5} Z"));
         g.Freeze();
         _fill.Data = g;
         _edge.Data = g;
-        var t = Geometry.Parse(FormattableString.Invariant($"M 1,{1.5} L {w - Bevel - 0.5},{1.5}"));
+        var t = Geometry.Parse(FormattableString.Invariant($"M {(_first ? 1 : 1.2)},{1.5} L {w - Bevel - 0.5},{1.5}"));
         t.Freeze();
         _top.Data = t;
     }
@@ -128,6 +151,20 @@ internal sealed class EftTabStrip : StackPanel
     {
         Orientation = Orientation.Horizontal;
         VerticalAlignment = VerticalAlignment.Bottom;
+        // Settings adds tabs straight to Children, so position every tab whenever the strip changes.
+        Loaded += (_, _) => Arrange();
+    }
+
+    protected override void OnVisualChildrenChanged(DependencyObject visualAdded, DependencyObject visualRemoved)
+    {
+        base.OnVisualChildrenChanged(visualAdded, visualRemoved);
+        Arrange();
+    }
+
+    private void Arrange()
+    {
+        var tabs = Children.OfType<EftTab>().ToList();
+        for (int i = 0; i < tabs.Count; i++) tabs[i].SetPosition(i == 0, i == tabs.Count - 1);
     }
 
     public EftTab Add(string label, string? icon, string? tip, Action onClick, string? badge = null)

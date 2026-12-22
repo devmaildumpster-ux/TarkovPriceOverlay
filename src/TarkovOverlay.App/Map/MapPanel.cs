@@ -141,7 +141,7 @@ public sealed class MapPanel : DockPanel
         row1.Children.Add(_floor);
         row1.Children.Add(_styleBtn);
         _questsCb = Toggle("Quests", () => f.Settings.ShowQuests, v => f.Settings.ShowQuests = v, "Show the quests you picked (Quests on this map, below, or Quests…)");
-        _lootCb = Toggle("Loot finder", () => false, v => { _lootBar.Visibility = v ? Visibility.Visible : Visibility.Collapsed; if (!v) { _lootQuery.Text = ""; ApplyLootSearch(); } }, "Search for an item and mark possible loose spawns, key-locks, or container types on this map");
+        _lootCb = Toggle("Loot finder", () => false, v => { _lootBar!.Visibility = v ? Visibility.Visible : Visibility.Collapsed; if (!v) { _lootQuery.Text = ""; ApplyLootSearch(); } }, "Search for an item and mark possible loose spawns, key-locks, or container types on this map");
         // the Toggle helper writes settings; loot finder is a session tool, not a saved setting — unhook and drive visibility only
         // 1.6.2: Battle Pass document spawns. A plain toolbar toggle (saved like Exits/Quests); deliberately no shortcut.
         _docsCb = Toggle("Docs", () => f.Settings.ShowDocumentSpawns, v => f.Settings.ShowDocumentSpawns = v,
