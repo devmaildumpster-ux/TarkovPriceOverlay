@@ -32,7 +32,7 @@ public sealed class SavedImageWindow : Window
     public SavedImageWindow(AppServices services, Action<MatchResult> toMain)
     {
         _s = services; _toMain = toMain;
-        Title = "Saved image lookup"; Width = 1100; Height = 740; Background = Theme.Window;
+        Title = "Saved image lookup"; Width = 1100; Height = 740; Background = Theme.WindowGradient;
         var dock = new DockPanel { Margin = new Thickness(6) };
         var top = Ui.Row(Ui.Button("Open image…", (_, _) => Open()), Ui.Button("Read selection", async (_, _) => await ReadSelection()), Ui.Button("Read whole image", async (_, _) => await ReadSelection(whole: true)));
         var header = new StackPanel(); header.Children.Add(top); header.Children.Add(_status);

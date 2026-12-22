@@ -129,7 +129,7 @@ public sealed class MapPanel : DockPanel
         };
         _floor.SelectionChanged += (_, _) => { if (!_suppress && _floor.SelectedItem is MapLayerChoice) _ = LoadImageAsync(keepView: true); };
 
-        _popBtn = Ui.Button("Pop out", (_, _) => { if (f.MapPoppedOut) f.DockMap(); else f.PopOutMap(); }, "Open the map in its own window (F11 there for fullscreen on that monitor)");
+        _popBtn = EftChrome.IconButton(EftChrome.IconPopout, "Pop out", (_, _) => { if (f.MapPoppedOut) f.DockMap(); else f.PopOutMap(); }, "Open the map in its own window (F11 there for fullscreen on that monitor)");
         _fullBtn = Ui.Button("Fullscreen", (_, _) => FullscreenToggleRequested?.Invoke(), "Borderless fullscreen on this monitor (F11; Esc to leave)");
         _fullBtn.Visibility = Visibility.Collapsed;
         _styleBtn = Ui.Button("Satellite", (_, _) => ToggleStyle("button"), "Switch the map between Satellite and Vector");
@@ -140,31 +140,43 @@ public sealed class MapPanel : DockPanel
         row1.Children.Add(_map);
         row1.Children.Add(_floor);
         row1.Children.Add(_styleBtn);
-        row1.Children.Add(follow);
-        row1.Children.Add(Toggle("Exits", () => f.Settings.ShowExtracts, v => f.Settings.ShowExtracts = v));
         _questsCb = Toggle("Quests", () => f.Settings.ShowQuests, v => f.Settings.ShowQuests = v, "Show the quests you picked (Quests on this map, below, or Quests…)");
-        row1.Children.Add(_questsCb);
         _lootCb = Toggle("Loot finder", () => false, v => { _lootBar.Visibility = v ? Visibility.Visible : Visibility.Collapsed; if (!v) { _lootQuery.Text = ""; ApplyLootSearch(); } }, "Search for an item and mark possible loose spawns, key-locks, or container types on this map");
         // the Toggle helper writes settings; loot finder is a session tool, not a saved setting — unhook and drive visibility only
-        row1.Children.Add(_lootCb);
         // 1.6.2: Battle Pass document spawns. A plain toolbar toggle (saved like Exits/Quests); deliberately no shortcut.
         _docsCb = Toggle("Docs", () => f.Settings.ShowDocumentSpawns, v => f.Settings.ShowDocumentSpawns = v,
             "Show Battle Pass document spawns (Financial, Project, Blueprints, Medical, User, PMC, Test, Technical) on this map.\n" +
             "Positions: tarkov.dev. Hover a marker for its screenshot from tarkovdocsmap.com (community map).");
-        row1.Children.Add(_docsCb);
         // 1.6.3: danger layers. Plain saved toggles, off by default, no shortcut.
         _bossesCb = Toggle("Bosses", () => f.Settings.ShowBosses, v => f.Settings.ShowBosses = v,
             "Show boss, raider and rogue spawn areas on this map.\nHover a marker for the spawn chance, the chance for that area, timing and escorts. Data: tarkov.dev.");
-        row1.Children.Add(_bossesCb);
         _snipersCb = Toggle("Snipers", () => f.Settings.ShowSnipers, v => f.Settings.ShowSnipers = v,
             "Show AI sniper scav spots on this map. Data: tarkov.dev.");
-        row1.Children.Add(_snipersCb);
         _locksCb = Toggle("Locks", () => f.Settings.ShowLocks, v => f.Settings.ShowLocks = v,
             "Show every locked door / lock on this map. Hover one for its key (price, uses, quest key), floor, and the containers and loose spawns tarkov.dev places nearby. Data: tarkov.dev.");
-        row1.Children.Add(_locksCb);
-        row1.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
         // 1.8.0: squad location sharing (pair / join / leave live in a small window; no hotkey)
-        _squadBtn = Ui.Button("Squad", (_, _) => SquadWindow.Open(f.Squad, Window.GetWindow(this)), "Squad location sharing: pair with a friend's invite, join, and see squadmates on the map");
+        _squadBtn = EftChrome.IconButton(EftChrome.IconSquad, "Squad", (_, _) => SquadWindow.Open(f.Squad, Window.GetWindow(this)), "Squad location sharing: pair with a friend's invite, join, and see squadmates on the map");
+        // 1.8.3: the layer toggles live in one "Layers" drop-down so the toolbar stays a single clean line.
+        var layers = new StackPanel { Margin = new Thickness(6, 4, 6, 4) };
+        layers.Children.Add(follow);
+        layers.Children.Add(Toggle("Exits", () => f.Settings.ShowExtracts, v => f.Settings.ShowExtracts = v));
+        layers.Children.Add(_questsCb);
+        layers.Children.Add(_lootCb);
+        layers.Children.Add(_docsCb);
+        layers.Children.Add(_bossesCb);
+        layers.Children.Add(_snipersCb);
+        layers.Children.Add(_locksCb);
+        layers.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
+        foreach (var c in layers.Children.OfType<CheckBox>()) c.Margin = new Thickness(2, 4, 8, 4);
+        var layersBtn = EftChrome.IconButton(EftChrome.IconLayers, "Layers ▾", (_, _) => { }, "Show or hide map layers: auto-follow, exits, quests, loot finder, docs, bosses, snipers, locks, your position");
+        var layersPopup = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = layersBtn, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true,
+            Child = new Border { Child = layers, Background = Theme.PanelGradient, BorderBrush = Theme.Highlight, BorderThickness = new Thickness(1), MinWidth = 170 },
+        };
+        layersBtn.Click += (_, _) => layersPopup.IsOpen = !layersPopup.IsOpen;
+        row1.Children.Add(layersBtn);
+        row1.Children.Add(layersPopup);
         row1.Children.Add(_squadBtn);
         row1.Children.Add(_popBtn);
         row1.Children.Add(_fullBtn);
@@ -260,7 +272,7 @@ public sealed class MapPanel : DockPanel
         legend.Margin = new Thickness(0, 3, 0, 1);
 
         var top = new StackPanel();
-        _lootQuery.Background = Theme.Panel; _lootQuery.Foreground = Theme.Text;
+        _lootQuery.Background = Theme.Field; _lootQuery.Foreground = Theme.Text;
         _lootQuery.TextChanged += (_, _) => UpdateLootSuggestions();
         _lootQuery.KeyDown += LootQueryKey;
         _lootSuggest.Background = Theme.Panel; _lootSuggest.Foreground = Theme.Text;

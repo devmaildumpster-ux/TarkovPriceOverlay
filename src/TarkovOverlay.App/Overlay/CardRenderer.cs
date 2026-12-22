@@ -117,12 +117,35 @@ public static class CardRenderer
             foreach (var line in m.Messages) stack.Children.Add(Label(line, 9.5, Theme.Muted, FontWeights.Normal, wrap: true));
         }
 
+        // 1.8.3: EFT inspect window: metallic header bar with the item name, gunmetal body, cool hairline frame, soft shadow.
+        stack.Margin = new Thickness(9, 6, 9, 8);
+        var titleIdx = -1;
+        for (int i = 0; i < stack.Children.Count; i++)
+            if (stack.Children[i] is TextBlock tb && tb.Text == m.Title) { titleIdx = i; break; }
+        var headerContent = new StackPanel { Margin = new Thickness(9, 5, 9, 5) };
+        if (titleIdx >= 0)
+        {
+            // heading (if any) stays above the name inside the header bar
+            var moved = new List<UIElement>();
+            for (int i = 0; i <= titleIdx; i++) moved.Add(stack.Children[i]);
+            for (int i = titleIdx; i >= 0; i--) stack.Children.RemoveAt(i);
+            foreach (var e in moved) headerContent.Children.Add(e);
+            if (headerContent.Children[^1] is TextBlock title) { title.Margin = new Thickness(0); title.FontWeight = FontWeights.Bold; }
+        }
+        var header = new Grid();
+        header.Children.Add(new Border { Background = Theme.HeaderGradient, BorderBrush = Theme.Inset, BorderThickness = new Thickness(0, 0, 0, 1) });
+        header.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top, Background = Theme.Highlight, Margin = new Thickness(1, 0, 1, 0) });
+        header.Children.Add(headerContent);
+        var column = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(header, Dock.Top);
+        column.Children.Add(header);
+        column.Children.Add(stack);
         var border = new Border
         {
-            // 1.8.3: Tarkov-style inspect frame: matte charcoal, 1px khaki-gray edge, square corners.
-            Background = Theme.Card, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1),
-            Child = stack, Width = baseWidth,
-            SnapsToDevicePixels = true, ClipToBounds = true, IsHitTestVisible = interactive,
+            Background = Theme.PanelGradient, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1),
+            Child = column, Width = baseWidth,
+            SnapsToDevicePixels = true, ClipToBounds = false, IsHitTestVisible = interactive,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, BlurRadius = 10, ShadowDepth = 2, Opacity = 0.65 },
         };
         TextOptions.SetTextFormattingMode(border, TextFormattingMode.Ideal);
         if (Math.Abs(scale - 1) > 0.001) border.LayoutTransform = new ScaleTransform(scale, scale);
@@ -248,10 +271,16 @@ public static class CardRenderer
 
     private static Border Pill(string text, Brush color) => new()
     {
-        BorderBrush = color, BorderThickness = new Thickness(1),
+        BorderBrush = color, BorderThickness = new Thickness(1), Background = PillBg(color),
         Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(0, 1, 5, 1),
         Child = new TextBlock { Text = text, FontSize = 8.5, FontWeight = FontWeights.Bold, Foreground = color, FontFamily = Theme.Font },
     };
+
+    private static Brush PillBg(Brush color)
+    {
+        if (color is SolidColorBrush sc) { var b = new SolidColorBrush(Color.FromArgb(0x26, sc.Color.R, sc.Color.G, sc.Color.B)); b.Freeze(); return b; }
+        return Brushes.Transparent;
+    }
 
     private static Border Sep() => new() { Height = 1, Background = Theme.Separator, Margin = new Thickness(0, 5, 0, 4) };
 }

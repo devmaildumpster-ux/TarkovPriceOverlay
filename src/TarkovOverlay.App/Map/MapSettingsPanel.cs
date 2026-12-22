@@ -23,7 +23,7 @@ public sealed class MapSettingsPanel : StackPanel
 
         // game folder
         p.Children.Add(Section("Game logs", true, "The game's Logs folder: map, raid start/end, PMC/Scav, quest updates."));
-        var gameBox = new TextBox { Text = s.EftInstallDir ?? "", Width = 470, Margin = new Thickness(0, 4, 4, 4), Background = Theme.Panel, Foreground = Theme.Text };
+        var gameBox = new TextBox { Text = s.EftInstallDir ?? "", Width = 470, Margin = new Thickness(0, 4, 4, 4), Background = Theme.Field, Foreground = Theme.Text };
         var detected = Ui.Text(f.Install is { } i ? $"Found: {i.LogsDir} (from {i.Source})" : "Not found yet. Leave empty to auto-detect (launcher settings, registry, Steam, running game), or pick the folder.", 11, Theme.Muted, wrap: true);
         p.Children.Add(Ui.Row(gameBox, Ui.Button("Browse…", (_, _) =>
         {
@@ -41,7 +41,7 @@ public sealed class MapSettingsPanel : StackPanel
 
         // screenshots
         p.Children.Add(Section("Position screenshots", tip: "Tarkov puts your position in each in-raid screenshot's file name; the map dot follows it."));
-        var shotBox = new TextBox { Text = s.ScreenshotsDir ?? "", Width = 470, Margin = new Thickness(0, 4, 4, 4), Background = Theme.Panel, Foreground = Theme.Text };
+        var shotBox = new TextBox { Text = s.ScreenshotsDir ?? "", Width = 470, Margin = new Thickness(0, 4, 4, 4), Background = Theme.Field, Foreground = Theme.Text };
         p.Children.Add(Ui.Row(shotBox, Ui.Button("Browse…", (_, _) =>
         {
             var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick Tarkov's Screenshots folder" };

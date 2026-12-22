@@ -24,7 +24,7 @@ internal static class Ui
 
     public static Border Panel(UIElement child, Thickness? margin = null) => new()
     {
-        Background = Theme.Panel, BorderBrush = Theme.Border, BorderThickness = new Thickness(1),
+        Background = Theme.PanelGradient, BorderBrush = Theme.Border, BorderThickness = new Thickness(1),
         Padding = new Thickness(8), Margin = margin ?? new Thickness(4), Child = child,
     };
 

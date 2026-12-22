@@ -13,8 +13,8 @@ public sealed class SquadWindow : Window
 {
     private static SquadWindow? _open;
     private readonly SquadService _s;
-    private readonly TextBox _name = new() { Width = 180, Margin = new Thickness(3), Background = Theme.Panel, Foreground = Theme.Text, MaxLength = 24 };
-    private readonly PasswordBox _invite = new() { Width = 360, Margin = new Thickness(3), Background = Theme.Panel, Foreground = Theme.Text,
+    private readonly TextBox _name = new() { Width = 180, Margin = new Thickness(3), Background = Theme.Field, Foreground = Theme.Text, MaxLength = 24 };
+    private readonly PasswordBox _invite = new() { Width = 360, Margin = new Thickness(3), Background = Theme.Field, Foreground = Theme.Text,
         ToolTip = "Paste the invite your squad host sent you (lootdesk-direct://… to pair once, or lootdesk-squad://… for one room). It's hidden because it contains a secret." };
     private readonly Button _pair, _join, _leave, _forget;
     private readonly CheckBox _show = new() { Content = "Show squadmates on the map", Foreground = Theme.Text, Margin = new Thickness(3, 6, 3, 3) };
@@ -34,7 +34,7 @@ public sealed class SquadWindow : Window
     {
         _s = s;
         Title = "Squad · Tarkov Price Overlay";
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         SizeToContent = SizeToContent.WidthAndHeight; ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 

@@ -21,9 +21,9 @@ public sealed class QuestsWindow : Window
 {
     private readonly MapFeature _f;
     private readonly ComboBox _mode = new() { Width = 130, Margin = new Thickness(2) };
-    private readonly TextBox _level = new() { Width = 44, Margin = new Thickness(2), Background = Theme.Panel, Foreground = Theme.Text, ToolTip = "Your PMC level (locks quests that need a higher level). Empty = ignore levels." };
+    private readonly TextBox _level = new() { Width = 44, Margin = new Thickness(2), Background = Theme.Field, Foreground = Theme.Text, ToolTip = "Your PMC level (locks quests that need a higher level). Empty = ignore levels." };
     private readonly ComboBox _faction = new() { Width = 80, Margin = new Thickness(2) };
-    private readonly TextBox _search = new() { Width = 200, Margin = new Thickness(2), Background = Theme.Panel, Foreground = Theme.Text };
+    private readonly TextBox _search = new() { Width = 200, Margin = new Thickness(2), Background = Theme.Field, Foreground = Theme.Text };
     private readonly ComboBox _trader = new() { Width = 130, Margin = new Thickness(2) };
     private readonly ComboBox _filter = new() { Width = 150, Margin = new Thickness(2) };
     private readonly ListView _list = new() { SelectionMode = SelectionMode.Extended, Background = Theme.Window, Foreground = Theme.Text, BorderBrush = Theme.CardEdge };
@@ -48,7 +48,7 @@ public sealed class QuestsWindow : Window
     {
         _f = f;
         Title = "Quests · Tarkov Price Overlay";
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         Width = 980; Height = 720; MinWidth = 720; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
@@ -332,7 +332,7 @@ public sealed class QuestsWindow : Window
         var domain = new ComboBox { Width = 150, Margin = new Thickness(2) };
         foreach (var d in TarkovOverlay.Maps.Quests.TarkovTracker.Domains) domain.Items.Add(d);
         domain.SelectedItem = s.TrackerDomain;
-        var token = new PasswordBox { Width = 260, Margin = new Thickness(2), Password = s.TrackerToken ?? "", Background = Theme.Panel, Foreground = Theme.Text, ToolTip = "API token with the \"Get progression\" permission (Settings → API tokens on the site)" };
+        var token = new PasswordBox { Width = 260, Margin = new Thickness(2), Password = s.TrackerToken ?? "", Background = Theme.Field, Foreground = Theme.Text, ToolTip = "API token with the \"Get progression\" permission (Settings → API tokens on the site)" };
         var auto = new CheckBox { Content = "Sync when the quest data loads", IsChecked = s.TrackerAutoSync, Foreground = Theme.Text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
         var result = Ui.Text(_f.TrackerStatus ?? "", 11, Theme.Muted, wrap: true);
         void SaveTracker()

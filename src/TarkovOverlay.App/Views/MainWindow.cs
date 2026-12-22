@@ -30,7 +30,7 @@ public sealed class MainWindow : Window
     private readonly HotkeyManager _hotkey;
     private readonly LookupController _lookup;
     private readonly TextBlock _modeBadge = Ui.Text("", 12, Theme.Window, FontWeights.Bold);
-    private readonly Border _modeBadgeBox = new() { Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, Background = Theme.Gold };
+    private readonly Border _modeBadgeBox = new() { Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(0, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Background = Theme.SilverGradient };
     private readonly TextBlock _hotkeyText = Ui.Text("", 12, Theme.Text, FontWeights.SemiBold);
     private readonly TextBlock _autoText = Ui.Text("", 12, Theme.Text);
     private readonly TextBlock _dataState = Ui.Text("", 12, Theme.Muted);
@@ -39,7 +39,7 @@ public sealed class MainWindow : Window
     private readonly Border _updateBar = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 0), Padding = new Thickness(8, 3, 6, 3), BorderThickness = new Thickness(1) };
     private readonly TextBlock _updateText = Ui.Text("", 12, Theme.Text, FontWeights.SemiBold);
     private bool _updateDismissed;
-    private readonly TextBox _search = new() { Margin = new Thickness(0, 0, 0, 6), FontSize = 13, ToolTip = "Search by name or shorthand" };
+    private readonly TextBox _search = new() { FontSize = 13, ToolTip = "Search by name or shorthand" };
     private readonly TextBlock _resultsHeader = Ui.SectionLabel("Results");
     private readonly ListBox _results = new() { MinHeight = 160 };
     private readonly ListBox _tracked = new() { MinHeight = 120 };
@@ -65,7 +65,7 @@ public sealed class MainWindow : Window
         _s = services; _hotkey = hotkey; _lookup = lookup; _card = card; _auto = auto; _shell = shell;
         Title = "Tarkov Price Overlay";
         Width = 1040; Height = 760; MinWidth = 820; MinHeight = 560;
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         // 1.8.1: ignore a saved position that is off every monitor (e.g. -32000,-32000 saved when closed while minimized).
         if (WindowPlacementUi.CanRestore(_s.Settings.MainLeft, _s.Settings.MainTop, Width, Height))
         { Left = _s.Settings.MainLeft!.Value; Top = _s.Settings.MainTop!.Value; WindowStartupLocation = WindowStartupLocation.Manual; }
@@ -278,32 +278,35 @@ public sealed class MainWindow : Window
     public void OpenSettings(SettingsTab tab = SettingsTab.Overlay) => SettingsWindow.Open(tab, this);
 
     // ---------------- layout ----------------
+    private readonly Grid _body = new();
+    private readonly Dictionary<string, EftTab> _mainTabs = new();
+    private UIElement? _itemsPage;
+    private UIElement? _mapPage;
+    private string _mainTab = "items";
+
+    /// <summary>Currently shown main tab: items, map, quests, ammo or settings.</summary>
+    public string CurrentMainTab => _mainTab;
+
     private UIElement BuildLayout()
     {
-        var root = new DockPanel { Margin = new Thickness(8) };
-
-        var header = BuildHeader();
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
-
         // Left: search, results, tracked
-        var left = new DockPanel { Width = 360 };
+        var left = new DockPanel();
         var searchBox = new StackPanel();
-        
-        searchBox.Children.Add(_search);
+        searchBox.Children.Add(EftChrome.SearchField(_search, "Search by name or shorthand"));
         searchBox.Children.Add(_resultsHeader);
+        _resultsHeader.Margin = new Thickness(2, 0, 0, 4);
         DockPanel.SetDock(searchBox, Dock.Top);
         left.Children.Add(searchBox);
         var trackedBox = new StackPanel();
-        trackedBox.Children.Add(Ui.SectionLabel("Tracked requirements"));
+        var trackedLabel = Ui.SectionLabel("Tracked requirements");
+        trackedLabel.Margin = new Thickness(2, 8, 0, 4);
+        trackedBox.Children.Add(trackedLabel);
         trackedBox.Children.Add(_tracked);
         _tracked.MaxHeight = 220;
         DockPanel.SetDock(trackedBox, Dock.Bottom);
         left.Children.Add(trackedBox);
         left.Children.Add(_results);
-        DockPanel.SetDock(left, Dock.Left);
-        var leftPanel = Ui.Panel(left);
-        root.Children.Add(leftPanel);
+        var leftPanel = EftChrome.Frame(left, "Item search", new Thickness(0, 0, 8, 0));
 
         // Right: detail + diagnostics
         var right = new DockPanel();
@@ -315,57 +318,121 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(diag, Dock.Bottom);
         right.Children.Add(diag);
         _detail.Children.Add(Ui.Text("Search for an item, or press the shortcut over a Tarkov tooltip.", 12, Theme.Muted, wrap: true));
-        right.Children.Add(new ScrollViewer { Content = _detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(4) });
-        var rightPanel = Ui.Panel(right);
-        root.Children.Add(rightPanel);
-        // 1.1: the map has the first column (see Map/MainMapLayout.cs); 1.1.4: the whole column, settings moved out
+        _detail.HorizontalAlignment = HorizontalAlignment.Left;
+        right.Children.Add(new ScrollViewer { Content = _detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(6, 4, 4, 4) });
+        var rightPanel = EftChrome.Frame(right, "Item details", new Thickness(0));
+
+        var items = new Grid();
+        items.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(400), MinWidth = 300 });
+        items.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 320 });
+        Grid.SetColumn(leftPanel, 0); items.Children.Add(leftPanel);
+        Grid.SetColumn(rightPanel, 1); items.Children.Add(rightPanel);
+        _itemsPage = items;
+        _body.Children.Add(items);
+
         if (Map.MapFeature.Instance is { } map)
         {
-            root.Children.Clear();
-            var outer = new DockPanel();
-            header.Margin = new Thickness(8, 8, 8, 0);
-            DockPanel.SetDock(header, Dock.Top);
-            outer.Children.Add(header);
-            outer.Children.Add(Map.MainMapLayout.Build(map, leftPanel, rightPanel));
-            return outer;
+            _mapPage = Map.MainMapLayout.Build(map);
+            _mapPage.Visibility = Visibility.Collapsed;
+            _body.Children.Add(_mapPage);
         }
-        return root;
+
+        var outer = new DockPanel();
+        var top = BuildTopBar();
+        DockPanel.SetDock(top, Dock.Top);
+        outer.Children.Add(top);
+        _body.Margin = new Thickness(8, 8, 8, 8);
+        outer.Children.Add(_body);
+        outer.Background = Theme.WindowGradient;
+        ShowMainTab("items");
+        return outer;
     }
 
-    /// <summary>One slim row: [PvP] Shortcut ` · Auto-hover on (350 ms) · prices …   [Refresh prices] [Settings…]</summary>
-    private FrameworkElement BuildHeader()
+    /// <summary>
+    /// Switch the main window tab. ITEMS and MAP swap the body; QUESTS, AMMO and SETTINGS open their windows
+    /// (the same windows the old buttons, the map's More menu and the hotkeys open) and keep the current page.
+    /// </summary>
+    public void ShowMainTab(string tab)
+    {
+        if (tab == "quests") { Map.MapFeature.Instance?.OpenQuests(); SyncTabHighlight(); return; }
+        if (tab == "ammo") { OpenAmmoChart(); SyncTabHighlight(); return; }
+        if (tab == "settings") { OpenSettings(); SyncTabHighlight(); return; }
+        if (tab == "map" && _mapPage == null) tab = "items";
+        _mainTab = tab;
+        if (_itemsPage != null) _itemsPage.Visibility = tab == "items" ? Visibility.Visible : Visibility.Collapsed;
+        if (_mapPage != null) _mapPage.Visibility = tab == "map" ? Visibility.Visible : Visibility.Collapsed;
+        SyncTabHighlight();
+    }
+
+    private void SyncTabHighlight()
+    {
+        foreach (var (k, t) in _mainTabs) t.IsActive = k == _mainTab;
+    }
+
+    private void OpenAmmoChart()
+    {
+        var snap = _s.Catalog.Context?.Snapshot;
+        var round = _s.LastItem != null && snap != null ? TarkovOverlay.Core.Ammo.AmmoChart.RoundOf(_s.LastItem, snap) : null;
+        AmmoChartWindow.Open(_s, this, round?.Ammo?.Caliber, round?.Id, fromHotkey: false);
+    }
+
+    /// <summary>
+    /// EFT-style top chrome: angled trapezoid tabs (Items · Map · Quests · Ammo · Settings) on the left,
+    /// metallic utility buttons and the status strip (mode, shortcut, auto-hover, prices) on the right.
+    /// </summary>
+    private FrameworkElement BuildTopBar()
     {
         var bar = new DockPanel { LastChildFill = true };
+
         var buttons = Ui.Row(
-            Ui.Button("? Controls", (_, _) => ControlsWindow.Open(_s, this), "Every hotkey, mouse control and button, with your current keys"),
-            Ui.Button("Ammo…", (_, _) =>
-            {
-                var snap = _s.Catalog.Context?.Snapshot;
-                var round = _s.LastItem != null && snap != null ? TarkovOverlay.Core.Ammo.AmmoChart.RoundOf(_s.LastItem, snap) : null;
-                AmmoChartWindow.Open(_s, this, round?.Ammo?.Caliber, round?.Id, fromHotkey: false);
-            }, "Compare every ammo type of a caliber (penetration, damage, armor classes, this mode's prices). Shortcut: " + _s.Settings.EffectiveAmmoChartHotkey),
-            Ui.Button("Refresh prices", async (_, _) => await _s.Catalog.RefreshNowAsync(), "Download fresh prices now"),
-            Ui.Button("Settings…", (_, _) => OpenSettings(), "Shortcut, game mode, card size and dismiss rules, auto-read timing, map & screenshots, troubleshooting"));
+            EftChrome.IconButton(EftChrome.IconControls, "Controls", (_, _) => ControlsWindow.Open(_s, this), "Every hotkey, mouse control and button, with your current keys"),
+            EftChrome.IconButton(EftChrome.IconRefresh, "", async (_, _) => await _s.Catalog.RefreshNowAsync(), "Refresh prices: download fresh prices now"));
+        buttons.VerticalAlignment = VerticalAlignment.Center;
+        buttons.Margin = new Thickness(6, 0, 0, 0);
         DockPanel.SetDock(buttons, Dock.Right);
         bar.Children.Add(buttons);
+
         _modeBadgeBox.Child = _modeBadge;
         _modeBadgeBox.Cursor = System.Windows.Input.Cursors.Hand;
         _modeBadgeBox.ToolTip = "Game mode for prices, cards and the map — change it in Settings…";
         _modeBadgeBox.MouseLeftButtonUp += (_, _) => OpenSettings();
-        var info = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        info.Children.Add(_modeBadgeBox);
-        info.Children.Add(Ui.Text("SHORTCUT ", 11, Theme.Dim));
-        info.Children.Add(_hotkeyText);
-        info.Children.Add(Ui.Text("   ·   ", 12, Theme.Muted));
+        _modeBadge.FontSize = 11.5;
+        var info = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         info.Children.Add(_autoText);
-        info.Children.Add(Ui.Text("   ·   ", 12, Theme.Muted));
+        info.Children.Add(Ui.Text("   ·   ", 12, Theme.Dim));
         info.Children.Add(_dataState);
+        info.Children.Add(Ui.Text("   ·   ", 12, Theme.Dim));
+        info.Children.Add(Ui.Text("SHORTCUT ", 10.5, Theme.Dim));
+        info.Children.Add(_hotkeyText);
+        info.Children.Add(new Border { Width = 8 });
+        info.Children.Add(_modeBadgeBox);
         var col = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         col.Children.Add(info);
         col.Children.Add(_warn);
-        col.Children.Add(BuildUpdateBar());
         bar.Children.Add(col);
-        return new Border { Background = Theme.Panel, BorderBrush = Theme.Border, BorderThickness = new Thickness(1), Padding = new Thickness(10, 5, 6, 5), Margin = new Thickness(0, 0, 0, 6), Child = bar };
+
+        var tabs = new EftTabStrip { Margin = new Thickness(10, 6, 0, 0) };
+        _mainTabs["items"] = tabs.Add("Items", EftChrome.IconItems, "Flea and trader prices: search, results, tracked requirements and item details", () => ShowMainTab("items"));
+        if (Map.MapFeature.Instance != null)
+            _mainTabs["map"] = tabs.Add("Map", EftChrome.IconMap, "The 2D map: extracts, quests, loot, your position and squad", () => ShowMainTab("map"));
+        if (Map.MapFeature.Instance != null)
+            _mainTabs["quests"] = tabs.Add("Quests", EftChrome.IconQuests, "Quest tracker: pick the quests shown on the map", () => ShowMainTab("quests"));
+        _mainTabs["ammo"] = tabs.Add("Ammo", EftChrome.IconAmmo, "Compare every ammo type of a caliber (penetration, damage, armor classes, this mode's prices). Shortcut: " + _s.Settings.EffectiveAmmoChartHotkey, () => ShowMainTab("ammo"));
+        _mainTabs["settings"] = tabs.Add("Settings", EftChrome.IconSettings, "Shortcut, game mode, card size and dismiss rules, auto-read timing, map & screenshots, troubleshooting", () => ShowMainTab("settings"));
+        DockPanel.SetDock(tabs, Dock.Left);
+        bar.Children.Insert(0, tabs);
+
+        var stack = new DockPanel { LastChildFill = true };
+        var update = BuildUpdateBar();
+        update.Margin = new Thickness(8, 6, 8, 0);
+        DockPanel.SetDock(update, Dock.Bottom);
+        stack.Children.Add(update);
+        stack.Children.Add(bar);
+        return new Border
+        {
+            Background = Theme.HeaderGradient, BorderBrush = Theme.Inset, BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = stack, Padding = new Thickness(0, 0, 8, 0),
+        };
     }
 
 
@@ -392,7 +459,9 @@ public sealed class MainWindow : Window
     {
         var gm = GameMode.FromId(_s.Settings.ModeId);
         _modeBadge.Text = gm.ShortCue;
-        _modeBadgeBox.Background = gm.Id == GameMode.Regular.Id ? Theme.Accent : Theme.Squad;
+        // 1.8.3: silver pill for PvP, steel-blue for PvE, dark bold text.
+        _modeBadgeBox.Background = gm.Id == GameMode.Regular.Id ? Theme.SilverGradient : Theme.Squad;
+        _modeBadge.Foreground = gm.Id == GameMode.Regular.Id ? Theme.OnSilver : Theme.Window;
         _modeBadgeBox.ToolTip = $"{gm.DisplayName} — prices, cards and the map use this mode. Change it in Settings…";
     }
 

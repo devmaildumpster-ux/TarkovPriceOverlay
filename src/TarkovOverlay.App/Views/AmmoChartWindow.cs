@@ -77,7 +77,7 @@ public sealed class AmmoChartWindow : Window
         _s = s; _highlightId = highlightId;
         Title = "Ammo chart";
         Width = 1120; Height = 640; MinWidth = 860; MinHeight = 420;
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Theme.Window };
         Content = Build();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
@@ -319,7 +319,7 @@ public sealed class AmmoChartWindow : Window
         var border = new Border
         {
             Child = g, Padding = new Thickness(4, 1, 4, 1), Tag = r.Item.Id,
-            Background = highlight ? new SolidColorBrush(Color.FromArgb(0x40, 0x9A, 0x88, 0x66)) : Brushes.Transparent,
+            Background = highlight ? new SolidColorBrush(Color.FromArgb(0x48, 0x5E, 0x6C, 0x7A)) : Brushes.Transparent,
             BorderBrush = highlight ? Theme.Gold : Theme.Separator,
             BorderThickness = new Thickness(0, 0, 0, 1),
         };

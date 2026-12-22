@@ -44,7 +44,7 @@ public sealed class ControlsWindow : Window
         _s = s;
         Title = ControlsHelp.Title + " — Tarkov Price Overlay";
         Width = 780; Height = 820; MinWidth = 560; MinHeight = 400;
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         var root = new DockPanel();
         var top = new StackPanel { Margin = new Thickness(16, 18, 16, 8) };
@@ -62,7 +62,7 @@ public sealed class ControlsWindow : Window
         root.Children.Add(bottom);
         root.Children.Add(new Border
         {
-            BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Background = Theme.Panel, Margin = new Thickness(12, 4, 12, 0),
+            BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Background = Theme.PanelGradient, Margin = new Thickness(12, 4, 12, 0),
             Child = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(14, 6, 14, 10) },
         });
         Content = root;

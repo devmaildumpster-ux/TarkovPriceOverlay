@@ -33,7 +33,7 @@ public sealed class SettingsWindow : Window
 
     private readonly SettingsHost _h;
     private readonly ContentControl _body = new();
-    private readonly Dictionary<SettingsTab, (Border Tab, UIElement Page)> _tabs = new();
+    private readonly Dictionary<SettingsTab, (EftTab Tab, UIElement Page)> _tabs = new();
     private readonly TextBlock _hotkeyText = Ui.Text("", 12, Theme.Text, FontWeights.SemiBold);
     private readonly TextBlock _dataState = Ui.Text("", 11.5, Theme.Muted, wrap: true);
     private readonly TextBlock _ocrState = Ui.Text("", 11, Theme.Muted, wrap: true);
@@ -58,12 +58,12 @@ public sealed class SettingsWindow : Window
     {
         _h = host;
         Title = "Settings — Tarkov Price Overlay";
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         Width = 720; Height = 640; MinWidth = 560; MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
 
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(10, 10, 10, 0) };
+        var strip = new EftTabStrip { Margin = new Thickness(12, 10, 10, 0) };
         AddTab(strip, SettingsTab.Overlay, "Overlay & Card", OverlayPage());
         if (Map.MapFeature.Instance is { } f)
         {
@@ -91,7 +91,7 @@ public sealed class SettingsWindow : Window
         DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
         root.Children.Add(new Border
         {
-            BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Background = Theme.Panel, Margin = new Thickness(10, 0, 10, 0),
+            BorderBrush = Theme.Border, BorderThickness = new Thickness(1), Background = Theme.PanelGradient, Margin = new Thickness(10, 0, 10, 0),
             Child = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(14, 10, 14, 10) },
         });
         Content = root;
@@ -109,24 +109,15 @@ public sealed class SettingsWindow : Window
     {
         if (!_tabs.ContainsKey(tab)) tab = SettingsTab.Overlay;
         CurrentTab = tab;
-        foreach (var (k, v) in _tabs)
-        {
-            bool on = k == tab;
-            v.Tab.Background = on ? Theme.Surface : Theme.Window;
-            v.Tab.BorderBrush = on ? Theme.Gold : Theme.Window;
-            ((TextBlock)v.Tab.Child).Foreground = on ? Theme.Text : Theme.Secondary;
-        }
+        foreach (var (k, v) in _tabs) v.Tab.IsActive = k == tab;
         _body.Content = _tabs[tab].Page;
     }
 
     private void AddTab(StackPanel strip, SettingsTab key, string label, UIElement page)
     {
-        var t = new Border
-        {
-            Child = Ui.Text(label.ToUpperInvariant(), 13, Theme.Secondary, FontWeights.SemiBold), Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(0, 0, 2, -1),
-            BorderThickness = new Thickness(1, 1, 1, 2), Cursor = Cursors.Hand,
-        };
-        t.MouseLeftButtonUp += (_, _) => Select(key);
+        var icon = key switch { SettingsTab.Map => EftChrome.IconMap, SettingsTab.Troubleshooting => EftChrome.IconControls, _ => EftChrome.IconSettings };
+        var t = new EftTab(label, icon);
+        t.Clicked += () => Select(key);
         strip.Children.Add(t);
         _tabs[key] = (t, page);
     }

@@ -19,7 +19,7 @@ public sealed class MapPopoutWindow : Window
     {
         _f = f; _panel = panel;
         Title = "Tarkov Price Overlay · Map";
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         var s = f.Settings;
         Width = s.PopWidth is >= 400 and <= 20000 ? s.PopWidth.Value : 1100;
         Height = s.PopHeight is >= 300 and <= 20000 ? s.PopHeight.Value : 800;

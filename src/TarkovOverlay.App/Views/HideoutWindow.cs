@@ -33,7 +33,7 @@ public sealed class HideoutWindow : Window
     {
         _s = s;
         Title = "Hideout — Tarkov Price Overlay";
-        Background = Theme.Window; Foreground = Theme.Text; FontFamily = Theme.Font;
+        Background = Theme.WindowGradient; Foreground = Theme.Text; FontFamily = Theme.Font;
         Width = 560; Height = 720; MinWidth = 420; MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         foreach (var m in GameMode.All) _mode.Items.Add(m);
@@ -55,7 +55,7 @@ public sealed class HideoutWindow : Window
         root.Children.Add(top);
         root.Children.Add(new Border
         {
-            BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Background = Theme.Panel, Margin = new Thickness(10, 4, 10, 10),
+            BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Background = Theme.PanelGradient, Margin = new Thickness(10, 4, 10, 10),
             Child = new ScrollViewer { Content = _rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8) },
         });
         Content = root;
