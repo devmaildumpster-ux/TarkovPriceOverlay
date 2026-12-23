@@ -69,6 +69,8 @@ public sealed class AppSettings
     public bool CardShowFleaNet { get; set; } = true;
     /// <summary>Show the Flea price trend against about 48h ago on the card and item details (default on).</summary>
     public bool CardShowTrend { get; set; } = true;
+    /// <summary>1.9.0-beta.1: poe.ninja-style 7-day price sparkline under the Flea row on the hover card.</summary>
+    public bool CardShowSparkline { get; set; } = true;
     public bool CardShowTrader { get; set; } = true;
     public bool CardShowBuyBack { get; set; } = true;
     public bool CardShowPerSlot { get; set; } = true;

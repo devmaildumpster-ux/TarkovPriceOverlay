@@ -56,6 +56,7 @@ public static class Program
         };
         services = new AppServices();
         var card = new CursorCardWindow();
+        new Overlay.CardSparklineLoader(card, services).Attach(); // 1.9.0-beta.1: 7-day sparkline on the hover card
         var hotkey = new HotkeyManager();
         var lookup = new LookupController(services.Catalog, services.Recognizer, card, () => services.Settings, () => services.Tracker, Dispatcher.CurrentDispatcher, services.StackReader, services.OfferReader, services.IconReader, services.IconImages);
         hotkey.Pressed += lookup.Trigger;

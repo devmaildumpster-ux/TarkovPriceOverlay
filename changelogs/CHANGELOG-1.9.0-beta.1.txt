@@ -1,0 +1,19 @@
+Tarkov Price Overlay 1.9.0-beta.1 (BETA)
+
+This is a beta prerelease for testing. It is only offered to copies whose Release channel is set to
+"Beta (prereleases)" (Settings… › Troubleshooting › Updates). Stable copies stay on 1.8.4.
+
+NEW: 7-DAY PRICE SPARKLINE ON THE HOVER CARD
+- The hover card now shows a small poe.ninja-style chart of the item's Flea price over the last 7 days,
+  on its own line directly under the "Flea 24h avg" row, with the 7-day change next to it
+  (for example "+14% 7d" or "-8.4% 7d").
+- The line is green when the price rose over the week, red when it fell, and grey when it stayed
+  within 1%. A faint shaded area sits under the line, and a dot marks the latest price.
+- The card appears just as fast as before: a line for the chart is reserved when the card opens, so the
+  chart can be drawn in once it loads without the card changing size or moving.
+- Price history is kept in memory for 25 minutes per item and game mode, so hovering the same item
+  again shows the chart right away without another request to tarkov.dev. Several cards for the same
+  item share one request. If the card closes before the history arrives, the chart is simply not drawn.
+- Items that can't be sold on the Flea, items without at least 2 price points in the last 7 days, and
+  times when tarkov.dev is down show no chart. A price that didn't change at all draws a flat line.
+- Turn it off in Settings… › Overlay & Card › Card fields: "7-day price sparkline on hover card" (on by default).

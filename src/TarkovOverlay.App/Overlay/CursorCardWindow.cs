@@ -9,6 +9,7 @@ using TarkovOverlay.App.Services;
 using TarkovOverlay.Core.Detection;
 using TarkovOverlay.Core.Geometry;
 using TarkovOverlay.Core.Presentation;
+using TarkovOverlay.Core.Economics;
 using static TarkovOverlay.App.Native.NativeMethods;
 
 namespace TarkovOverlay.App.Overlay;
@@ -93,7 +94,8 @@ public sealed class CursorCardWindow : Window
     {
         _key = key;
         var monitor = Desktop.MonitorAt(origin.X, origin.Y);
-        var content = CardRenderer.Build(model, 1.0);
+        ShowGeneration++;
+        var content = CardRenderer.Build(model, 1.0, sparklineSlot: SparklineSlot);
         content.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var dip = content.DesiredSize;
         var place = CardPlacement.Place(origin.X, origin.Y, dip.Width * userScale, dip.Height * userScale, monitor);
@@ -118,6 +120,9 @@ public sealed class CursorCardWindow : Window
         _topmostTicks = 0;
         _poll.Stop(); _poll.Start();
 
+        try { CardShown?.Invoke(model, ShowGeneration); }
+        catch (Exception ex) { Log.Write("card shown hook failed: " + ex.Message); }
+
         var fg = ForegroundInfo(monitor);
         LastForegroundWasFullscreen = fg.Fullscreen;
         GetWindowRect(_hwnd, out var actual);
@@ -125,6 +130,26 @@ public sealed class CursorCardWindow : Window
                   $"content {dip.Width:0}x{dip.Height:0} DIP × {userScale} fit {place.FitScale:0.##} · physical {R(place.Bounds)} DIP [{Left:0.#},{Top:0.#} {Width:0.#}x{Height:0.#}] · " +
                   $"actual [{actual.Left},{actual.Top} {actual.Right - actual.Left}x{actual.Bottom - actual.Top}] visible {IsWindowVisible(_hwnd)} · " +
                   $"dismissOnMove {dismissOnMove} tol {_tolerancePx}px timeout {_timeout.TotalSeconds:0}s · foreground {fg.Text}");
+    }
+
+    /// <summary>1.9.0-beta.1: raised on the UI thread after a card is shown (model, generation).</summary>
+    public event Action<CardModel, int>? CardShown;
+
+    /// <summary>1.9.0-beta.1: when set, cards with a priced Flea row reserve a line for the 7-day sparkline.</summary>
+    public Func<bool>? WantsSparkline { get; set; }
+    private bool SparklineSlot => WantsSparkline?.Invoke() ?? false;
+
+    /// <summary>1.9.0-beta.1: generation of the card on screen; changes every time a card is shown or hidden.</summary>
+    public int ShowGeneration { get; private set; }
+
+    /// <summary>
+    /// 1.9.0-beta.1: draws a 7-day sparkline that finished loading into the card shown as generation <paramref name="generation"/>.
+    /// Ignored if the card was replaced or hidden meanwhile. The slot was reserved when the card appeared, so nothing moves.
+    /// </summary>
+    public bool UpdateSparkline(int generation, SparklineData? data)
+    {
+        if (!IsVisible || generation != ShowGeneration || Content is not DependencyObject root) return false;
+        return CardRenderer.SetSparkline(root, data);
     }
 
     private void Tick()
@@ -149,6 +174,7 @@ public sealed class CursorCardWindow : Window
     public void HideCard(string reason = "hidden")
     {
         _poll.Stop();
+        ShowGeneration++;
         if (IsVisible)
         {
             Hide();

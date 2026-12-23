@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using TarkovOverlay.Core.Presentation;
+using TarkovOverlay.Core.Economics;
 
 namespace TarkovOverlay.App.Overlay;
 
@@ -32,7 +33,11 @@ public static class CardRenderer
         }
     }
 
-    public static FrameworkElement Build(CardModel m, double scale, bool interactive = false, double? width = null)
+    /// <summary>1.9.0-beta.1: Tag of the sparkline slot, so a history that arrives later can be drawn in place.</summary>
+    public const string SparklineSlotTag = "sparkline-slot";
+    public const double SparkWidth = 84, SparkHeight = 20;
+
+    public static FrameworkElement Build(CardModel m, double scale, bool interactive = false, double? width = null, bool sparklineSlot = false)
     {
         var stack = new StackPanel { Margin = new Thickness(9, 7, 9, 8) };
 
@@ -62,7 +67,21 @@ public static class CardRenderer
         if (m.Rows.Count > 0)
         {
             stack.Children.Add(Sep());
-            foreach (var r in m.Rows) stack.Children.Add(Row(r));
+            foreach (var r in m.Rows)
+            {
+                stack.Children.Add(Row(r));
+                // 1.9.0-beta.1: the 7-day sparkline gets its own fixed-height line right under the Flea row,
+                // reserved from the start so a later update never resizes (or moves) the visible card.
+                if (sparklineSlot && r.Label.StartsWith("Flea", StringComparison.Ordinal) && r.Value != "Unavailable")
+                {
+                    stack.Children.Add(new Border
+                    {
+                        Tag = SparklineSlotTag, Height = SparkHeight + 2, Margin = new Thickness(0, 1, 0, 1),
+                        HorizontalAlignment = HorizontalAlignment.Left, Child = null,
+                    });
+                    sparklineSlot = false;
+                }
+            }
         }
         if (m.Facts.Count > 0)
         {
@@ -305,4 +324,71 @@ public static class CardRenderer
     }
 
     private static Border Sep() => new() { Height = 1, Background = Theme.Separator, Margin = new Thickness(0, 5, 0, 4) };
+
+    /// <summary>Draws the sparkline into the reserved slot of an already built card. Returns false if the card has no slot.</summary>
+    public static bool SetSparkline(DependencyObject root, SparklineData? data)
+    {
+        var slot = FindSlot(root);
+        if (slot == null) return false;
+        if (data == null) { slot.Child = null; return true; }
+        var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var caption = Label("7d", 8.5, Theme.Muted, FontWeights.SemiBold, margin: new Thickness(0, 0, 5, 0));
+        caption.VerticalAlignment = VerticalAlignment.Center;
+        line.Children.Add(caption);
+        line.Children.Add(Sparkline(data));
+        var change = Label(data.ChangeText, 9, SparkBrush(data.Direction), FontWeights.SemiBold, margin: new Thickness(6, 0, 0, 0));
+        change.VerticalAlignment = VerticalAlignment.Center;
+        line.Children.Add(change);
+        slot.Child = line;
+        return true;
+    }
+
+    private static Border? FindSlot(DependencyObject d)
+    {
+        if (d is Border b && Equals(b.Tag, SparklineSlotTag)) return b;
+        if (d is Panel p) foreach (var c in p.Children) if (c is DependencyObject cd && FindSlot(cd) is { } f2) return f2;
+        if (d is Decorator dec && dec.Child is { } ch && FindSlot(ch) is { } f3) return f3;
+        if (d is ContentControl cc && cc.Content is DependencyObject co && FindSlot(co) is { } f4) return f4;
+        return null;
+    }
+
+    public static SolidColorBrush SparkBrush(SparkDirection d) => d switch
+    {
+        SparkDirection.Up => Theme.Green,
+        SparkDirection.Down => Theme.Danger,
+        _ => Theme.Muted,
+    };
+
+    /// <summary>Fixed-size chart inside a Canvas: it never measures its children, so redraws can't start a layout loop.</summary>
+    public static Canvas Sparkline(SparklineData data)
+    {
+        const double w = SparkWidth, h = SparkHeight, pad = 2;
+        var canvas = new Canvas { Width = w, Height = h, IsHitTestVisible = false, ClipToBounds = true };
+        var brush = SparkBrush(data.Direction);
+        var pts = data.Points.Select(p => new Point(pad + p.X * (w - 2 * pad), pad + p.Y * (h - 2 * pad))).ToList();
+        if (pts.Count < 2) return canvas;
+        var fill = new StreamGeometry();
+        using (var g = fill.Open())
+        {
+            g.BeginFigure(new Point(pts[0].X, h - pad), true, true);
+            foreach (var p in pts) g.LineTo(p, false, false);
+            g.LineTo(new Point(pts[^1].X, h - pad), false, false);
+        }
+        fill.Freeze();
+        var shade = new LinearGradientBrush(Color.FromArgb(0x66, brush.Color.R, brush.Color.G, brush.Color.B), Color.FromArgb(0x00, brush.Color.R, brush.Color.G, brush.Color.B), 90);
+        shade.Freeze();
+        canvas.Children.Add(new System.Windows.Shapes.Path { Data = fill, Fill = shade, IsHitTestVisible = false });
+        var stroke = new StreamGeometry();
+        using (var g = stroke.Open())
+        {
+            g.BeginFigure(pts[0], false, false);
+            for (int i = 1; i < pts.Count; i++) g.LineTo(pts[i], true, true);
+        }
+        stroke.Freeze();
+        canvas.Children.Add(new System.Windows.Shapes.Path { Data = stroke, Stroke = brush, StrokeThickness = 1.25, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false });
+        var dot = new System.Windows.Shapes.Ellipse { Width = 3.5, Height = 3.5, Fill = brush, IsHitTestVisible = false };
+        Canvas.SetLeft(dot, pts[^1].X - 1.75); Canvas.SetTop(dot, pts[^1].Y - 1.75);
+        canvas.Children.Add(dot);
+        return canvas;
+    }
 }

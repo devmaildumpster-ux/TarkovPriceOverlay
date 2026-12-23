@@ -196,6 +196,7 @@ public sealed class SettingsWindow : Window
             ("Flea price", () => s.CardShowFlea, v => s.CardShowFlea = v),
             ("Flea net after fee", () => s.CardShowFleaNet, v => s.CardShowFleaNet = v),
             ("Flea price trend (vs 48h)", () => s.CardShowTrend, v => s.CardShowTrend = v),
+            ("7-day price sparkline on hover card", () => s.CardShowSparkline, v => s.CardShowSparkline = v),
             ("Best trader", () => s.CardShowTrader, v => s.CardShowTrader = v),
             ("Buy-back price", () => s.CardShowBuyBack, v => s.CardShowBuyBack = v),
             ("Price per slot", () => s.CardShowPerSlot, v => s.CardShowPerSlot = v),

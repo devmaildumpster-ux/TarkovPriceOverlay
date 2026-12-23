@@ -1,15 +1,24 @@
-Tarkov Price Overlay 1.8.4 (applies over 1.0.0 – 1.8.3, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.1 BETA (applies over 1.0.0 – 1.8.4, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.8.4.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.1.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
-3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.8.4.0).
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.1 (BETA)
+- This is a beta prerelease. Only copies with Release channel set to "Beta (prereleases)" are offered it.
+- New: the hover card shows a small poe.ninja-style chart of the item's Flea price over the last 7 days,
+  under the "Flea 24h avg" row, with the 7-day change next to it (e.g. "+14% 7d"). Green means up,
+  red means down, grey means roughly flat.
+- The card appears as fast as before; the chart is filled in once the history loads, without the card
+  moving. History is cached for 25 minutes, so repeat hovers show it right away.
+- Turn it off in Settings… › Overlay & Card › Card fields: "7-day price sparkline on hover card".
 
 NEW IN 1.8.4
 - Fixed: in 1.8.3 the hover card stopped appearing when you rested the mouse on an item. The new
@@ -22,7 +31,7 @@ NEW IN 1.8.4
   Switching back to Stable offers the latest stable release, even if it is older than your beta.
 
 ALSO
-- Includes everything from 1.0.1–1.8.3 (the 1.8.3 Tarkov-style look, Flea price trend and squad elevation on the map, compass mouse tracking and smooth redraws, slashed-zero item
+- Includes everything from 1.0.1–1.8.4 (the 1.8.3 Tarkov-style look, Flea price trend and squad elevation on the map, compass mouse tracking and smooth redraws, slashed-zero item
   matching, main window no longer opens off-screen after closing while minimized, squad location sharing
   and squadmate pips on the compass, compass north matching the map, map dropdown manual pick, lookup
   crash fix, picture card and tooltip overlap fix, Bosses, Snipers and Locks layers, richer item cards,
