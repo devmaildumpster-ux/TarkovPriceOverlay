@@ -32,6 +32,7 @@ public sealed class ItemIconCache : IItemIconSource, IDisposable
     {
         _dir = cacheDir;
         Directory.CreateDirectory(_dir);
+        PatchCache.RetireFiles(_dir, Path.Combine(_dir, "icons-" + PatchCache.Id + ".txt"), "*.img", "*.ppm");
         if (http != null)
         {
             _http = http;
@@ -108,13 +109,19 @@ public sealed class ItemIconCache : IItemIconSource, IDisposable
     {
         // Disk first (PNG/WebP bytes or a PPM seed) so we stay offline after the first success.
         var bin = PathFor(item.Id);
+        RgbImage? outdated = null;
         if (File.Exists(bin))
         {
             try
             {
+                bool old = PatchCache.IsRetired(bin);
                 var bytes = await File.ReadAllBytesAsync(bin, ct).ConfigureAwait(false);
                 var decoded = IconImageCodec.TryDecode(bytes);
-                if (decoded != null) return decoded;
+                if (decoded != null)
+                {
+                    if (!old) return decoded;
+                    outdated = decoded;
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
             { /* fall through to PPM / network */ }
@@ -124,14 +131,17 @@ public sealed class ItemIconCache : IItemIconSource, IDisposable
         {
             try
             {
+                bool old = PatchCache.IsRetired(ppm);
                 await using var fs = File.OpenRead(ppm);
-                return Ppm.Read(fs);
+                var seeded = Ppm.Read(fs);
+                if (!old) return seeded;
+                outdated ??= seeded;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
             { /* fall through */ }
         }
 
-        if (!_network || _http == null) return null;
+        if (!_network || _http == null) return outdated;
         foreach (var url in Urls(item))
         {
             ct.ThrowIfCancellationRequested();
@@ -158,7 +168,7 @@ public sealed class ItemIconCache : IItemIconSource, IDisposable
                 continue;
             }
         }
-        return null;
+        return outdated;
     }
 
     private static IEnumerable<string> Urls(CatalogItem item)

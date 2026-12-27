@@ -28,6 +28,7 @@ public sealed class CardModel
     /// <summary>1.2.5: data-source notice ("tarkov.dev down · prices from 1 h ago"); the prices still show.</summary>
     public string? Notice { get; init; }
     public string? ItemId { get; init; }
+    public string? FleaCurrency { get; init; }
     public IReadOnlyList<CardRow> Rows { get; init; } = Array.Empty<CardRow>();
     public IReadOnlyList<string> Facts { get; init; } = Array.Empty<string>();
     public IReadOnlyList<CardSection> Sections { get; init; } = Array.Empty<CardSection>();

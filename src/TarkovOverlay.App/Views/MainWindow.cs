@@ -521,7 +521,7 @@ public sealed class MainWindow : Window
             var sub = new List<string>();
             if (dupNames.Contains(it.Name)) sub.Add($"variant #{CardBuilder.VariantIndex(it) + 1}");
             if (it.ShortName != null) sub.Add(it.ShortName);
-            if (s.Flea.Average is { } f && s.Flea.State != FleaState.Unavailable) sub.Add("flea " + Money.Rub(f) + (s.Flea.State == FleaState.Stale ? " (stale)" : ""));
+            if (s.Flea.Average is { } f && s.Flea.State != FleaState.Unavailable) sub.Add("flea " + it.FormatFlea(f) + (s.Flea.State == FleaState.Stale ? " (stale)" : ""));
             if (s.BestTrader is { } t) sub.Add("trader " + Money.Rub(t.PriceRub));
             var panel = new StackPanel { Margin = new Thickness(2) };
             panel.Children.Add(Ui.Text(it.Name, 12.5, Theme.Text, FontWeights.SemiBold, wrap: true));
@@ -667,10 +667,13 @@ public sealed class MainWindow : Window
         _historyHost.Children.Add(Ui.Text($"Market detail · {GameMode.FromId(mode).DisplayName}", 13, Theme.Text, FontWeights.SemiBold));
         var now = DateTimeOffset.UtcNow;
         var scanAge = item.LastScan is { } ls ? $"scanned {Money.Age(now - ls)}" : "scan time unknown";
-        _historyHost.Children.Add(Ui.Text($"Observed low: {(item.LastLowPrice is { } low ? Money.Rub(low) : "—")} · listings: {(item.LastOfferCount?.ToString(CultureInfo.InvariantCulture) ?? "—")} · {scanAge}", 11.5, Theme.Text, wrap: true));
-        _historyHost.Children.Add(Ui.Text($"24h range: {(item.Low24hPrice is { } a ? Money.Rub(a) : "—")} – {(item.High24hPrice is { } b ? Money.Rub(b) : "—")} · catalog fetched {(ctx != null ? Money.Age(now - ctx.Snapshot.FetchedAt) : "—")}", 11.5, Theme.Text, wrap: true));
+        _historyHost.Children.Add(Ui.Text($"Observed low: {(item.LastLowPrice is { } low ? item.FormatFlea(low) : "—")} · listings: {(item.LastOfferCount?.ToString(CultureInfo.InvariantCulture) ?? "—")} · {scanAge}", 11.5, Theme.Text, wrap: true));
+        _historyHost.Children.Add(Ui.Text($"24h range: {(item.Low24hPrice is { } a ? item.FormatFlea(a) : "—")} – {(item.High24hPrice is { } b ? item.FormatFlea(b) : "—")} · catalog fetched {(ctx != null ? Money.Age(now - ctx.Snapshot.FetchedAt) : "—")}", 11.5, Theme.Text, wrap: true));
         if (points == null) { _historyHost.Children.Add(Ui.Text(_s.Availability.IsUp ? "History unavailable (network or feed error)." : $"History unavailable: {FeedAvailability.Describe(_s.Availability.State.Kind)} (not requested; checks automatically).", 11, Theme.Warn)); return; }
-        var week = points.Where(p => p.Time >= now.AddDays(-7)).ToList();
+        var consistent = Core.Catalog.FleaCurrency.Consistent(points, item.FleaCurrency);
+        var week = consistent.Where(p => p.Time >= now.AddDays(-7)).ToList();
+        if (points.Any(p => p.Time >= now.AddDays(-7) && (p.Currency ?? "RUB") != item.FleaCurrency))
+            _historyHost.Children.Add(Ui.Text($"Showing {item.FleaCurrency} prices only; earlier prices in another currency are left out of this chart and trend.", 11, Theme.Muted, wrap: true));
         if (week.Count < 2) { _historyHost.Children.Add(Ui.Text(points.Count == 0 ? "No history for this item." : $"Not enough data in the last 7 days (latest point {Money.Age(now - points[^1].Time)}).", 11, Theme.Muted)); return; }
         if (_s.Settings.CardShowTrend && !item.IsNoFlea && Core.Economics.PriceTrend.Versus7d(item.Avg24hPrice, week.Select(p => (double?)p.Average)) is { } vs7
             && Core.Economics.PriceTrend.Format7d(vs7) is { } t7)
@@ -679,7 +682,7 @@ public sealed class MainWindow : Window
             var brush = lvl < 2 ? Theme.Muted : Core.Economics.PriceTrend.Move(vs7) == Core.Economics.TrendMove.Down ? Theme.Blue : Theme.Warn;
             var line = Ui.Text("Flea trend: " + t7, 11.5, brush, lvl >= 2 ? FontWeights.Bold : FontWeights.SemiBold);
             line.ToolTip = "Flea 24h average now compared with the average of the last 7 days of price history."
-                + (Core.Economics.PriceTrend.Format48h(item.ChangeLast48hPercent) is { } t48 ? $" Against about 48h ago: {t48}." : "");
+                + (Core.Economics.PriceTrend.Format48h(Core.Catalog.FleaCurrency.Change48h(item, now)) is { } t48 ? $" Against about 48h ago: {t48}." : "");
             _historyHost.Children.Add(line);
         }
         _historyHost.Children.Add(Chart(week));
@@ -687,6 +690,9 @@ public sealed class MainWindow : Window
 
     private static UIElement Chart(List<FeedParser.PricePoint> pts)
     {
+        pts = Core.Catalog.FleaCurrency.Consistent(pts);
+        if (pts.Count == 0) return Ui.Text("No priced points.", 11, Theme.Muted);
+        string currency = pts[^1].Currency ?? "RUB";
         double W = 400, H = 150, pad = 4;
         var canvas = new Canvas { Width = W, Height = H, Background = Theme.Card, Margin = new Thickness(0, 4, 0, 0) };
         var vals = pts.SelectMany(p => new[] { p.Average, p.Min }).Where(v => v is > 0).Select(v => (double)v!.Value).ToList();
@@ -699,7 +705,7 @@ public sealed class MainWindow : Window
         var lo = new Polyline { Stroke = Theme.Muted, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 } };
         foreach (var p in pts.Where(p => p.Min is > 0)) lo.Points.Add(P(p.Time, p.Min!.Value));
         canvas.Children.Add(lo); canvas.Children.Add(avg);
-        var lbl = Ui.Text($"max {Money.Rub((long)max)} · min {Money.Rub((long)min)} · {pts[0].Time.ToLocalTime():MMM d} – {pts[^1].Time.ToLocalTime():MMM d HH:mm} (local) · blue avg, dashed low", 9.5, Theme.Muted);
+        var lbl = Ui.Text($"max {Money.Format((long)max, currency)} · min {Money.Format((long)min, currency)} · {pts[0].Time.ToLocalTime():MMM d} – {pts[^1].Time.ToLocalTime():MMM d HH:mm} (local) · blue avg, dashed low", 9.5, Theme.Muted);
         Canvas.SetLeft(lbl, 4); Canvas.SetTop(lbl, 1);
         canvas.Children.Add(lbl);
         return canvas;

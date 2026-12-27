@@ -35,7 +35,7 @@ public sealed record BossSpawnInfo(
     int? SpawnTime, bool SpawnTimeRandom, string? SpawnTrigger);
 
 /// <summary>1.6.3: an AI sniper scav spawn point.</summary>
-public sealed record SniperSpot(Vec3 Position, string? Zone);
+public sealed record SniperSpot(Vec3 Position, string? Zone, string? MobId = null);
 
 public sealed record MapInfo(
     string Id, string Name, string NormalizedName, string? NameId, string? ScenePath,
@@ -48,6 +48,8 @@ public sealed record MapInfo(
     public IReadOnlyList<BossSpawnInfo> Bosses { get; init; } = Array.Empty<BossSpawnInfo>();
     /// <summary>1.6.3: AI sniper scav spawn points.</summary>
     public IReadOnlyList<SniperSpot> Snipers { get; init; } = Array.Empty<SniperSpot>();
+    /// <summary>Game mode of the feed this map came from.</summary>
+    public string? ModeId { get; init; }
 }
 
 /// <summary>Trimmed copy of json.tarkov.dev/{mode}/maps (+ maps_en) with extracts, transits, switches, and 1.5.0 loot (loose spawns, container types, locks).</summary>
@@ -103,7 +105,7 @@ public sealed class MapFeed
                 var tid = J.Str(t, "id") ?? Guid.NewGuid().ToString("N");
                 var desc = J.Str(t, "description");
                 var target = J.Str(t, "map") ?? (J.Prop(t, "map") is { ValueKind: JsonValueKind.Object } mo ? J.Str(mo, "id") : null);
-                transits.Add(new TransitInfo(tid, J.Tr(desc, tr, "Transit"), target, pos.Value, J.Outline(t)));
+                transits.Add(new TransitInfo(tid, TransitLabel(J.Tr(desc, tr, "Transit")), target, pos.Value, J.Outline(t)));
             }
             var switches = new List<SwitchInfo>();
             foreach (var s in J.Arr(m, "switches"))
@@ -140,7 +142,7 @@ public sealed class MapFeed
             var bosses = ParseBosses(m, tr);
             var snipers = ParseSnipers(m, bosses);
             var nameKey = J.Str(m, "name");
-            feed.Maps.Add(new MapInfo(id, J.Tr(nameKey, tr, Pretty(nn)), nn, J.Str(m, "nameId"), J.Str(m, "scenePath"), extracts, transits, switches) { LootContainers = containers, LootLoose = loose, Locks = locks, Bosses = bosses, Snipers = snipers });
+            feed.Maps.Add(new MapInfo(id, J.Tr(nameKey, tr, Pretty(nn)), nn, J.Str(m, "nameId"), J.Str(m, "scenePath"), extracts, transits, switches) { LootContainers = containers, LootLoose = loose, Locks = locks, Bosses = bosses, Snipers = snipers, ModeId = modeId });
         }
         if (feed.Maps.Count == 0) throw new FormatException("maps feed contained no maps");
         if (J.Prop(data, "lootContainers") is { } lc)
@@ -154,6 +156,11 @@ public sealed class MapFeed
                 }
         return feed;
     }
+
+    /// <summary>Readable label while tarkov.dev has no translation for the Woods → End of the Line transits.</summary>
+    public static string TransitLabel(string description) =>
+        System.Text.RegularExpressions.Regex.IsMatch(description, @"^tr_woods_eol_\d+_DESC$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            ? "Transit to End of the Line" : description;
 
     /// <summary>Bosses with translated names; an area with no positions borrows the map's spawn points of the same zone.</summary>
     private static List<BossSpawnInfo> ParseBosses(JsonElement m, IReadOnlyDictionary<string, string> tr)
@@ -206,7 +213,7 @@ public sealed class MapFeed
         }
         foreach (var b in bosses.Where(b => Danger.BossAreas.Classify(b.MobId) == Danger.DangerKind.Sniper))
             foreach (var a in b.Areas)
-                foreach (var p in a.Positions) list.Add(new SniperSpot(p, a.Key));
+                foreach (var p in a.Positions) list.Add(new SniperSpot(p, a.Key, b.MobId == "untarSniper" ? b.MobId : null));
         var nn = J.Str(m, "normalizedName");
         if (nn != null && Danger.BossAreas.ExtraSnipers.TryGetValue(nn, out var extra)) list.AddRange(extra);
         return list;

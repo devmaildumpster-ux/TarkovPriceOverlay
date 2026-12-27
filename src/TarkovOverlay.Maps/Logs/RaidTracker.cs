@@ -5,7 +5,7 @@ namespace TarkovOverlay.Maps.Logs;
 public enum RaidPhase { Menu, Loading, Matching, Countdown, InRaid }
 
 public sealed record RaidSnapshot(RaidPhase Phase, string? MapNormalizedName, string? SessionMode, PlayerSide? DetectedSide,
-    string? ShortId, DateTimeOffset? StartedAt, DateTimeOffset? EndedAt);
+    string? ShortId, DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, string? UnknownLocation = null);
 
 /// <summary>
 /// Raid state machine over <see cref="LogEvent"/>s: which map is loading/loaded, when the raid starts and ends,
@@ -17,6 +17,9 @@ public sealed class RaidTracker
     private DateTimeOffset? _startingAt;
     public RaidPhase Phase { get; private set; } = RaidPhase.Menu;
     public string? Map { get; private set; }
+    /// <summary>The location or scene from the log when it could not be recognized; the previous map is cleared.</summary>
+    public string? UnknownLocation { get; private set; }
+    private LogEvent? _unknownEvent;
     /// <summary>1.8.0: the raw lower-case scene bundle from the log ("maps/customs_preset.bundle"); squad sharing sends it.</summary>
     public string? Scene { get; private set; }
     public string? SessionMode { get; private set; }
@@ -43,7 +46,28 @@ public sealed class RaidTracker
 
     public static bool IsPve(string? sessionMode) => sessionMode != null && sessionMode.Contains("pve", StringComparison.OrdinalIgnoreCase);
 
-    public RaidSnapshot Snapshot => new(Phase, Map, SessionMode, Side, ShortId, StartedAt, EndedAt);
+    public RaidSnapshot Snapshot => new(Phase, Map, SessionMode, Side, ShortId, StartedAt, EndedAt, UnknownLocation);
+
+    /// <summary>Retries an unrecognized location after the map feed has loaded. Returns true when it is now recognized.</summary>
+    public bool RetryUnknownLocation()
+    {
+        if (_unknownEvent is not { } e) return false;
+        var map = e.Kind == LogEventKind.MapLoading ? MapIds.FromScene(e.Value, e.Extra) : MapIds.FromLocation(e.Value);
+        if (map == null) return false;
+        Map = map;
+        UnknownLocation = null;
+        _unknownEvent = null;
+        return true;
+    }
+
+    private void SetLocation(LogEvent e, string? map)
+    {
+        Map = map;
+        if (map != null) { UnknownLocation = null; _unknownEvent = null; return; }
+        var raw = !string.IsNullOrWhiteSpace(e.Value) ? e.Value : e.Kind == LogEventKind.MapLoading ? e.Extra : null;
+        UnknownLocation = string.IsNullOrWhiteSpace(raw) ? "unknown" : raw.Trim();
+        _unknownEvent = e;
+    }
 
     /// <summary>Applies one event. Returns true when the snapshot changed.</summary>
     public bool Apply(LogEvent e)
@@ -56,12 +80,12 @@ public sealed class RaidTracker
                 break;
             case LogEventKind.MapLoading:
                 Phase = RaidPhase.Loading;
-                Map = MapIds.FromScene(e.Value, e.Extra) ?? Map;
+                SetLocation(e, MapIds.FromScene(e.Value, e.Extra));
                 Scene = string.IsNullOrWhiteSpace(e.Value) ? null : e.Value.Trim().ToLowerInvariant();
                 Side = null; ListSide = null; ShortId = null; StartedAt = null; EndedAt = null; _startingAt = null;
                 break;
             case LogEventKind.MapLoaded:
-                Map = MapIds.FromLocation(e.Value) ?? Map;
+                SetLocation(e, MapIds.FromLocation(e.Value));
                 ShortId = e.Extra;
                 if (Phase is RaidPhase.Menu or RaidPhase.Loading) Phase = RaidPhase.Matching;
                 break;
@@ -99,6 +123,7 @@ public static class MapIds
         ["RezervBase"] = "reserve", ["Rezerv_Base"] = "reserve", ["Interchange"] = "interchange", ["Shopping_Mall"] = "interchange",
         ["TarkovStreets"] = "streets-of-tarkov", ["city"] = "streets-of-tarkov", ["laboratory"] = "the-lab",
         ["Sandbox"] = "ground-zero", ["Sandbox_high"] = "ground-zero-21", ["Sandbox_start"] = "ground-zero-tutorial",
+        ["End_of_line"] = "end-of-the-line",
         ["Terminal"] = "terminal", ["Labyrinth"] = "the-labyrinth", ["Icebreaker"] = "icebreaker",
         ["laboratory_dark"] = "the-lab-dark", ["laboratory_event"] = "infected-lab", ["factory_event"] = "infected-factory",
         ["factory_day"] = "factory", ["factory_night"] = "night-factory",
@@ -113,6 +138,7 @@ public static class MapIds
         ["maps/shopping_mall.bundle"] = "interchange", ["maps/city_preset.bundle"] = "streets-of-tarkov",
         ["maps/laboratory_preset.bundle"] = "the-lab", ["maps/sandbox_preset.bundle"] = "ground-zero",
         ["maps/sandbox_high_preset.bundle"] = "ground-zero-21", ["maps/sandbox_start_preset.bundle"] = "ground-zero-tutorial",
+        ["maps/end_of_line_preset.bundle"] = "end-of-the-line",
         ["maps/terminal_preset.bundle"] = "terminal", ["maps/labyrinth_preset.bundle"] = "the-labyrinth",
         ["maps/icebreaker.bundle"] = "icebreaker", ["maps/laboratory_dark_preset.bundle"] = "the-lab-dark",
         ["maps/laboratory_event_preset.bundle"] = "infected-lab", ["maps/factory_event_preset.bundle"] = "infected-factory",

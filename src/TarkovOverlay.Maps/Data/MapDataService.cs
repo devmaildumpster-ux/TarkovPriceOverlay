@@ -53,7 +53,7 @@ public sealed class MapDataService
                 try { cached = MapDefinitionParser.Parse(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false)); }
                 catch (Exception ex) when (ex is JsonException or FormatException or IOException) { _log($"map: cached maps.json unreadable ({ex.Message})"); }
             }
-            bool stale = cached == null || force || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > DefinitionsMaxAge;
+            bool stale = cached == null || force || PatchCache.NeedsRefresh(file) || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > DefinitionsMaxAge;
             if (stale)
             {
                 try
@@ -63,6 +63,7 @@ public sealed class MapDataService
                     if (parsed.Count >= 5)
                     {
                         AppPaths.AtomicWrite(file, s => { using var w = new StreamWriter(s, new System.Text.UTF8Encoding(false), leaveOpen: true); w.Write(text); });
+                        PatchCache.MarkRefreshed(file);
                         cached = parsed;
                         _log($"map: maps.json refreshed ({parsed.Count} interactive maps)");
                     }
@@ -97,7 +98,7 @@ public sealed class MapDataService
         {
             var file = _paths.MapFeedFile(modeId);
             var cached = !force && _maps.TryGetValue(modeId, out var m2) ? m2 : LoadCache<MapFeed>(file, f => f.Schema == MapFeed.CurrentSchema && f.ModeId == modeId && f.Maps.Count > 0);
-            if (cached != null && !force && DateTimeOffset.UtcNow - cached.FetchedAt < FeedMaxAge) { _maps[modeId] = cached; return cached; }
+            if (cached != null && !force && !PatchCache.NeedsRefresh(file) && DateTimeOffset.UtcNow - cached.FetchedAt < FeedMaxAge) { _maps[modeId] = cached; return cached; }
             try
             {
                 var mapsT = _feed.GetJsonAsync($"/{modeId}/maps", TimeSpan.FromSeconds(60), ct);
@@ -106,6 +107,7 @@ public sealed class MapDataService
                 using var en = await enT.ConfigureAwait(false);
                 var feed = MapFeed.Parse(maps, en, modeId, DateTimeOffset.UtcNow);
                 AppPaths.AtomicWrite(file, s => JsonSerializer.Serialize(s, feed, Json));
+                PatchCache.MarkRefreshed(file);
                 _maps[modeId] = feed;
                 _log($"map: map feed refreshed for {modeId} ({feed.Maps.Count} maps, {feed.Maps.Sum(x => x.Extracts.Count)} extracts)");
                 return feed;
@@ -131,7 +133,7 @@ public sealed class MapDataService
         {
             var file = _paths.TaskFeedFile(modeId);
             var cached = !force && _tasks.TryGetValue(modeId, out var t2) ? t2 : LoadCache<TaskFeed>(file, f => f.Schema == TaskFeed.CurrentSchema && f.ModeId == modeId && f.Tasks.Count > 0);
-            if (cached != null && !force && DateTimeOffset.UtcNow - cached.FetchedAt < FeedMaxAge) { _tasks[modeId] = cached; return cached; }
+            if (cached != null && !force && !PatchCache.NeedsRefresh(file) && DateTimeOffset.UtcNow - cached.FetchedAt < FeedMaxAge) { _tasks[modeId] = cached; return cached; }
             try
             {
                 var tT = _feed.GetJsonAsync($"/{modeId}/tasks", TimeSpan.FromSeconds(60), ct);
@@ -142,6 +144,7 @@ public sealed class MapDataService
                 using var trd = await trT.ConfigureAwait(false);
                 var feed = TaskFeed.Parse(t, en, trd, modeId, DateTimeOffset.UtcNow);
                 AppPaths.AtomicWrite(file, s => JsonSerializer.Serialize(s, feed, Json));
+                PatchCache.MarkRefreshed(file);
                 _tasks[modeId] = feed;
                 _log($"map: quest feed refreshed for {modeId} ({feed.Tasks.Count} quests)");
                 return feed;

@@ -409,18 +409,47 @@ public sealed class MapFeature : IDisposable
     }
 
     // ---------------- data ----------------
+    private DateTimeOffset _lastMapExpiryCheck = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastTaskExpiryCheck = DateTimeOffset.MinValue;
+    private bool _refreshingExpired;
+
+    public bool MapFeedExpired => MapFeed != null && DateTimeOffset.UtcNow - MapFeed.FetchedAt >= MapDataService.FeedMaxAge;
+
+    /// <summary>Refreshes expired map data while the map stays open, so newly published positions appear without a restart.</summary>
+    public async Task RefreshExpiredFeedsAsync()
+    {
+        if (_refreshingExpired || !MapFeedExpired) return;
+        if (DateTimeOffset.UtcNow - _lastMapExpiryCheck < TimeSpan.FromMinutes(30)) return;
+        _refreshingExpired = true;
+        try { await EnsureFeedsAsync(quests: true); }
+        finally { _refreshingExpired = false; }
+    }
+
     public async Task<bool> EnsureFeedsAsync(bool quests, bool force = false)
     {
         var mode = ModeId;
         var ct = _cts.Token;
         try
         {
+            var now = DateTimeOffset.UtcNow;
+            bool mapExpired = MapFeedExpired && now - _lastMapExpiryCheck >= TimeSpan.FromMinutes(30);
+            bool taskExpired = TaskFeed != null && now - TaskFeed.FetchedAt >= MapDataService.FeedMaxAge
+                && now - _lastTaskExpiryCheck >= TimeSpan.FromMinutes(30);
+            if (mapExpired) _lastMapExpiryCheck = now;
+            if (quests && taskExpired) _lastTaskExpiryCheck = now;
             if (Definitions == null || force) Definitions = await Data.GetDefinitionsAsync(ct, force);
-            if (MapFeed == null || MapFeed.ModeId != mode || force) MapFeed = await Data.GetMapFeedAsync(mode, ct, force) ?? MapFeed;
-            if (quests && (TaskFeed == null || TaskFeed.ModeId != mode || force)) TaskFeed = await Data.GetTaskFeedAsync(mode, ct, force) ?? TaskFeed;
+            else if (mapExpired) Definitions = await Data.GetDefinitionsAsync(ct, force: true);
+            if (MapFeed == null || MapFeed.ModeId != mode || force || mapExpired) MapFeed = await Data.GetMapFeedAsync(mode, ct, force) ?? MapFeed;
+            if (quests && (TaskFeed == null || TaskFeed.ModeId != mode || force || taskExpired)) TaskFeed = await Data.GetTaskFeedAsync(mode, ct, force) ?? TaskFeed;
         }
         catch (OperationCanceledException) { return false; }
+        bool resolved = Raid.RetryUnknownLocation();
         FeedsChanged?.Invoke();
+        if (resolved)
+        {
+            Squad.OnRaidChanged();
+            RaidChanged?.Invoke();
+        }
         if (quests) _ = AutoSyncTrackerAsync();
         return MapFeed != null;
     }

@@ -38,9 +38,20 @@ public static class DocsMapData
 
     public static Uri SiteMapPage(string siteMapId) => new($"https://{Host}/maps/{Uri.EscapeDataString(siteMapId)}");
 
-    public static IReadOnlyList<DocsMapMap> Parse(string script)
+    /// <summary>Season 1 community markers (<c>MAPS</c>).</summary>
+    public static IReadOnlyList<DocsMapMap> Parse(string script) => ParseNamed(script, "MAPS");
+
+    /// <summary>Season 2 community markers, read at runtime. Empty when the site doesn't publish them or they can't be read.</summary>
+    public static IReadOnlyList<DocsMapMap> ParseSeason2(string script)
     {
-        var json = ExtractArray(script, "MAPS") ?? throw new FormatException("map-data.js has no MAPS array");
+        if (ExtractArray(script, "SEASON_2_MAPS") == null) return Array.Empty<DocsMapMap>();
+        try { return ParseNamed(script, "SEASON_2_MAPS"); }
+        catch (JsonException) { return Array.Empty<DocsMapMap>(); }
+    }
+
+    private static IReadOnlyList<DocsMapMap> ParseNamed(string script, string name)
+    {
+        var json = ExtractArray(script, name) ?? throw new FormatException($"map-data.js has no {name} array");
         using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true });
         var list = new List<DocsMapMap>();
         foreach (var m in doc.RootElement.EnumerateArray())

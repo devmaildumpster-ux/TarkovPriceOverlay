@@ -97,7 +97,7 @@ public static class AmmoChart
     }
 
     public static string FormatFrag(double? f) => f is { } v ? $"{(int)Math.Round(v * 100, MidpointRounding.AwayFromZero)}%" : "—";
-    public static string FormatFlea(AmmoRow r) => r.FleaPrice is { } p ? Money.Rub(p) : "—";
+    public static string FormatFlea(AmmoRow r) => r.FleaPrice is { } p ? r.Item.FormatFlea(p) : "—";
     public static string FormatTrader(AmmoRow r) =>
         r.Trader is { } t ? $"{r.TraderLabel} {Money.Rub(t.PriceRub)}" : "—";
 }

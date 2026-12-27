@@ -7,7 +7,11 @@ using TarkovOverlay.Maps.Wiki;
 
 namespace TarkovOverlay.Maps.Docs;
 
-public sealed record DocsMapLoad(IReadOnlyList<DocsMapMap>? Maps, string? Note);
+public sealed record DocsMapLoad(IReadOnlyList<DocsMapMap>? Maps, string? Note)
+{
+    /// <summary>Season 2 community markers; <see cref="Maps"/> holds Season 1.</summary>
+    public IReadOnlyList<DocsMapMap> Season2 { get; init; } = Array.Empty<DocsMapMap>();
+}
 
 /// <summary>
 /// 1.6.2: reads the community Tarkov Documents Map's public static data file and its spot screenshots over HTTPS
@@ -47,22 +51,24 @@ public sealed class DocsMapService
         try
         {
             if (_memo?.Maps != null && _utcNow() - _memoAt < DataTtl) return _memo;
-            var fresh = File.Exists(DataFile) && _utcNow() - File.GetLastWriteTimeUtc(DataFile) < DataTtl;
-            if (fresh && TryParseFile(out var cached)) return Remember(new DocsMapLoad(cached, null));
+            var fresh = File.Exists(DataFile) && !PatchCache.NeedsRefresh(DataFile) && _utcNow() - File.GetLastWriteTimeUtc(DataFile) < DataTtl;
+            if (fresh && TryParseFile(out var cached)) return Remember(cached!);
             try
             {
                 if (!IsAllowed(DocsMapData.DataUri)) return new DocsMapLoad(null, "Blocked an unexpected address.");
                 var text = await _http.GetStringAsync(DocsMapData.DataUri, ct).ConfigureAwait(false);
                 if (text.Length > MaxDataBytes) throw new FormatException("data file is unexpectedly large");
                 var maps = DocsMapData.Parse(text); // throws FormatException/JsonException when the site changed its format
-                if (maps.Sum(m => m.Markers.Count) == 0) throw new FormatException("no document spots in the data file");
+                var season2 = DocsMapData.ParseSeason2(text);
+                if (maps.Sum(m => m.Markers.Count) == 0 && season2.Sum(m => m.Markers.Count) == 0) throw new FormatException("no document spots in the data file");
                 AppPaths.AtomicWrite(DataFile, s => { var b = Encoding.UTF8.GetBytes(text); s.Write(b, 0, b.Length); });
-                return Remember(new DocsMapLoad(maps, null));
+                PatchCache.MarkRefreshed(DataFile);
+                return Remember(new DocsMapLoad(maps, null) { Season2 = season2 });
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or FormatException or System.Text.Json.JsonException or TaskCanceledException)
             {
-                if (TryParseFile(out var stale)) return Remember(new DocsMapLoad(stale, $"Showing saved screenshots data; couldn't refresh tarkovdocsmap.com ({Short(ex.Message)})."));
+                if (TryParseFile(out var stale)) return Remember(stale! with { Note = $"Showing saved screenshots data; couldn't refresh tarkovdocsmap.com ({Short(ex.Message)})." });
                 return new DocsMapLoad(null, $"Couldn't load screenshots from tarkovdocsmap.com ({Short(ex.Message)}). Spawn markers still work.");
             }
         }
@@ -71,14 +77,15 @@ public sealed class DocsMapService
 
     private DocsMapLoad Remember(DocsMapLoad l) { _memo = l; _memoAt = _utcNow(); return l; }
 
-    private bool TryParseFile(out IReadOnlyList<DocsMapMap>? maps)
+    private bool TryParseFile(out DocsMapLoad? maps)
     {
         maps = null;
         try
         {
             if (!File.Exists(DataFile)) return false;
-            maps = DocsMapData.Parse(File.ReadAllText(DataFile));
-            return maps.Count > 0;
+            var text = File.ReadAllText(DataFile);
+            maps = new DocsMapLoad(DocsMapData.Parse(text), null) { Season2 = DocsMapData.ParseSeason2(text) };
+            return maps.Maps!.Count > 0 || maps.Season2.Count > 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or System.Text.Json.JsonException) { maps = null; return false; }
     }
@@ -89,13 +96,15 @@ public sealed class DocsMapService
         var uri = DocsMapData.ImageUri(marker.Image);
         if (uri == null || !IsAllowed(uri)) return null;
         var path = ShotPath(uri);
-        if (File.Exists(path) && new FileInfo(path).Length > 0) return path;
+        bool outdated = ShotOutdated(path); // retire old screenshots before the first download of this run
+        if (File.Exists(path) && new FileInfo(path).Length > 0 && !outdated) return path;
         try
         {
             var bytes = await _http.GetBytesAsync(uri, ct).ConfigureAwait(false);
-            if (bytes.Length == 0 || bytes.Length > MaxImageBytes || !LooksLikeImage(bytes)) return null; // the site answers missing files with its HTML page
+            string? saved = File.Exists(path) ? path : null;
+            if (bytes.Length == 0 || bytes.Length > MaxImageBytes || !LooksLikeImage(bytes)) return saved; // the site answers missing files with its HTML page
             var jpeg = Reencode(bytes, ShownWidth);
-            if (jpeg == null) return null;
+            if (jpeg == null) return saved;
             var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             await File.WriteAllBytesAsync(tmp, jpeg, ct).ConfigureAwait(false);
             File.Move(tmp, path, overwrite: true);
@@ -107,6 +116,22 @@ public sealed class DocsMapService
             return File.Exists(path) ? path : null;
         }
     }
+
+    /// <summary>Screenshots saved before this patch's first start are downloaded again once; the old copy remains an offline fallback.</summary>
+    private bool ShotOutdated(string path)
+    {
+        lock (_shotsGate)
+        {
+            if (!_shotsChecked)
+            {
+                PatchCache.RetireFiles(Path.Combine(_root, "shots"), Path.Combine(_root, "shots-" + PatchCache.Id + ".txt"), "*.jpg");
+                _shotsChecked = true;
+            }
+            return PatchCache.IsRetired(path);
+        }
+    }
+    private readonly object _shotsGate = new();
+    private bool _shotsChecked;
 
     public string ShotPath(Uri u) => Path.Combine(_root, "shots", Hash(u.AbsoluteUri) + ".jpg");
 

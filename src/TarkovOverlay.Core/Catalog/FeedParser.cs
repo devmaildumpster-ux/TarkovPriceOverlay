@@ -154,6 +154,20 @@ public static class FeedParser
                 Int(fm, "minPlayerLevel"),
                 Dbl(fm, "sellOfferFeeRate"),
                 Dbl(fm, "sellRequirementFeeRate"));
+            var allowed = Arr(fm, "allowedCurrencies").Where(c => c.ValueKind == JsonValueKind.String)
+                .Select(c => c.GetString()!.Trim().ToUpperInvariant()).Where(c => c.Length > 0).Distinct().ToList();
+            string currency = Str(fm, "currency") is { Length: > 0 } explicitCurrency ? explicitCurrency.Trim().ToUpperInvariant()
+                : allowed.Count == 0 || allowed.Contains("RUB") ? "RUB" : allowed[0];
+            market = market with { Currency = currency };
+            if (currency != "RUB")
+            {
+                var rate = FleaCurrency.Rate(items, currency);
+                foreach (var it in items.Values)
+                {
+                    it.FleaCurrencyCode = currency;
+                    it.FleaRubRate = rate;
+                }
+            }
         }
         return new ItemsResult(items, market, rejected);
     }
@@ -364,7 +378,7 @@ public static class FeedParser
     }
 
     // ---------- price history ----------
-    public sealed record PricePoint(DateTimeOffset Time, long? Average, long? Min);
+    public sealed record PricePoint(DateTimeOffset Time, long? Average, long? Min, string? Currency = null);
 
     public static List<PricePoint> ParsePriceHistory(JsonDocument doc)
     {
@@ -375,7 +389,9 @@ public static class FeedParser
         {
             var ts = Long(p, "timestamp");
             if (ts == null) continue;
-            list.Add(new PricePoint(DateTimeOffset.FromUnixTimeMilliseconds(ts.Value), Long(p, "price"), Long(p, "priceMin")));
+            var currency = Str(p, "currency");
+            list.Add(new PricePoint(DateTimeOffset.FromUnixTimeMilliseconds(ts.Value), Long(p, "price"), Long(p, "priceMin"),
+                string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant()));
         }
         return list.OrderBy(x => x.Time).ToList();
     }

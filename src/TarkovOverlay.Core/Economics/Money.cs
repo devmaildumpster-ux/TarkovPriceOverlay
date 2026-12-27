@@ -10,7 +10,8 @@ public static class Money
     {
         "USD" => "$" + amount.ToString("N0", Inv),
         "EUR" => "€" + amount.ToString("N0", Inv),
-        _ => "₽" + amount.ToString("N0", Inv),
+        "RUB" or "" => "₽" + amount.ToString("N0", Inv),
+        _ => amount.ToString("N0", Inv) + " " + currency.ToUpperInvariant(),
     };
 
     public static string Rub(long amount) => Format(amount, "RUB");

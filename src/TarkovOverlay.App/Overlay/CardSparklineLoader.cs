@@ -39,23 +39,24 @@ public sealed class CardSparklineLoader
         if (!m.Rows.Any(r => r.Label.StartsWith("Flea", StringComparison.Ordinal) && r.Value != "Unavailable")) return;
         var mode = _s.Catalog.Mode.Id;
         var id = m.ItemId;
+        var currency = m.FleaCurrency;
         if (_cache.TryGet(mode, id, out var cached))
         {
-            _card.UpdateSparkline(generation, PriceSparkline.Build(cached, DateTimeOffset.UtcNow));
+            _card.UpdateSparkline(generation, PriceSparkline.Build(cached, DateTimeOffset.UtcNow, currency));
             return;
         }
         if (_s.Catalog.Availability is { IsUp: false }) return; // feed down: don't request, leave the line empty
         var cts = _waiting = new CancellationTokenSource();
-        _ = LoadAsync(mode, id, generation, cts);
+        _ = LoadAsync(mode, id, generation, cts, currency);
     }
 
-    private async Task LoadAsync(string mode, string id, int generation, CancellationTokenSource cts)
+    private async Task LoadAsync(string mode, string id, int generation, CancellationTokenSource cts, string? currency)
     {
         List<FeedParser.PricePoint>? points;
         try { points = await _cache.GetAsync(mode, id, cts.Token).ConfigureAwait(true); }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) { Log.Write("sparkline load failed: " + ex.Message); return; }
         if (cts.IsCancellationRequested || !Enabled) return;
-        _card.UpdateSparkline(generation, PriceSparkline.Build(points, DateTimeOffset.UtcNow));
+        _card.UpdateSparkline(generation, PriceSparkline.Build(points, DateTimeOffset.UtcNow, currency));
     }
 }

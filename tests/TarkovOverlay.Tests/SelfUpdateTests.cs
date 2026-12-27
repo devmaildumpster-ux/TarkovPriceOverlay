@@ -246,7 +246,8 @@ public class SelfUpdateTests : IDisposable
     [Fact]
     public void AssemblyVersionOf_ReadsARealDll_AndRejectsJunk()
     {
-        Assert.Equal(UpdateChecker.CurrentVersion, UpdatePackage.AssemblyVersionOf(typeof(UpdateChecker).Assembly.Location));
+        // The assembly version read from a DLL is numeric; the prerelease suffix is only in the informational version.
+        Assert.Equal(UpdateChecker.CurrentVersion with { Pre = "" }, UpdatePackage.AssemblyVersionOf(typeof(UpdateChecker).Assembly.Location));
         var junk = Path.Combine(_dir, "junk.dll"); File.WriteAllText(junk, "MZ not really");
         Assert.Null(UpdatePackage.AssemblyVersionOf(junk));
     }

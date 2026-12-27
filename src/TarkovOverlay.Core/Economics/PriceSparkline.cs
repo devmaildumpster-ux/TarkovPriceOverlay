@@ -9,6 +9,7 @@ public enum SparkDirection { Flat, Up, Down }
 public sealed record SparklineData(IReadOnlyList<(double X, double Y)> Points, double ChangePercent, SparkDirection Direction)
 {
     public string ChangeText => PriceSparkline.FormatChange(ChangePercent);
+    public string Currency { get; init; } = "RUB";
 }
 
 /// <summary>
@@ -27,15 +28,29 @@ public static class PriceSparkline
     {
         if (points == null) return new();
         var since = now - Window;
-        return points.Where(p => p.Time >= since && p.Time <= now.AddHours(1) && p.Average is > 0)
+        // Use only the latest uninterrupted currency segment, including points that only carry a minimum price.
+        return FleaCurrency.Consistent(points.Where(p => p.Time <= now.AddHours(1) && (p.Average is > 0 || p.Min is > 0)))
+            .Where(p => p.Time >= since && p.Time <= now.AddHours(1) && p.Average is > 0)
             .OrderBy(p => p.Time)
             .Select(p => (p.Time, (double)p.Average!.Value))
             .ToList();
     }
 
     /// <summary>Builds the sparkline, or null when there are fewer than 2 usable points.</summary>
-    public static SparklineData? Build(IEnumerable<FeedParser.PricePoint>? points, DateTimeOffset now) =>
-        Build(Week(points, now));
+    public static SparklineData? Build(IEnumerable<FeedParser.PricePoint>? points, DateTimeOffset now, string? currency = null)
+    {
+        if (points == null) return null;
+        var list = points.ToList();
+        if (currency != null)
+        {
+            var latest = FleaCurrency.Consistent(list.Where(p => p.Time <= now.AddHours(1) && (p.Average is > 0 || p.Min is > 0)));
+            if (latest.Count == 0 || (latest[^1].Currency ?? "RUB") != currency) return null;
+        }
+        var data = Build(Week(list, now));
+        if (data == null) return null;
+        var current = FleaCurrency.Consistent(list.Where(p => p.Time <= now.AddHours(1) && (p.Average is > 0 || p.Min is > 0)));
+        return data with { Currency = current.Count > 0 ? current[^1].Currency ?? "RUB" : "RUB" };
+    }
 
     public static SparklineData? Build(IReadOnlyList<(DateTimeOffset Time, double Price)> week)
     {

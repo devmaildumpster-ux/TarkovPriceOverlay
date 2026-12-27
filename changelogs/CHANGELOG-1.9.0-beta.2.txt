@@ -1,0 +1,17 @@
+Tarkov Price Overlay 1.9.0-beta.2 (BETA)
+
+This is a beta prerelease for testing. It is only offered to copies whose Release channel is set to
+"Beta (prereleases)" (Settings… › Troubleshooting › Updates). Stable copies stay on 1.8.4.
+
+TARKOV 1.4.0.0: SEASON 2 AND END OF THE LINE
+- Seasonal PvP Flea prices are shown in euros (€). Price history charts and the hover card chart use
+  only one currency, so prices from before and after the switch are never mixed into one trend.
+- The map recognizes End of the Line. tarkov.dev has no drawing for it yet; the overlay says so.
+  If the game log names a location the overlay doesn't recognize, the previous map is cleared.
+- The map dropdown now includes newly published tarkov.dev maps as well as the built-in maps.
+- UNTAR patrols, QRF and security appear on the Bosses layer; UNTAR snipers appear on the Snipers layer.
+- Seasonal vehicle extracts are described as paid in euros, and the Woods transits to End of the Line
+  have a readable label.
+- Docs now shows Season 2 documents. Until tarkov.dev publishes Season 2 positions, the map shows a
+  notice instead of the old Season 1 spots. To see those, turn on Layers › Season 1 (archived pass).
+- The first start after this update refreshes saved map, quest, document and item icon data once.

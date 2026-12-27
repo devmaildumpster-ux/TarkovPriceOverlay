@@ -1,9 +1,9 @@
-Tarkov Price Overlay 1.9.0-beta.1 BETA (applies over 1.0.0 – 1.8.4, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.2 BETA (applies over 1.0.0 – 1.9.0-beta.1, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.1.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.2.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
@@ -11,8 +11,21 @@ From 1.2.8 on, you can use Update now and the overlay installs this for you and 
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
 
-NEW IN 1.9.0-beta.1 (BETA)
+NEW IN 1.9.0-beta.2 (BETA)
 - This is a beta prerelease. Only copies with Release channel set to "Beta (prereleases)" are offered it.
+- Seasonal PvP Flea prices are shown in euros (€). Price history charts and the hover card chart use
+  only one currency, so prices from before and after the switch are never mixed into one trend.
+- The map recognizes End of the Line. tarkov.dev has no drawing for it yet; the overlay says so.
+  If the game log names a location the overlay doesn't recognize, the previous map is cleared.
+- The map dropdown now includes newly published tarkov.dev maps as well as the built-in maps.
+- UNTAR patrols, QRF and security appear on the Bosses layer; UNTAR snipers appear on the Snipers layer.
+- Seasonal vehicle extracts are described as paid in euros, and the Woods transits to End of the Line
+  have a readable label.
+- Docs now shows Season 2 documents. Until tarkov.dev publishes Season 2 positions, the map shows a
+  notice instead of the old Season 1 spots. To see those, turn on Layers › Season 1 (archived pass).
+- The first start after this update refreshes saved map, quest, document and item icon data once.
+
+NEW IN 1.9.0-beta.1 (BETA)
 - New: the hover card shows a small poe.ninja-style chart of the item's Flea price over the last 7 days,
   under the "Flea 24h avg" row, with the 7-day change next to it (e.g. "+14% 7d"). Green means up,
   red means down, grey means roughly flat.

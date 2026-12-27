@@ -73,7 +73,10 @@ public class UpdateCheckTests : IDisposable
     public void CurrentVersion_IsTheAssemblyVersion()
     {
         var asm = typeof(UpdateChecker).Assembly.GetName().Version!;
-        Assert.Equal(new AppVersion(asm.Major, asm.Minor, asm.Build), UpdateChecker.CurrentVersion);
+        var info = ((System.Reflection.AssemblyInformationalVersionAttribute)typeof(UpdateChecker).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)[0]).InformationalVersion.Split('+')[0];
+        Assert.Equal(info, UpdateChecker.CurrentVersion.ToString());
+        Assert.Equal(new AppVersion(asm.Major, asm.Minor, asm.Build), UpdateChecker.CurrentVersion with { Pre = "" });
         Assert.True(UpdateChecker.CurrentVersion >= V126);
         Assert.Equal(V126, AppVersion.From(new Version(1, 2, 6, 0)));
     }

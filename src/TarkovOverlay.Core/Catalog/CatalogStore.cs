@@ -32,6 +32,7 @@ public sealed class CatalogStore
             if (snap == null || snap.SchemaVersion != CatalogSnapshot.CurrentSchema) { problem = "cache schema changed"; return null; }
             if (!string.Equals(snap.ModeId, modeId, StringComparison.Ordinal)) { problem = "cache mode mismatch"; return null; }
             if (snap.Items.Count == 0) { problem = "cache has no items"; return null; }
+            FleaCurrency.MigrateLegacyCache(snap);
             // Everything loaded from disk is "cached" until a refresh replaces it.
             var s = snap.Sections;
             s.Items = Cachedify(s.Items); s.Traders = Cachedify(s.Traders); s.Quests = Cachedify(s.Quests);

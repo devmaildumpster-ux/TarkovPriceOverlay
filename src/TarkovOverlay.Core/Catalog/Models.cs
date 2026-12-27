@@ -38,6 +38,26 @@ public sealed class CatalogItem
     public IReadOnlyList<string> Types { get; init; } = Array.Empty<string>();
     public int? StackMaxSize { get; init; }
     public long? Avg24hPrice { get; init; }
+    /// <summary>Currency of the flea prices other than roubles (Seasonal PvP: EUR). Null means roubles.</summary>
+    public string? FleaCurrencyCode { get; set; }
+    /// <summary>Roubles per unit of <see cref="FleaCurrencyCode"/>, from the same feed; null when unknown.</summary>
+    public double? FleaRubRate { get; set; }
+    [JsonIgnore] public string FleaCurrency => string.IsNullOrEmpty(FleaCurrencyCode) ? "RUB" : FleaCurrencyCode;
+    [JsonIgnore] public bool FleaIsForeign => FleaCurrency != "RUB";
+
+    public string FormatFlea(long amount) => TarkovOverlay.Core.Economics.Money.Format(amount, FleaCurrency);
+
+    /// <summary>A flea amount as roubles, for comparing with trader prices. Null when the exchange rate is unknown.</summary>
+    public long? FleaToRub(long? amount)
+    {
+        if (amount is not { } a) return null;
+        if (!FleaIsForeign) return a;
+        if (FleaRubRate is not > 0 || !double.IsFinite(FleaRubRate.Value)) return null;
+        double v = a * FleaRubRate.Value;
+        if (!double.IsFinite(v) || Math.Abs(v) > long.MaxValue / 2.0) return null;
+        return (long)Math.Round(v, MidpointRounding.AwayFromZero);
+    }
+
     /// <summary>tarkov.dev changeLast48hPercent: the 24h average now against about 48h ago, in percent.</summary>
     public double? ChangeLast48hPercent { get; init; }
     public DateTimeOffset? LastScan { get; init; }
@@ -73,7 +93,11 @@ public sealed class CatalogItem
     public override string ToString() => $"{Name} [{Id}]";
 }
 
-public sealed record MarketSettings(bool Enabled, int? MinPlayerLevel, double? SellOfferFeeRate, double? SellRequirementFeeRate);
+public sealed record MarketSettings(bool Enabled, int? MinPlayerLevel, double? SellOfferFeeRate, double? SellRequirementFeeRate)
+{
+    /// <summary>Currency the flea market trades in; null in caches written before 1.9.0-beta.2.</summary>
+    public string? Currency { get; init; }
+}
 
 public sealed record QuestHandIn(string ObjectiveId, IReadOnlyList<string> ItemIds, int Count, bool FoundInRaid, bool Optional);
 

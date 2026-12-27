@@ -332,7 +332,7 @@ public static class CardRenderer
         if (slot == null) return false;
         if (data == null) { slot.Child = null; return true; }
         var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var caption = Label("7d", 8.5, Theme.Muted, FontWeights.SemiBold, margin: new Thickness(0, 0, 5, 0));
+        var caption = Label(data.Currency == "RUB" ? "7d" : data.Currency == "EUR" ? "7d €" : "7d " + data.Currency, 8.5, Theme.Muted, FontWeights.SemiBold, margin: new Thickness(0, 0, 5, 0));
         caption.VerticalAlignment = VerticalAlignment.Center;
         line.Children.Add(caption);
         line.Children.Add(Sparkline(data));

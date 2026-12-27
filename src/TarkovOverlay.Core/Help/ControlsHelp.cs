@@ -97,7 +97,7 @@ public static class ControlsHelp
                 new ControlRow("Hover a pin", "Show the exit / transit / quest spot name and details."),
                 new ControlRow("Map box", "Pick a map. Auto-follow (tick box) switches to the raid's map by itself."),
                 new ControlRow("Floor box", $"Pick a floor / underground level. Auto layer switching from screenshots: {AutoLayerText(live?.AutoLayerMode)} (Settings… › Map & Screenshots); a floor you pick stays until your next screenshot."),
-                new ControlRow("Layers ▾", "Show or hide map layers: Auto-follow, Exits, Quests, Loot finder, Docs, Bosses, Snipers, Locks and Me (your position dot)."),
+                new ControlRow("Layers ▾", "Show or hide map layers: Auto-follow, Exits, Quests, Loot finder, Docs (Season 2), Season 1 (archived pass), Bosses, Snipers, Locks and Me (your position dot)."),
                 new ControlRow("Pop out / Dock", "Open the map in its own window (remembers monitor and size), or put it back."),
                 new ControlRow("F11 or Fullscreen", "In the popped-out map: borderless fullscreen on that monitor."),
                 new ControlRow("Esc", "Leave fullscreen (popped-out map)."),

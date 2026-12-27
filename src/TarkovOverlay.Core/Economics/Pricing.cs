@@ -122,7 +122,10 @@ public sealed class PriceCalculator
         if (flea.State != FleaState.Unavailable || flea.Reason == FleaUnavailableReason.NoPrice)
         {
             if (_market is { Enabled: true } && !item.IsNoFlea && item.LastLowPrice is > 0 && item.LastOfferCount is > 0 && IsFresh(item.LastScan))
-                return new BuyBack(item.LastLowPrice.Value, item.LastLowPrice.Value, "RUB", "flea low", null, null, null, true);
+            {
+                if (item.FleaToRub(item.LastLowPrice) is { } lowRub)
+                    return new BuyBack(lowRub, item.LastLowPrice.Value, item.FleaCurrency, "flea low", null, null, null, true);
+            }
         }
         return null;
     }
@@ -131,7 +134,13 @@ public sealed class PriceCalculator
     {
         var flea = Flea(item);
         FeeEstimate? net = flea.State == FleaState.Unavailable ? null
-            : FleaFee.Estimate(item.BasePrice, flea.Average, _market?.SellOfferFeeRate, _market?.SellRequirementFeeRate);
+            : FleaFee.Estimate(item.BasePrice, item.FleaToRub(flea.Average), _market?.SellOfferFeeRate, _market?.SellRequirementFeeRate);
+        if (net != null && item.FleaIsForeign && flea.Average is { } foreignAsk)
+        {
+            // The fee formula uses the rouble base price; express the estimate in the flea market's currency.
+            long fee = Rounding.HalfAwayFromZero(net.Fee / item.FleaRubRate!.Value);
+            net = new FeeEstimate(fee, foreignAsk - fee);
+        }
         var trader = BestTrader(item);
         var buy = BuyBack(item, flea);
         var footprint = item.Footprint;
@@ -140,7 +149,7 @@ public sealed class PriceCalculator
         if (footprint is > 0)
         {
             long? traderAmt = trader?.PriceRub;
-            long? fleaAmt = flea.State == FleaState.Fresh && net is { Net: > 0 } ? net.Net : null; // stale flea never drives per-slot
+            long? fleaAmt = flea.State == FleaState.Fresh && net is { Net: > 0 } ? item.FleaToRub(net.Net) : null; // stale flea never drives per-slot
             (long Amount, SaleRoute Route)? pick = null;
             if (traderAmt is > 0) pick = (traderAmt.Value, SaleRoute.Trader);
             if (fleaAmt is > 0 && (pick is null || fleaAmt.Value > pick.Value.Amount)) pick = (fleaAmt.Value, SaleRoute.FleaNet);
@@ -168,11 +177,12 @@ public static class StackValues
         if (count < 1) return null;
         long? trader = s.BestTrader is { PriceRub: > 0 } t ? t.PriceRub * count : null;
         long? flea = s.Flea.State != FleaState.Unavailable && s.FleaNet is { Net: > 0 } n ? n.Net * count : null;
+        long? fleaRub = s.Item.FleaToRub(flea);
         bool stale = s.Flea.State == FleaState.Stale;
         int footprint = s.Footprint is > 0 ? s.Footprint.Value : 1;
         (long Amount, SaleRoute Route)? pick = null;
         if (trader is > 0) pick = (trader.Value, SaleRoute.Trader);
-        if (!stale && flea is > 0 && (pick is null || flea.Value > pick.Value.Amount)) pick = (flea.Value, SaleRoute.FleaNet);
+        if (!stale && fleaRub is > 0 && (pick is null || fleaRub.Value > pick.Value.Amount)) pick = (fleaRub.Value, SaleRoute.FleaNet);
         PerSlot? per = null;
         if (pick is { } p)
         {

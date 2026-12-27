@@ -283,7 +283,10 @@ public sealed class CompassService : IDisposable
     /// <summary>The drawing of the raid's map (null when no map is known → world north, no squad pips).</summary>
     private MapDefinition? CompassDef()
     {
+        if (_f.Raid.Phase != TarkovOverlay.Maps.Logs.RaidPhase.Menu && _f.Raid.UnknownLocation != null) return null;
         var defs = _f.Definitions ?? MapDataService.LoadFallbackDefinitions();
+        if (_f.Raid.Phase != TarkovOverlay.Maps.Logs.RaidPhase.Menu && _f.Raid.Map == "end-of-the-line")
+            return MapDefinitionParser.Resolve(defs, _f.Raid.Map);
         foreach (var name in new[] { _f.LastFixMap, _f.Raid.Map, _f.CurrentMapIds != null ? _f.CurrentMapName : null })
             if (name != null && MapDefinitionParser.Resolve(defs, name) is { } def) return def;
         return null;
@@ -291,6 +294,7 @@ public sealed class CompassService : IDisposable
 
     private MapInfo? MapInfo()
     {
+        if (_f.Raid.Phase != TarkovOverlay.Maps.Logs.RaidPhase.Menu && _f.Raid.UnknownLocation != null) return null;
         if (_f.MapFeed is not { } mf) return null;
         // LastFixMap / Raid.Map are normalized names; do not use the pretty CurrentMapName.
         foreach (var name in new[] { _f.LastFixMap, _f.Raid.Map, _f.CurrentMapIds != null ? _f.CurrentMapName : null })

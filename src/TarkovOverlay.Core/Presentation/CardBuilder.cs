@@ -186,8 +186,14 @@ public sealed class CardBuilder
 
     /// <summary>Value used to compare same-name entries: best trader cash, else fresh flea average.</summary>
     public static long? ReferenceValue(PriceSummary s) =>
-        s.BestTrader is { PriceRub: > 0 } t ? Math.Max(t.PriceRub, s.Flea.State == FleaState.Fresh ? s.Flea.Average ?? 0 : 0)
-        : s.Flea.State == FleaState.Fresh && s.Flea.Average is > 0 ? s.Flea.Average : null;
+        s.BestTrader is { PriceRub: > 0 } t ? Math.Max(t.PriceRub, s.Flea.State == FleaState.Fresh ? s.Item.FleaToRub(s.Flea.Average) ?? 0 : 0)
+        : s.Flea.State == FleaState.Fresh && s.Flea.Average is > 0 ? s.Item.FleaToRub(s.Flea.Average) : null;
+
+    /// <summary>A per-slot or stack value (stored in roubles) shown in the currency of the chosen sale route.</summary>
+    public static string RouteMoney(PriceSummary s, SaleRoute route, long rub) =>
+        route == SaleRoute.FleaNet && s.Item.FleaIsForeign && s.Item.FleaRubRate is > 0
+            ? s.Item.FormatFlea(Rounding.HalfAwayFromZero(rub / s.Item.FleaRubRate.Value))
+            : Money.Rub(rub);
 
     /// <summary>
     /// True when one card is enough: dogtags (variants are tag types whose value depends on the level, which
@@ -219,21 +225,23 @@ public sealed class CardBuilder
         var full = Full(baseItem, compact: true, expanded: expanded);
         bool dog = items.All(IsDogtag);
 
-        static string Range(IEnumerable<long> vals)
+        static string Range(IEnumerable<long> vals, string currency = "RUB")
         {
             var l = vals.ToList();
             long lo = l.Min(), hi = l.Max();
-            return lo == hi ? Money.Rub(lo) : $"{Money.Rub(lo)}–{Money.Rub(hi)}";
+            return lo == hi ? Money.Format(lo, currency) : $"{Money.Format(lo, currency)}–{Money.Format(hi, currency)}";
         }
         var rows = new List<CardRow>();
-        var flea = sums.Where(s => s.Flea.State != FleaState.Unavailable && s.Flea.Average is > 0).Select(s => s.Flea.Average!.Value).ToList();
+        var flea = sums.Where(s => s.Flea.State != FleaState.Unavailable && s.Flea.Average is > 0 && s.Item.FleaCurrency == baseItem.FleaCurrency).Select(s => s.Flea.Average!.Value).ToList();
         var trader = sums.Where(s => s.BestTrader is { PriceRub: > 0 }).Select(s => s.BestTrader!.PriceRub).ToList();
-        rows.Add(new CardRow("Flea", flea.Count > 0 ? Range(flea) : "—",
+        rows.Add(new CardRow("Flea", flea.Count > 0 ? Range(flea, baseItem.FleaCurrency) : "—",
             flea.Count > 0 ? $"{flea.Count} of {items.Count} variants priced" : bs.Flea.Reason == FleaUnavailableReason.ItemRestricted ? "can't be sold on flea" : "no flea price"));
         rows.Add(new CardRow("Trader", trader.Count > 0 ? Range(trader) : "—",
             trader.Count > 0 ? $"{trader.Count} of {items.Count} variants" : "no trader buys it"));
         var bv = ReferenceValue(bs);
-        rows.Add(new CardRow(dog ? "Base tag" : "Base entry", bv is { } b ? Money.Rub(b) : "—",
+        rows.Add(new CardRow(dog ? "Base tag" : "Base entry", bv is { } b
+            ? (baseItem.FleaIsForeign && bs.BestTrader is not { PriceRub: > 0 } && bs.Flea.Average is { } baseFlea ? baseItem.FormatFlea(baseFlea) : Money.Rub(b))
+            : "—",
             bs.BestTrader is { PriceRub: > 0 } ? "trader" : bs.Flea.Average is > 0 ? "flea avg" : (baseItem.BasePrice is > 0 ? $"base price {Money.Rub(baseItem.BasePrice.Value)}" : null)));
 
         var facts = new List<string>
@@ -250,6 +258,7 @@ public sealed class CardBuilder
             Notice = _o.Notice,
             Title = baseItem.Name,
             ItemId = baseItem.Id,
+            FleaCurrency = baseItem.FleaCurrency,
             Status = full.Status,
             ModeCue = full.ModeCue,
             StaleCue = full.StaleCue,
@@ -275,7 +284,7 @@ public sealed class CardBuilder
         }
         var s = _ctx.Prices.Summarize(i);
         int before = parts.Count;
-        if (s.Flea.State != FleaState.Unavailable && s.Flea.Average is > 0) parts.Add($"flea {Money.Rub(s.Flea.Average.Value)}");
+        if (s.Flea.State != FleaState.Unavailable && s.Flea.Average is > 0) parts.Add($"flea {s.Item.FormatFlea(s.Flea.Average.Value)}");
         if (s.BestTrader is { PriceRub: > 0 } t) parts.Add($"trader {Money.Rub(t.PriceRub)}");
         if (parts.Count == before) parts.Add("no price");
         return string.Join(" · ", parts);
@@ -304,6 +313,7 @@ public sealed class CardBuilder
             Heading = "Possible match",
             Title = item.Name,
             ItemId = item.Id,
+            FleaCurrency = item.FleaCurrency,
             ModeCue = _ctx.Mode.ShortCue,
             Badges = _o.ShowKappaBadge && IsKappaItem(item.Id) ? new[] { "KAPPA" } : Array.Empty<string>(),
             Flags = NeedFlags(item.Id),
@@ -368,6 +378,7 @@ public sealed class CardBuilder
             Notice = _o.Notice,
             Title = item.Name,
             ItemId = item.Id,
+            FleaCurrency = item.FleaCurrency,
             Status = status,
             ModeCue = _ctx.Mode.ShortCue,
             StaleCue = s.Flea.State == FleaState.Stale ? "Flea stale" : null,
@@ -397,9 +408,10 @@ public sealed class CardBuilder
         string age = f.LastScan is { } t ? Money.Age(_now() - t) : "no scan time";
         string lvl = f.MinLevel is { } l ? $"Flea if eligible · Lv {l}+" : "Flea if eligible";
         string detail = f.State == FleaState.Stale ? $"stale · {age}" : $"{lvl} · {age}";
-        var row = new CardRow("Flea 24h avg", Money.Rub(f.Average!.Value), detail);
-        if (_o.ShowTrend && PriceTrend.Format48h(s.Item.ChangeLast48hPercent) is { } trend)
-            row = row with { Trend = trend, TrendLevel = (int)PriceTrend.Strength(s.Item.ChangeLast48hPercent!.Value) * (PriceTrend.Move(s.Item.ChangeLast48hPercent!.Value) == TrendMove.Down ? -1 : 1) };
+        var row = new CardRow("Flea 24h avg", s.Item.FormatFlea(f.Average!.Value), detail);
+        var change48 = FleaCurrency.Change48h(s.Item, _now());
+        if (_o.ShowTrend && PriceTrend.Format48h(change48) is { } trend)
+            row = row with { Trend = trend, TrendLevel = (int)PriceTrend.Strength(change48!.Value) * (PriceTrend.Move(change48.Value) == TrendMove.Down ? -1 : 1) };
         return row;
     }
 
@@ -407,7 +419,7 @@ public sealed class CardBuilder
     {
         if (s.Flea.State == FleaState.Unavailable) return null;
         if (s.FleaNet is null) return new CardRow("Flea net", "—", "estimate unavailable");
-        return new CardRow("Flea net", Money.Rub(s.FleaNet.Net), $"fee ≈ {Money.Rub(s.FleaNet.Fee)}" + (s.Flea.State == FleaState.Stale ? " · stale" : ""));
+        return new CardRow("Flea net", s.Item.FormatFlea(s.FleaNet.Net), $"fee ≈ {s.Item.FormatFlea(s.FleaNet.Fee)}" + (s.Flea.State == FleaState.Stale ? " · stale" : ""));
     }
 
     public CardRow? TraderRow(PriceSummary s)
@@ -422,7 +434,7 @@ public sealed class CardBuilder
     {
         if (s.BuyBack is not { } b) return null;
         if (b.Approximate)
-            return new CardRow("Buy back", "≈" + Money.Rub(b.PriceRub), "flea low · approx");
+            return new CardRow("Buy back", "≈" + (b.Currency == "RUB" ? Money.Rub(b.PriceRub) : Money.Format(b.Price, b.Currency)), "flea low · approx");
         var parts = new List<string> { $"{Snap.TraderName(b.TraderId)} LL{b.LoyaltyLevel ?? 1}" };
         if (b.TaskUnlockId != null) parts.Add("quest: " + (Snap.TaskName(b.TaskUnlockId) ?? "required"));
         string value = b.Currency == "RUB" ? Money.Rub(b.PriceRub) : Money.Format(b.Price, b.Currency);
@@ -437,18 +449,18 @@ public sealed class CardBuilder
     {
         var parts = new List<string>();
         if (v.TraderTotal is { } t) parts.Add($"trader {Money.Rub(t)}");
-        if (v.FleaNetTotal is { } f) parts.Add($"flea net ≈{Money.Rub(f)}{(v.FleaStale ? " (stale)" : "")}");
+        if (v.FleaNetTotal is { } f) parts.Add($"flea net ≈{s.Item.FormatFlea(f)}{(v.FleaStale ? " (stale)" : "")}");
         if (perUnit)
         {
             long? unit = v.PerSlot is { } ps0 ? (ps0.Route == SaleRoute.Trader ? s.BestTrader?.PriceRub : s.FleaNet?.Net) : s.BestTrader?.PriceRub;
-            if (unit is { } u) parts.Add($"{Money.Rub(u)} each");
+            if (unit is { } u) parts.Add($"{(v.PerSlot is { Route: SaleRoute.FleaNet } ? s.Item.FormatFlea(u) : Money.Rub(u))} each");
         }
         if (v.PerSlot is { } p)
         {
             string sym = ValueTiers.Symbol(p.Tier);
-            return new CardRow(label, $"{sym} {Money.Rub(p.Amount)}", string.Join(" · ", parts), p.Tier, sym);
+            return new CardRow(label, $"{sym} {(p.Route == SaleRoute.FleaNet && s.Item.FleaIsForeign && v.FleaNetTotal is { } exact ? s.Item.FormatFlea(exact) : Money.Rub(p.Amount))}", string.Join(" · ", parts), p.Tier, sym);
         }
-        if (v.FleaNetTotal is { } staleOnly) return new CardRow(label, "≈" + Money.Rub(staleOnly), string.Join(" · ", parts));
+        if (v.FleaNetTotal is { } staleOnly) return new CardRow(label, "≈" + s.Item.FormatFlea(staleOnly), string.Join(" · ", parts));
         return null;
     }
 
@@ -457,7 +469,7 @@ public sealed class CardBuilder
         if (s.PerSlot is not { } p) return null;
         string label = p.Route == SaleRoute.FleaNet ? "Per slot · flea net" : "Per slot · trader";
         string sym = ValueTiers.Symbol(p.Tier);
-        return new CardRow(label, $"{sym} {Money.Rub(p.PerSlotValue)}", p.Footprint > 1 ? $"{p.Footprint} slots · {ValueTiers.Word(p.Tier)}" : ValueTiers.Word(p.Tier), p.Tier, sym);
+        return new CardRow(label, $"{sym} {RouteMoney(s, p.Route, p.PerSlotValue)}", p.Footprint > 1 ? $"{p.Footprint} slots · {ValueTiers.Word(p.Tier)}" : ValueTiers.Word(p.Tier), p.Tier, sym);
     }
 
     // ---------------- ammo (1.3.0) ----------------

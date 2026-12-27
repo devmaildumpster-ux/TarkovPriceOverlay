@@ -66,12 +66,13 @@ public static class BossAreas
         ["followerGluharAssault"] = "Glukhar assault guard", ["followerGluharScout"] = "Glukhar scout", ["followerGluharSecurity"] = "Glukhar security",
         ["followerBigPipe"] = "Big Pipe", ["followerBirdEye"] = "Birdeye", ["followerZryachiy"] = "Zryachiy guard",
         ["pmcUSEC"] = "USEC", ["pmcBEAR"] = "BEAR",
+        ["untarPatrolman"] = "UNTAR Patrolman", ["untarQRF"] = "UNTAR QRF", ["untarSecurity"] = "UNTAR Security", ["untarSniper"] = "UNTAR Sniper",
     };
 
     private static readonly HashSet<string> Groups = new(StringComparer.Ordinal)
-        { "PmcBot", "pmcBotBlackDiv", "ExUsec", "exUsecFree", "Sentry", "blackDivision", "vsRF" };
+        { "PmcBot", "pmcBotBlackDiv", "ExUsec", "exUsecFree", "Sentry", "blackDivision", "vsRF", "untarPatrolman", "untarQRF", "untarSecurity" };
 
-    private static readonly HashSet<string> Snipers = new(StringComparer.Ordinal) { "vsRFSniper", "marksman" };
+    private static readonly HashSet<string> Snipers = new(StringComparer.Ordinal) { "vsRFSniper", "marksman", "untarSniper" };
 
     /// <summary>Which layer a mob belongs to; null for ordinary PMCs, scavs and infected (not drawn).</summary>
     public static DangerKind? Classify(string mobId)
@@ -167,8 +168,10 @@ public static class BossAreas
             foreach (var c in Cluster(map.Snipers.Select(s => s.Position).ToList(), SniperClusterRadius))
             {
                 var zone = map.Snipers.First(s => c.Contains(s.Position)).Zone ?? "";
-                res.Add(new DangerSpot(zone, SniperArea(zone), Centroid(c), DangerKind.Sniper,
-                    new[] { new DangerEntry("marksman", "Sniper scav", DangerKind.Sniper, 1, 1, 1, 1, null, Array.Empty<string>()) }, c.Count));
+                var here = map.Snipers.Where(s => c.Contains(s.Position)).ToList();
+                var entries = here.Select(s => s.MobId ?? "marksman").Distinct()
+                    .Select(id => new DangerEntry(id, id == "marksman" ? "Sniper scav" : FallbackName(id), DangerKind.Sniper, 1, 1, 1, 1, null, Array.Empty<string>())).ToArray();
+                res.Add(new DangerSpot(zone, SniperArea(zone), Centroid(c), DangerKind.Sniper, entries, c.Count));
             }
         }
         return res;
@@ -188,7 +191,10 @@ public static class BossAreas
         var lines = new List<string>();
         if (spot.Kind == DangerKind.Sniper)
         {
-            lines.Add("AI sniper scav spawn" + (spot.Points > 1 ? $" ({spot.Points} points here)" : ""));
+            string who = spot.Entries.Any(e => e.MobId == "untarSniper")
+                ? string.Join(" / ", spot.Entries.Select(e => e.MobId == "marksman" ? "AI sniper scav" : e.Name)) + " spawn"
+                : "AI sniper scav spawn";
+            lines.Add(who + (spot.Points > 1 ? $" ({spot.Points} points here)" : ""));
             lines.Add("Usually present every raid; watch long sightlines from here.");
             return string.Join("\n", lines);
         }

@@ -69,7 +69,7 @@ public static class ExtractFilter
         }
         if (includeTransits)
             foreach (var t in map.Transits)
-                res.Add(new ExtractMarker("transit:" + t.Id, t.Description, ExtractKind.Transit, t.Position, t.Outline,
+                res.Add(new ExtractMarker("transit:" + t.Id, MapFeed.TransitLabel(t.Description), ExtractKind.Transit, t.Position, t.Outline,
                     new[] { "Transit: moves you (and your gear) to the next map; usually needs a fee in roubles." }, false));
         return res;
     }
@@ -107,7 +107,7 @@ public static class ExtractFilter
         }
         if (IsCoOp(e)) notes.Add("Co-op: a PMC and a Scav must extract together (Scav without a PMC can't use it).");
         if (e.Name.Contains("(Flare)", StringComparison.OrdinalIgnoreCase)) notes.Add("Fire a green signal flare in the zone.");
-        if (e.Name.Contains("V-Ex", StringComparison.OrdinalIgnoreCase) && e.TransferItemId == null) notes.Add("Paid vehicle extract (roubles), one group per raid.");
+        if (e.Name.Contains("V-Ex", StringComparison.OrdinalIgnoreCase) && e.TransferItemId == null) notes.Add(map.ModeId == "pvp-season" ? "Paid vehicle extract (euros), one group per raid." : "Paid vehicle extract (roubles), one group per raid.");
         if (IsSecret(e)) notes.Add("Secret exfil: needs the matching transfer item / must be discovered first.");
         foreach (var sid in e.SwitchIds)
         {

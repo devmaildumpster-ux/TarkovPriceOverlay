@@ -24,10 +24,25 @@ public static class DocumentKinds
         new(DocKind.Technical, "6a31830dde69ceafd805afa0", "Technical documentation", "Technical", "Technical Doc", 0xFCBA03),
     };
 
-    private static readonly Dictionary<string, DocKindInfo> ByItem = All.ToDictionary(k => k.ItemId, StringComparer.Ordinal);
+    /// <summary>Season 2 (UNTAR Control) document item ids from tarkov.dev.</summary>
+    public static readonly IReadOnlyList<DocKindInfo> Season2 = new DocKindInfo[]
+    {
+        All[0] with { ItemId = "6aede7f3179ad57c2e08dc67" },
+        All[1] with { ItemId = "6aede7f52510c33996f99bd6" },
+        All[2] with { ItemId = "6aede7f6c40bc141ae6e05f8" },
+        All[3] with { ItemId = "6aede7f95a386fe500765966" },
+        All[4] with { ItemId = "6aede7f80d6d8715ffecbd7d" },
+        All[5] with { ItemId = "6aede7f459cabf487f9259ad" },
+        All[6] with { ItemId = "6aede7f7493dd60fdd6aec84" },
+        All[7] with { ItemId = "6aede7fa93dc8cb89cdfb5df" },
+    };
+
+    private static readonly Dictionary<string, DocKindInfo> ByItem = All.Concat(Season2).ToDictionary(k => k.ItemId, StringComparer.Ordinal);
     private static readonly Dictionary<string, DocKindInfo> ByCategory = All.ToDictionary(k => k.DocsMapCategory, StringComparer.OrdinalIgnoreCase);
 
     public static DocKindInfo Info(DocKind k) => All[(int)k];
+    public static int? SeasonOf(string? itemId) =>
+        itemId == null ? null : Season2.Any(k => k.ItemId == itemId) ? 2 : All.Any(k => k.ItemId == itemId) ? 1 : null;
     public static DocKindInfo? ForItem(string? itemId) => itemId != null && ByItem.TryGetValue(itemId, out var k) ? k : null;
     public static DocKindInfo? ForCategory(string? category) => category != null && ByCategory.TryGetValue(category.Trim(), out var k) ? k : null;
 }

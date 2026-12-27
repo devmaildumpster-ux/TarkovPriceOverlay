@@ -75,7 +75,7 @@ public sealed class RecipeCostEstimator
         if (item == null) return (null, "unknown item");
         long? best = null; string src = "no usable quote";
         var flea = _calc.Flea(item);
-        if (flea.State == FleaState.Fresh && flea.Average is > 0) { best = flea.Average; src = "flea avg"; }
+        if (flea.State == FleaState.Fresh && flea.Average is > 0 && item.FleaToRub(flea.Average) is { } fleaRub) { best = fleaRub; src = "flea avg"; }
         var ll1 = item.BuyFromTrader.Where(b => b.MinTraderLevel <= 1 && b.TaskUnlockId == null && b.PriceRub > 0)
             .OrderBy(b => b.PriceRub).FirstOrDefault();
         if (ll1 != null && (best == null || ll1.PriceRub < best)) { best = ll1.PriceRub; src = $"{_snap.TraderName(ll1.TraderId)} LL1"; }

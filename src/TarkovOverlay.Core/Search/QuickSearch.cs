@@ -49,9 +49,9 @@ public static class QuickSearch
     public static QuickSearchRow Row(CatalogContext ctx, CatalogItem item)
     {
         var s = ctx.Prices.Summarize(item);
-        string flea = s.Flea.State == FleaState.Unavailable || s.Flea.Average is not { } f ? "flea —" : $"flea {Money.Rub(f)}{(s.Flea.State == FleaState.Stale ? " (stale)" : "")}";
+        string flea = s.Flea.State == FleaState.Unavailable || s.Flea.Average is not { } f ? "flea —" : $"flea {item.FormatFlea(f)}{(s.Flea.State == FleaState.Stale ? " (stale)" : "")}";
         string trader = s.BestTrader is { } t ? $"{ctx.Snapshot.TraderName(t.TraderId)} {Money.Rub(t.PriceRub)}" : "trader —";
-        string? perSlot = s.PerSlot is { } p ? $"{ValueTiers.Symbol(p.Tier)} {Money.Rub(p.PerSlotValue)}/slot" : null;
+        string? perSlot = s.PerSlot is { } p ? $"{ValueTiers.Symbol(p.Tier)} {TarkovOverlay.Core.Presentation.CardBuilder.RouteMoney(s, p.Route, p.PerSlotValue)}/slot" : null;
         return new QuickSearchRow(item, item.Name, item.ShortName, flea, trader, perSlot, s.PerSlot?.Tier);
     }
 }

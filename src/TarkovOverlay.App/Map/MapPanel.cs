@@ -120,6 +120,7 @@ public sealed class MapPanel : DockPanel
 
         // ---- toolbar ----
         foreach (var c in Choices()) _map.Items.Add(c);
+        _map.DropDownOpened += (_, _) => RefreshChoices();
         _map.SelectionChanged += (_, _) =>
         {
             if (_suppress || _map.SelectedItem is not MapChoice c) return;
@@ -145,7 +146,7 @@ public sealed class MapPanel : DockPanel
         // the Toggle helper writes settings; loot finder is a session tool, not a saved setting — unhook and drive visibility only
         // 1.6.2: Battle Pass document spawns. A plain toolbar toggle (saved like Exits/Quests); deliberately no shortcut.
         _docsCb = Toggle("Docs", () => f.Settings.ShowDocumentSpawns, v => f.Settings.ShowDocumentSpawns = v,
-            "Show Battle Pass document spawns (Financial, Project, Blueprints, Medical, User, PMC, Test, Technical) on this map.\n" +
+            "Show Season 2 Battle Pass document spawns (Financial, Project, Blueprints, Medical, User, PMC, Test, Technical) on this map.\n" +
             "Positions: tarkov.dev. Hover a marker for its screenshot from tarkovdocsmap.com (community map).");
         // 1.6.3: danger layers. Plain saved toggles, off by default, no shortcut.
         _bossesCb = Toggle("Bosses", () => f.Settings.ShowBosses, v => f.Settings.ShowBosses = v,
@@ -163,6 +164,8 @@ public sealed class MapPanel : DockPanel
         layers.Children.Add(_questsCb);
         layers.Children.Add(_lootCb);
         layers.Children.Add(_docsCb);
+        layers.Children.Add(Toggle("Season 1 (archived pass)", () => f.Settings.ShowSeason1Documents, v => f.Settings.ShowSeason1Documents = v,
+            "Show the archived Season 1 document spawns instead of Season 2 when Docs is on."));
         layers.Children.Add(_bossesCb);
         layers.Children.Add(_snipersCb);
         layers.Children.Add(_locksCb);
@@ -356,12 +359,12 @@ public sealed class MapPanel : DockPanel
         f.PositionChanged += OnPosition;
         f.Squad.Changed += RefreshSquad;
         f.ProgressChanged += _ => RebuildMarkers();
-        f.FeedsChanged += RebuildMarkers;
+        f.FeedsChanged += () => { RefreshChoices(); RebuildMarkers(); };
         f.ExtractListChanged += RebuildMarkers;
         f.MapStyleChanged += () => { UpdateStyleButton(); if (_def != null) _ = LoadImageAsync(keepView: true); };
         UpdateStyleButton();
         _tick = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
-        _tick.Tick += (_, _) => { UpdateStatus(); RefreshSquad(); };
+        _tick.Tick += (_, _) => { UpdateStatus(); RefreshSquad(); _ = _f.RefreshExpiredFeedsAsync(); };
         IsVisibleChanged += (_, _) => { if (IsVisible) _tick.Start(); else _tick.Stop(); };
 
         _overlay.Text = "Pick a map above, or start a raid: the map switches automatically when Tarkov loads one.\n\nPress PrtScn in raid to put your position on the map.";
@@ -370,6 +373,7 @@ public sealed class MapPanel : DockPanel
         UpdateStatus();
         // If the game is already in a raid when the overlay starts, the log replay sets the map.
         if (f.Raid.Map != null && f.Raid.Phase != RaidPhase.Menu) _ = LoadMapAsync(f.Raid.Map);
+        else if (f.Raid.UnknownLocation != null && f.Raid.Phase != RaidPhase.Menu && f.Settings.AutoSwitchMap) ClearForUnknownLocation(f.Raid.UnknownLocation);
         else if (f.Settings.LastMap is { } lastMap)
         {
             // show the last map shortly after start-up (after prices have loaded), from the on-disk cache when possible
@@ -447,17 +451,39 @@ public sealed class MapPanel : DockPanel
         ["woods"] = "Woods", ["shoreline"] = "Shoreline", ["interchange"] = "Interchange", ["reserve"] = "Reserve", ["lighthouse"] = "Lighthouse",
         ["streets-of-tarkov"] = "Streets of Tarkov", ["the-lab"] = "The Lab", ["the-lab-dark"] = "The Lab (dark)", ["infected-lab"] = "The Lab (infected)",
         ["ground-zero"] = "Ground Zero", ["ground-zero-21"] = "Ground Zero 21+", ["terminal"] = "Terminal", ["the-labyrinth"] = "The Labyrinth",
-        ["icebreaker"] = "Icebreaker",
+        ["icebreaker"] = "Icebreaker", ["end-of-the-line"] = "End of the Line",
     };
     public static string DisplayName(string n) => Names.TryGetValue(n, out var d) ? d : MapFeed.Pretty(n);
 
-    private static IEnumerable<MapChoice> Choices()
+    private static readonly Lazy<List<MapDefinition>> BundledDefinitions = new(MapDataService.LoadFallbackDefinitions);
+
+    private IEnumerable<MapChoice> Choices()
     {
-        var defs = MapDataService.LoadFallbackDefinitions();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var d in defs.OrderBy(d => DisplayName(d.Key)))
-            foreach (var n in new[] { d.Key }.Concat(d.AltMaps))
-                if (seen.Add(n) && !n.StartsWith("infected", StringComparison.OrdinalIgnoreCase)) yield return new MapChoice(n, DisplayName(n));
+        var defs = (_f.Definitions ?? Array.Empty<MapDefinition>()).Concat(BundledDefinitions.Value).ToList();
+        var names = MapChoices.Build(_f.Definitions, BundledDefinitions.Value, _f.MapFeed);
+        // Keep alternate maps (Night Factory, …) directly after the map they share a drawing with.
+        string SortKey(string n) => DisplayName(defs.FirstOrDefault(d => d.Matches(n))?.Key ?? n);
+        return names.OrderBy(SortKey, StringComparer.CurrentCulture)
+            .ThenBy(n => defs.Any(d => string.Equals(d.Key, n, StringComparison.OrdinalIgnoreCase)) ? 0 : 1)
+            .Select(n => new MapChoice(n, DisplayName(n)));
+    }
+
+    private void RefreshChoices()
+    {
+        var choices = Choices().ToList();
+        if (!string.IsNullOrEmpty(_mapName) && !choices.Any(c => string.Equals(c.NormalizedName, _mapName, StringComparison.OrdinalIgnoreCase)))
+            choices.Add(new MapChoice(_mapName, DisplayName(_mapName)));
+        if (_map.Items.OfType<MapChoice>().SequenceEqual(choices)) return;
+        var selected = (_map.SelectedItem as MapChoice)?.NormalizedName ?? _mapName;
+        bool was = _suppress;
+        _suppress = true;
+        try
+        {
+            _map.Items.Clear();
+            foreach (var c in choices) _map.Items.Add(c);
+            _map.SelectedItem = choices.FirstOrDefault(c => string.Equals(c.NormalizedName, selected, StringComparison.OrdinalIgnoreCase));
+        }
+        finally { _suppress = was; }
     }
 
     // ---------------- loading ----------------
@@ -466,14 +492,23 @@ public sealed class MapPanel : DockPanel
         _mapName = normalizedName;
         _f.Settings.LastMap = normalizedName;
         _f.SaveSoon();
+        RefreshChoices();
         if (_map.Items.OfType<MapChoice>().FirstOrDefault(c => c.NormalizedName == normalizedName) is { } mc && !Equals(_map.SelectedItem, mc))
         { _suppress = true; _map.SelectedItem = mc; _suppress = false; }
         _overlay.Text = $"Loading {DisplayName(normalizedName)}…";
         await _f.EnsureFeedsAsync(quests: true);
         if (_mapName != normalizedName) return;
-        var defs = _f.Definitions ?? MapDataService.LoadFallbackDefinitions();
-        _def = MapDefinitionParser.Resolve(defs, normalizedName);
-        if (_def == null) { _overlay.Text = $"tarkov.dev has no drawing for {DisplayName(normalizedName)} yet."; _view.SetMap(null, null); return; }
+        var defs = _f.Definitions ?? BundledDefinitions.Value;
+        _def = MapDefinitionParser.Resolve(defs, normalizedName)
+            ?? MapDefinitionParser.Resolve(BundledDefinitions.Value, normalizedName);
+        RefreshChoices();
+        if (_def == null)
+        {
+            ClearView();
+            _overlay.Text = $"tarkov.dev has no drawing for {DisplayName(normalizedName)} yet.";
+            UpdateStatus();
+            return;
+        }
         ShownStyle = null;
         UpdateStyleButton();
         _suppress = true;
@@ -526,6 +561,7 @@ public sealed class MapPanel : DockPanel
 
     // ---------------- markers ----------------
     private string? _lastSideNote;
+    private string? _unknownShown;
     internal void RefreshMarkers() => RebuildMarkers();
 
     private void RebuildMarkers()
@@ -627,7 +663,7 @@ public sealed class MapPanel : DockPanel
         {
             if (snap?.Item(id) is not { } it) return null;
             var s = ctx!.Prices.Summarize(it);
-            long flea = s.Flea.State != TarkovOverlay.Core.Economics.FleaState.Unavailable && s.Flea.Average is > 0 ? s.Flea.Average.Value : 0;
+            long flea = s.Flea.State != TarkovOverlay.Core.Economics.FleaState.Unavailable && s.Flea.Average is > 0 ? it.FleaToRub(s.Flea.Average) ?? 0 : 0;
             long trader = s.BestTrader?.PriceRub ?? 0;
             long v = Math.Max(flea, trader);
             return v > 0 ? v : null;
@@ -642,7 +678,7 @@ public sealed class MapPanel : DockPanel
             {
                 var s = ctx.Prices.Summarize(key);
                 var parts = new List<string>();
-                if (s.Flea.State != TarkovOverlay.Core.Economics.FleaState.Unavailable && s.Flea.Average is > 0) parts.Add("flea " + TarkovOverlay.Core.Economics.Money.Rub(s.Flea.Average.Value));
+                if (s.Flea.State != TarkovOverlay.Core.Economics.FleaState.Unavailable && s.Flea.Average is > 0) parts.Add("flea " + key.FormatFlea(s.Flea.Average.Value));
                 if (s.BestTrader is { PriceRub: > 0 } t) parts.Add("trader " + TarkovOverlay.Core.Economics.Money.Rub(t.PriceRub));
                 price = parts.Count > 0 ? string.Join(", ", parts) : null;
             }
@@ -748,13 +784,29 @@ public sealed class MapPanel : DockPanel
 
     private readonly MapFollowPolicy _follow = new();
     private string? CurrentFixKey() => _f.LastFix is { } x ? MapFollowPolicy.FixKey(x.File, x.SeenAt.UtcTicks, x.Data.Position.X, x.Data.Position.Y, x.Data.Position.Z) : null;
-    private string CurrentRaidKey() => MapFollowPolicy.RaidKey(_f.Raid.Phase.ToString(), _f.Raid.Map);
+    private string CurrentRaidKey() => MapFollowPolicy.RaidKey(_f.Raid.Phase.ToString(), _f.Raid.Map)
+        + (_f.Raid.UnknownLocation is { } unknown ? "|unknown:" + unknown : "");
 
     private void OnPosition()
     {
         var fix = _f.LastFix;
         PlayerMarker? p = null;
         string? note = null;
+        if (_f.Raid.Phase != RaidPhase.Menu && _f.Raid.UnknownLocation != null && _mapName == "")
+        {
+            _view.SetPlayer(null);
+            LastPositionNote = "Position received in an unrecognized location; pick a map to view one manually.";
+            UpdateStatus();
+            return;
+        }
+        if (_f.Raid.Phase != RaidPhase.Menu && _f.Raid.Map is { } raidMap && _mapName == raidMap && _def == null
+            && MapDefinitionParser.Resolve(_f.Definitions ?? BundledDefinitions.Value, raidMap) == null)
+        {
+            _view.SetPlayer(null);
+            LastPositionNote = $"Position received on {DisplayName(raidMap)}; tarkov.dev has no drawing for this map yet.";
+            UpdateStatus();
+            return;
+        }
         var defs = _f.Definitions ?? MapDataService.LoadFallbackDefinitions();
         if (fix == null) note = null;
         else if (!_f.Settings.ShowPlayer) note = "Position received, but \"Me\" is unticked.";
@@ -810,9 +862,50 @@ public sealed class MapPanel : DockPanel
         Log.Write($"map: marker {System.IO.Path.GetFileName(fix.File)}: {what}");
     }
 
+    private void ClearView()
+    {
+        _loadCts?.Cancel();
+        _def = null;
+        _view.SetMap(null, null);
+        _view.SetPlayer(null);
+        _view.SetMarkers(Array.Empty<ExtractMarker>(), Array.Empty<QuestMarker>(), null);
+        _view.SetLoot(Array.Empty<LootMarker>());
+        _view.SetDocs(Array.Empty<DocMarker>());
+        _view.SetDanger(Array.Empty<DangerMarker>());
+        _view.SetLocks(Array.Empty<LockMarker>());
+        _view.SetSquad(Array.Empty<TarkovOverlay.Maps.Squad.SquadMarker>());
+        CurrentExtracts = Array.Empty<ExtractMarker>();
+        CurrentMapIds = null;
+        _questList.Children.Clear();
+    }
+
+    private void ClearForUnknownLocation(string location)
+    {
+        ClearView();
+        _mapName = ""; // not null: the start-up timer must not restore the last map over this notice
+        bool was = _suppress;
+        _suppress = true;
+        _map.SelectedIndex = -1;
+        _suppress = was;
+        _overlay.Text = $"Unrecognized location: {location}. The previous map was cleared.\nPick a map above to view one manually.";
+        UpdateStatus();
+    }
+
     private void OnRaidChanged()
     {
         var r = _f.Raid;
+        if (_f.Settings.AutoSwitchMap && r.Map == null && r.UnknownLocation is { } unknown && r.Phase != RaidPhase.Menu
+            && _follow.ShouldFollowRaid(CurrentRaidKey()))
+        {
+            if (_mapName != "" || _unknownShown != unknown)
+            {
+                _unknownShown = unknown;
+                ClearForUnknownLocation(unknown);
+            }
+            else UpdateStatus();
+            return;
+        }
+        if (r.UnknownLocation == null) _unknownShown = null;
         if (_f.Settings.AutoSwitchMap && r.Map != null && r.Phase != RaidPhase.Menu && !string.Equals(r.Map, _mapName, StringComparison.OrdinalIgnoreCase)
             && _follow.ShouldFollowRaid(CurrentRaidKey()))
             _ = LoadMapAsync(r.Map);
@@ -1083,7 +1176,8 @@ public sealed class MapPanel : DockPanel
         }
         var info = feed.ByNormalizedName(_mapName) ?? feed.ByNormalizedName(_def.Key);
         if (info == null) { _view.SetDocs(Array.Empty<DocMarker>()); _docsCb.Content = "Docs (0)"; return; }
-        var key = $"{_f.ModeId}|{info.NormalizedName}|{feed.FetchedAt.UtcTicks}";
+        bool archived = _f.Settings.ShowSeason1Documents;
+        var key = $"{_f.ModeId}|{info.NormalizedName}|{feed.FetchedAt.UtcTicks}|{(archived ? 1 : 2)}";
         _docKeyWanted = key;
         if (_docSets.TryGetValue(key, out var ready) && (ready.Complete || DateTime.UtcNow - ready.At < DocsRetryAfter))
         {
@@ -1093,7 +1187,7 @@ public sealed class MapPanel : DockPanel
         if (_docKeyInFlight == key) return; // markers rebuilt while the screenshots data is still loading: keep waiting
 
         // Markers first from tarkov.dev alone (instant), screenshots matched in the background.
-        var plain = DocumentSpawns.Build(info, null);
+        var plain = DocumentSpawns.BuildSeason(info, null, archived);
         ShowDocs(plain, info.NormalizedName, final: false);
         _docsCts?.Cancel();
         _docKeyInFlight = key;
@@ -1102,7 +1196,7 @@ public sealed class MapPanel : DockPanel
         _ = Task.Run(async () =>
         {
             var load = await _docsSvc.GetMapsAsync(ct).ConfigureAwait(false);
-            var set = DocumentSpawns.Build(info, load.Maps);
+            var set = DocumentSpawns.BuildSeason(info, load, archived);
             if (load.Note != null) set = set with { Note = set.Note + " · " + load.Note };
             return (set, keep: load.Maps != null);
         }, ct).ContinueWith(t =>
@@ -1127,9 +1221,11 @@ public sealed class MapPanel : DockPanel
         }).ToList();
         _view.SetDocs(markers);
         _docSiteMapId = set.SiteMapId;
-        _docsCb.Content = $"Docs ({set.Spots.Count})";
-        _docsCb.ToolTip = "Battle Pass document spawns. Positions: tarkov.dev. Hover a marker for its screenshot from tarkovdocsmap.com (community map). No shortcut; toggle here.\n" + set.Note;
-        if (final && set.Spots.Count == 0 && _docsHintShown != mapName) { _docsHintShown = mapName; ShowHint(set.Note); }
+        _docsCb.Content = set.Season == 1 ? $"Docs · Season 1 ({set.Spots.Count})" : $"Docs · Season 2 ({set.Spots.Count})";
+        _docsCb.ToolTip = (set.Season == 1 ? "Season 1 (archived pass) document spawns." : "Season 2 document spawns.")
+            + " Positions: tarkov.dev. Hover a marker for its screenshot from tarkovdocsmap.com (community map). No shortcut; toggle here.\n" + set.Note;
+        var hintKey = $"{mapName}|{set.Season}";
+        if (final && set.Spots.Count == 0 && _docsHintShown != hintKey) { _docsHintShown = hintKey; ShowHint(set.Note); }
     }
 
     private async Task LoadDocAsync(DocMarker doc, System.Windows.Point mouse)
@@ -1225,7 +1321,8 @@ public sealed class MapPanel : DockPanel
             RaidPhase.Loading => "Loading raid", RaidPhase.Matching => "Matching", RaidPhase.Countdown => "Raid countdown",
             RaidPhase.InRaid => "In raid", _ => "In menus",
         };
-        parts.Add(r.Map != null && r.Phase != RaidPhase.Menu ? $"{phase}: {DisplayName(r.Map)}" : phase);
+        parts.Add(r.Map != null && r.Phase != RaidPhase.Menu ? $"{phase}: {DisplayName(r.Map)}"
+            : r.UnknownLocation != null && r.Phase != RaidPhase.Menu ? $"{phase}: unrecognized location ({r.UnknownLocation})" : phase);
         parts.Add(_f.ModeLabel);
         parts.Add(_f.CurrentSide switch
         {
