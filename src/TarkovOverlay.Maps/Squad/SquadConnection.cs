@@ -1,3 +1,4 @@
+// Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -9,7 +10,9 @@ namespace TarkovOverlay.Maps.Squad;
 /// <summary>A squad failure with a message that is safe to show and log (no addresses or secrets).</summary>
 public sealed class SquadException : Exception
 {
-    public SquadException(string message, Exception? inner = null) : base(message, inner) { }
+    public SquadException(string message, Exception? inner = null, bool permanent = false) : base(message, inner) { Permanent = permanent; }
+    /// <summary>Retrying won't help (for example, the host's certificate doesn't match).</summary>
+    public bool Permanent { get; }
 }
 
 /// <summary>
@@ -51,11 +54,12 @@ public sealed class SquadConnection : IAsyncDisposable
                 _ => $"couldn't reach the squad host ({ex.SocketErrorCode})",
             }, ex); }
 
-            bool pinned = false;
+            bool pinned = false, mismatch = false;
             var ssl = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false, (_, cert, _, _) =>
             {
                 // The host uses a self-signed certificate: chain and name errors are expected. The pin is what we trust.
                 pinned = FingerprintMatches(cert, fingerprint);
+                mismatch = !pinned;
                 return pinned;
             });
             try
@@ -72,9 +76,9 @@ public sealed class SquadConnection : IAsyncDisposable
                 ssl.Dispose();
                 throw new SquadException(pinned || ex is OperationCanceledException
                     ? "secure connection to the squad host failed"
-                    : "the squad host's certificate doesn't match the invite — ask for a fresh invite", ex);
+                    : "the squad host's certificate doesn't match the invite — ask for a fresh invite", ex, permanent: mismatch);
             }
-            if (!pinned) { ssl.Dispose(); throw new SquadException("the squad host's certificate doesn't match the invite"); }
+            if (!pinned) { ssl.Dispose(); throw new SquadException("the squad host's certificate doesn't match the invite", permanent: true); }
             return new SquadConnection(tcp, ssl);
         }
         catch { tcp.Dispose(); throw; }
@@ -100,8 +104,10 @@ public sealed class SquadConnection : IAsyncDisposable
         return json == null ? null : SquadWire.Parse(json);
     }
 
+    private int _disposed;
     public ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return ValueTask.CompletedTask;
         try { _ssl.Dispose(); } catch { }
         try { _tcp.Dispose(); } catch { }
         _sendLock.Dispose();

@@ -1,3 +1,4 @@
+// Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission
 using TarkovOverlay.Maps.Geometry;
 using TarkovOverlay.Maps.Logs;
 
@@ -7,7 +8,9 @@ namespace TarkovOverlay.Maps.Squad;
 public sealed record SquadMarker(string Id, string Name, string Map, Vec3 Position, double Yaw, DateTimeOffset SeenAtLocal)
 {
     public TimeSpan Age(DateTimeOffset now) => now - SeenAtLocal < TimeSpan.Zero ? TimeSpan.Zero : now - SeenAtLocal;
-    public bool IsStale(DateTimeOffset now) => Age(now) > SquadRoster.StaleAfter;
+    /// <summary>Last known position shown while the squad connection is reconnecting.</summary>
+    public bool Reconnecting { get; init; }
+    public bool IsStale(DateTimeOffset now) => Reconnecting || Age(now) > SquadRoster.StaleAfter;
     /// <summary>False when the host sent no height (Position.Y is NaN).</summary>
     public bool HasHeight => double.IsFinite(Position.Y);
 }

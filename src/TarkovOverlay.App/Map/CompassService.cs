@@ -1,3 +1,4 @@
+// Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission
 using System.Windows.Threading;
 using System.Windows.Media;
 using TarkovOverlay.App.Native;
@@ -87,6 +88,7 @@ public sealed class CompassService : IDisposable
         var def = _def;
         if (me == null || def == null) { _squad = Array.Empty<CompassSquadPip>(); return; }
         var marks = _f.Squad.MarkersFor(k => string.Equals(k, def.Key, StringComparison.OrdinalIgnoreCase) || def.AltMaps.Contains(k, StringComparer.OrdinalIgnoreCase));
+        if (_f.Squad.Reconnecting) { _squad = Array.Empty<CompassSquadPip>(); return; }
         _squad = CompassSquad.Pips(me.Value, marks, DateTimeOffset.Now);
     }
 

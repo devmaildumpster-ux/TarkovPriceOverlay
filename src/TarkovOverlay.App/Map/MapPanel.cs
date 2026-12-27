@@ -1,3 +1,4 @@
+// Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -1307,7 +1308,7 @@ public sealed class MapPanel : DockPanel
         var list = def == null ? Array.Empty<TarkovOverlay.Maps.Squad.SquadMarker>()
             : _f.Squad.MarkersFor(k => string.Equals(k, def.Key, StringComparison.OrdinalIgnoreCase) || def.AltMaps.Contains(k, StringComparer.OrdinalIgnoreCase));
         _view.SetSquad(list);
-        _squadBtn.Content = _f.Squad.Joined ? $"Squad ({list.Count})" : "Squad";
+        _squadBtn.Content = TarkovOverlay.Maps.Squad.SquadReconnect.ButtonText(_f.Squad.Joined, _f.Squad.Reconnecting, list.Count);
     }
 
     public static string Ago(TimeSpan t) => t.TotalSeconds < 60 ? "just now" : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" : $"{(int)t.TotalHours} h {(int)t.Minutes} min ago";

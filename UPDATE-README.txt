@@ -23,6 +23,9 @@ NEW IN 1.9.0-beta.2 (BETA)
   have a readable label.
 - Docs now shows Season 2 documents. Until tarkov.dev publishes Season 2 positions, the map shows a
   notice instead of the old Season 1 spots. To see those, turn on Layers › Season 1 (archived pass).
+- Squad sharing reconnects automatically if the connection drops, retrying for up to three minutes.
+  The map shows "Reconnecting…" and dims the last known squad positions. Press Leave to stop retrying.
+  Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission.
 - The first start after this update refreshes saved map, quest, document and item icon data once.
 
 NEW IN 1.9.0-beta.1 (BETA)

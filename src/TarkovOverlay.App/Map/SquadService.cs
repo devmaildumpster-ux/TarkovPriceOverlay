@@ -1,3 +1,4 @@
+// Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission
 using TarkovOverlay.App.Services;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
@@ -40,6 +41,7 @@ public sealed class SquadService : IDisposable
     public SquadAccount? Account => _store.Account;
     public string Name { get => _store.Name ?? ""; set { _store.Name = value.Trim(); Save(); } }
     public bool ShowMarkers { get => _store.ShowMarkers; set { _store.ShowMarkers = value; Save(); Changed?.Invoke(); } }
+    public bool Reconnecting => _session?.State == SquadConnectionState.Reconnecting;
     public SquadSnapshot? Snapshot => _session?.Snapshot;
     public int MemberCount => _session?.Snapshot?.Members.Count ?? 0;
 
@@ -49,7 +51,8 @@ public sealed class SquadService : IDisposable
     public IReadOnlyList<SquadMarker> MarkersFor(Func<string, bool> isShownMap)
     {
         if (!ShowMarkers || _session is not { Snapshot: { } snap } s) return Array.Empty<SquadMarker>();
-        return SquadRoster.Markers(snap, s.MemberId, isShownMap, _f.ModeId, s.SnapshotArrived);
+        var marks = SquadRoster.Markers(snap, s.MemberId, isShownMap, _f.ModeId, s.SnapshotArrived);
+        return s.State == SquadConnectionState.Reconnecting ? marks.Select(m => m with { Reconnecting = true }).ToList() : marks;
     }
 
     private void Save()
@@ -89,18 +92,39 @@ public sealed class SquadService : IDisposable
     {
         if (_busy || _session != null) return;
         if (!SquadWire.ValidName(Name)) { SetStatus("Type a display name first (1–24 characters)."); return; }
-        string host, fp, token; int port; string what;
+        string host, fp, token; int port; string what; bool paired;
         if (SquadInvite.TryParse(inviteText, out var inv) && inv is { Direct: false })
-        { host = inv.Host; port = inv.Port; fp = inv.Fingerprint; token = inv.Token; what = "the room"; Log.Write("squad: joining room " + inv.Redacted); }
+        { host = inv.Host; port = inv.Port; fp = inv.Fingerprint; token = inv.Token; what = "the room"; paired = false; Log.Write("squad: joining room " + inv.Redacted); }
         else if (_store.Account is { } a)
-        { host = a.Host; port = a.Port; fp = a.Fingerprint; token = a.AccessKey; what = Label(a); Log.Write("squad: joining saved pairing (…" + a.Fingerprint[^6..] + ")"); }
+        { host = a.Host; port = a.Port; fp = a.Fingerprint; token = a.AccessKey; what = Label(a); paired = true; Log.Write("squad: joining saved pairing (…" + a.Fingerprint[^6..] + ")"); }
         else { SetStatus(inv is { Direct: true } ? "Press Pair first for a lootdesk-direct invite." : "Not paired yet — paste the invite and press Pair."); return; }
 
         _busy = true; SetStatus("Joining…");
         try
         {
             var s = await Task.Run(() => SquadSession.JoinAsync(host, port, fp, Name, token, ConnectTimeout, CancellationToken.None));
-            s.SnapshotReceived += _ => _ui.BeginInvoke(() => { if (_session == s) { SetStatus(JoinedText(what)); } });
+            s.EnableReconnect(paired);
+            s.SnapshotReceived += _ => _ui.BeginInvoke(() =>
+            {
+                if (_session == s && s.State == SquadConnectionState.Connected) SetStatus(JoinedText(what));
+            });
+            SquadConnectionState shown = SquadConnectionState.Connected;
+            s.StateChanged += () => _ui.BeginInvoke(() =>
+            {
+                if (_session != s) return;
+                var state = s.State;
+                if (state == SquadConnectionState.Reconnecting)
+                {
+                    if (shown != state) Log.Write("squad: connection lost; reconnecting");
+                    SetStatus(SquadReconnect.ReconnectingText(s.ReconnectAttempt));
+                }
+                else if (state == SquadConnectionState.Connected)
+                {
+                    if (shown == SquadConnectionState.Reconnecting) Log.Write("squad: reconnected");
+                    SetStatus(JoinedText(what));
+                }
+                shown = state;
+            });
             s.MemberIdAssigned += _ => _ui.BeginInvoke(() => { if (_session == s) Changed?.Invoke(); });
             s.Ended += reason => _ui.BeginInvoke(() =>
             {
@@ -112,7 +136,7 @@ public sealed class SquadService : IDisposable
             _session = s;
             s.Start();
             Log.Write("squad: joined");
-            SetStatus(JoinedText(what));
+            SetStatus(s.State == SquadConnectionState.Reconnecting ? SquadReconnect.ReconnectingText(s.ReconnectAttempt) : JoinedText(what));
             SendLatest(); // share where we are right away if we have a fresh in-raid position
         }
         catch (SquadException ex) { Log.Write("squad: join failed: " + ex.Message); SetStatus("Couldn't join: " + ex.Message); }

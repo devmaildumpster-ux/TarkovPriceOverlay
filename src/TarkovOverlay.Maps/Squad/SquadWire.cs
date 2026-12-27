@@ -1,3 +1,4 @@
+// Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
@@ -98,7 +99,7 @@ public static class SquadWire
         var m = Msg("pair"); m["name"] = name.Trim(); m["token"] = inviteToken; m["accessKey"] = accessKey; return m.ToJsonString();
     }
 
-    public static string Position(SquadPosition p)
+    public static string Position(SquadPosition p, long? positionAgeMs = null)
     {
         var m = Msg("position");
         m["position"] = new JsonObject
@@ -107,6 +108,7 @@ public static class SquadWire
             ["x"] = Round(p.X), ["y"] = Round(p.Y), ["z"] = Round(p.Z), ["yaw"] = Round(p.Yaw),
             ["capturedAt"] = p.CapturedAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture),
         };
+        if (positionAgeMs is { } age) m["positionAgeMs"] = Math.Max(0, age);
         return m.ToJsonString();
     }
 
