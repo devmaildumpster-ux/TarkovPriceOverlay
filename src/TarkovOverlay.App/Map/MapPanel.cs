@@ -34,6 +34,11 @@ public sealed class MapPanel : DockPanel
 {
     private readonly MapFeature _f;
     private readonly MapImageRenderer _renderer;
+    private readonly LocalMapImageLoader _localImages = new();
+    /// <summary>Standard (tarkov.dev) definition of the shown map, kept so local maps can fall back to it.</summary>
+    private MapDefinition? _standardDef;
+    /// <summary>Local floor currently drawn ("surface" or a layer id), for logs and to skip redraws.</summary>
+    private string? _localShown;
     private readonly MapView _view = new();
     private readonly ComboBox _map = new() { MinWidth = 130, Margin = new Thickness(2) };
     private readonly ComboBox _floor = new() { MinWidth = 90, Margin = new Thickness(2), ToolTip = "Floor / level" };
@@ -115,6 +120,7 @@ public sealed class MapPanel : DockPanel
     {
         _f = f;
         _renderer = new MapImageRenderer(f.Paths, f.Http);
+        f.LocalMapsChanged += OnLocalMapsChanged;
         _wiki = new WikiImageService(new AppPaths().WikiCacheDir, new WikiHttpClient(f.Http));
         _docsSvc = new DocsMapService(new AppPaths().DocsCacheDir, new WikiHttpClient(f.Http));
         LastChildFill = true;
@@ -390,6 +396,7 @@ public sealed class MapPanel : DockPanel
     /// </summary>
     public void ToggleStyle(string via)
     {
+        if (_def?.Local != null) { ShowHint("Local rendered map: Satellite / Vector doesn't apply"); return; }
         if (_def != null && MapStyles.SingleModeReason(_def, DisplayName(_mapName ?? _def.Key)) is { } why)
         {
             ShowHint(why);
@@ -418,6 +425,14 @@ public sealed class MapPanel : DockPanel
         var key = _f.App.Settings.MapStyleHotkeyEnabled && _f.App.Settings.EffectiveMapStyleHotkey.Length > 0 ? _f.App.Settings.EffectiveMapStyleHotkey : null;
         var keyTip = key != null ? $" Shortcut: {key} (works in game, no alt-tab)." : " Set a shortcut in Settings › Map & Screenshots.";
         var shown = ShownStyle ?? _f.Settings.PreferredStyle;
+        if (_def?.Local != null)
+        {
+            _styleBtn.Content = "Local";
+            _styleBtn.IsEnabled = false;
+            _styleBtn.ToolTip = "Showing the map rendered locally on this PC" + (_def.Local.Warning is { } w ? ". " + w : "") + ". Turn local maps off in Settings › Map & Screenshots to use the standard map.";
+            ToolTipService.SetShowOnDisabled(_styleBtn, true);
+            return;
+        }
         if (_def != null && MapStyles.SingleModeReason(_def, DisplayName(_mapName ?? _def.Key)) is { } why)
         {
             _styleBtn.Content = MapStyles.Label(_def.HasTiles ? MapStyle.Satellite : MapStyle.Vector);
@@ -500,8 +515,11 @@ public sealed class MapPanel : DockPanel
         await _f.EnsureFeedsAsync(quests: true);
         if (_mapName != normalizedName) return;
         var defs = _f.Definitions ?? BundledDefinitions.Value;
-        _def = MapDefinitionParser.Resolve(defs, normalizedName)
+        var standard = MapDefinitionParser.Resolve(defs, normalizedName)
             ?? MapDefinitionParser.Resolve(BundledDefinitions.Value, normalizedName);
+        _standardDef = standard;
+        _def = ResolveLocal(standard, normalizedName);
+        _autoLayerApplied = null;
         RefreshChoices();
         if (_def == null)
         {
@@ -521,9 +539,41 @@ public sealed class MapPanel : DockPanel
         await LoadImageAsync(keepView: false);
     }
 
+    /// <summary>The local rendered map for this name when preferred and present, else the standard drawing.</summary>
+    private MapDefinition? ResolveLocal(MapDefinition? standard, string normalizedName)
+    {
+        try { return TarkovOverlay.Maps.Local.LocalMapDiscovery.Resolve(_f.Settings, standard, normalizedName); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Log.Write($"map: local map lookup failed for {normalizedName}: {ex.Message}");
+            return standard;
+        }
+    }
+
+    private void OnLocalMapsChanged()
+    {
+        _localImages.Clear();
+        if (!string.IsNullOrEmpty(_mapName)) _ = LoadMapAsync(_mapName);
+    }
+
+    /// <summary>Position of the last screenshot if it belongs to the map shown (or to no particular map).</summary>
+    private Vec3? FixOnShownMap()
+    {
+        if (_def == null || _f.LastFix is not { } fix) return null;
+        if (_f.LastFixMap is { } fm)
+        {
+            var defs = _f.Definitions ?? BundledDefinitions.Value;
+            var fixDef = MapDefinitionParser.Resolve(defs, fm) ?? MapDefinitionParser.Resolve(BundledDefinitions.Value, fm);
+            if (fixDef != null ? fixDef.Key != _def.Key : !string.Equals(fm, _mapName, StringComparison.OrdinalIgnoreCase)) return null;
+        }
+        return fix.Data.Position;
+    }
+
     private async Task LoadImageAsync(bool keepView)
     {
         if (_def == null) return;
+        if (_def.Local != null) { await LoadLocalImageAsync(keepView); return; }
+        _localImages.Clear(); // back on a standard drawing: free the local pictures
         _loadCts?.Cancel();
         var cts = _loadCts = new CancellationTokenSource();
         var def = _def;
@@ -556,6 +606,63 @@ public sealed class MapPanel : DockPanel
             Log.Write($"map: could not draw {def.Key}/{layer.Name}: {ex}");
             _view.SetMap(def, null);
             _overlay.Text = $"Couldn't load the {DisplayName(def.Key)} drawing ({ex.Message}). Exits and quests are still shown; try again with Fit or pick the map again.";
+            RebuildMarkers();
+        }
+    }
+
+    private async Task LoadLocalImageAsync(bool keepView)
+    {
+        if (_def?.Local is not { } local) return;
+        _loadCts?.Cancel();
+        var cts = _loadCts = new CancellationTokenSource();
+        var def = _def;
+        var choice = _floor.SelectedItem as MapLayerChoice;
+        var floor = local.Shown(choice?.LocalId ?? "auto", FixOnShownMap(), _f.Settings.AutoLayer);
+        try
+        {
+            if (!HasMap) _overlay.Text = "Loading local map…";
+            MapImage img;
+            try { img = await _localImages.GetAsync(def, floor, cts.Token); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or System.IO.FileFormatException or ArgumentException or InvalidOperationException)
+            {
+                // The local picture disappeared or can't be decoded: fall back to the standard drawing.
+                if (cts.IsCancellationRequested || _def != def) return;
+                Log.Write($"map: local map {def.Key}/{floor.Id} could not be loaded ({ex.Message}); using the standard map");
+                _localImages.Clear();
+                if (_standardDef == null) throw;
+                _def = _standardDef;
+                _suppress = true;
+                _floor.Items.Clear();
+                foreach (var l in MapLayerChoice.For(_def)) _floor.Items.Add(l);
+                _floor.SelectedIndex = 0;
+                _floor.Visibility = _floor.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+                _suppress = false;
+                ShowHint("Local map unavailable: showing the standard map");
+                await LoadImageAsync(keepView);
+                return;
+            }
+            if (cts.IsCancellationRequested || _def != def) return;
+            _localShown = floor.Id;
+            _view.Satellite = true;
+            _view.SetMap(def, img, keepView);
+            RefreshSquad();
+            ShownStyle = null;
+            UpdateStyleButton();
+            if (_layerHint != null) { ShowHint(_layerHint); _layerHint = null; }
+            _overlay.Text = "";
+            bool was = HasMap;
+            HasMap = true;
+            if (!was) _f.MapUseChanged();
+            RebuildMarkers();
+            OnPosition();
+            if (local.Warning != null && _layerHint == null) Log.Write($"map: local {def.Key}: {local.Warning}");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException)
+        {
+            Log.Write($"map: could not draw local {def.Key}: {ex.Message}");
+            _view.SetMap(def, null);
+            _overlay.Text = $"Couldn't load the local {DisplayName(def.Key)} map ({ex.Message}).";
             RebuildMarkers();
         }
     }
@@ -760,6 +867,7 @@ public sealed class MapPanel : DockPanel
     private bool ApplyAutoLayer(PositionFix fix)
     {
         if (_def == null) return false;
+        if (_def.Local != null) return ApplyLocalAutoLayer(fix);
         var key = $"{_def.Key}|{fix.SeenAt.UtcTicks}|{fix.Data.Position.X:0.###},{fix.Data.Position.Y:0.###},{fix.Data.Position.Z:0.###}";
         var choices = _floor.Items.OfType<MapLayerChoice>().ToList();
         var mode = _f.Settings.AutoLayer;
@@ -778,6 +886,39 @@ public sealed class MapPanel : DockPanel
         Log.Write($"map: auto layer {current.Name} → {pick.Name} at y {fix.Data.Position.Y:0.##} ({AutoLayer.ModeId(mode)})");
         _layerHint = hint;
         LastPositionNote = $"You: drawn on {DisplayName(_def.Key)}; switched the floor to {(pick.IsMain ? "Main" : pick.Name)} (height {fix.Data.Position.Y:0.#}).";
+        ShowHint(hint);
+        _ = LoadImageAsync(keepView: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Local maps: a new screenshot picks the floor from its (x, y, z). With "Auto" selected the drop-down stays on
+    /// Auto and the picture follows; a floor picked by hand stays until the next screenshot, which returns to Auto.
+    /// </summary>
+    private bool ApplyLocalAutoLayer(PositionFix fix)
+    {
+        if (_def?.Local is not { } local) return false;
+        var mode = _f.Settings.AutoLayer;
+        if (mode == AutoLayerMode.Off) return false;
+        var key = $"{_def.Key}|{fix.SeenAt.UtcTicks}|{fix.Data.Position.X:0.###},{fix.Data.Position.Y:0.###},{fix.Data.Position.Z:0.###}";
+        if (key == _autoLayerApplied) return false;
+        _autoLayerApplied = key;
+        var current = _floor.SelectedItem as MapLayerChoice;
+        var auto = _floor.Items.OfType<MapLayerChoice>().FirstOrDefault(c => c.LocalId == "auto");
+        bool wasManual = current?.LocalId != null && current.LocalId != "auto";
+        if (wasManual && auto != null)
+        {
+            _suppress = true;
+            try { _floor.SelectedItem = auto; }
+            finally { _suppress = false; }
+        }
+        var pick = local.Select(fix.Data.Position, mode);
+        LastAutoLayer = pick.Label;
+        if (!wasManual && pick.Id == _localShown) return false;
+        var hint = $"Layer: {pick.Label}" + (auto != null ? " (Auto)" : "");
+        Log.Write($"map: local auto layer {_localShown ?? "-"} → {pick.Id} at y {fix.Data.Position.Y:0.##} ({AutoLayer.ModeId(mode)})");
+        _layerHint = hint;
+        LastPositionNote = $"You: drawn on {DisplayName(_def.Key)}; showing {pick.Label} (height {fix.Data.Position.Y:0.#}).";
         ShowHint(hint);
         _ = LoadImageAsync(keepView: true);
         return true;
@@ -867,6 +1008,9 @@ public sealed class MapPanel : DockPanel
     {
         _loadCts?.Cancel();
         _def = null;
+        _standardDef = null;
+        _localShown = null;
+        _localImages.Clear();
         _view.SetMap(null, null);
         _view.SetPlayer(null);
         _view.SetMarkers(Array.Empty<ExtractMarker>(), Array.Empty<QuestMarker>(), null);

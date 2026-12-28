@@ -29,6 +29,8 @@ public sealed class MapDefinition
     /// <summary>maps.json "author" (Shebuka for most maps, TarkovBOT.eu for Icebreaker, Tarkov.dev for Labs).</summary>
     public string? Author { get; init; }
     public string? AuthorLink { get; init; }
+    /// <summary>A map rendered locally on this PC; null for the standard tarkov.dev drawing.</summary>
+    public Local.LocalMap? Local { get; init; }
 
     /// <summary>Credit line as tarkov.dev shows it.</summary>
     public string Attribution => string.IsNullOrWhiteSpace(Author) || Author.Equals("Tarkov.dev", StringComparison.OrdinalIgnoreCase)

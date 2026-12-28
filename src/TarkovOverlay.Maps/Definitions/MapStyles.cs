@@ -9,7 +9,9 @@ public enum MapStyle { Satellite, Vector }
 public sealed record MapLayerChoice(string Name, string? SvgLayer, string? TilePath)
 {
     public static readonly MapLayerChoice Main = new("Main", null, null);
-    public bool IsMain => SvgLayer == null && TilePath == null;
+    /// <summary>Local rendered floor id, or "auto".</summary>
+    public string? LocalId { get; init; }
+    public bool IsMain => LocalId != null ? LocalId == "surface" : SvgLayer == null && TilePath == null;
     public override string ToString() => Name;
 
     /// <summary>
@@ -18,6 +20,7 @@ public sealed record MapLayerChoice(string Name, string? SvgLayer, string? TileP
     /// </summary>
     public static List<MapLayerChoice> For(MapDefinition d)
     {
+        if (d.Local != null) return d.Local.Choices();
         var list = new List<MapLayerChoice> { Main };
         foreach (var l in d.Layers)
         {

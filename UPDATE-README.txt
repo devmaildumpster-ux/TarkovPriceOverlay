@@ -26,6 +26,12 @@ NEW IN 1.9.0-beta.2 (BETA)
 - Squad sharing reconnects automatically if the connection drops, retrying for up to three minutes.
   The map shows "Reconnecting…" and dims the last known squad positions. Press Leave to stop retrying.
   Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission.
+- Optional local rendered maps: loads 8192 px top-down maps rendered locally on your PC (including
+  End of the Line) with interior and underground floor layers composited over a dimmed exterior.
+  Automatic floor switching follows each screenshot's (x, y, z) via _layers.json (plus an Auto /
+  Surface / Underground / 1F / 2F / 3F... selector on the toolbar). Configure or disable in
+  Settings… › Map & Screenshots › Local rendered maps; falls back to tarkov.dev maps when absent.
+  Inspired by ConocoFieldsForever/atlas and traecneh/TarkovLootDesk (used with permission).
 - The first start after this update refreshes saved map, quest, document and item icon data once.
 
 NEW IN 1.9.0-beta.1 (BETA)

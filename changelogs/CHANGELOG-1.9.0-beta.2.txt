@@ -18,3 +18,16 @@ TARKOV 1.4.0.0: SEASON 2 AND END OF THE LINE
   The map shows "Reconnecting…" and dims the last known squad positions. Press Leave to stop retrying.
   Auto-reconnect adapted from traecneh/TarkovLootDesk, used with the author's permission.
 - The first start after this update refreshes saved map, quest, document and item icon data once.
+
+LOCAL RENDERED MAPS (OPTIONAL)
+- The map can load locally rendered 8192 px top-down maps from your own PC (including End of the Line)
+  with cropped transparent interior and underground floor layers composited over a dimmed exterior.
+  No game-derived map images are shipped or downloaded.
+- Automatic floor switching uses each position screenshot's (x, y, z) coordinates and the map's
+  _layers.json (with terrain-relative floors reading terrain heights from the renderer's local cache),
+  plus a manual floor selector (Auto / Surface / Underground / 1F / 2F / 3F...) on the map toolbar.
+- Configure or disable in Settings… › Map & Screenshots › Local rendered maps (auto-detects
+  %USERPROFILE%\tarkov-mapgen-runner\local-runner\out and %LOCALAPPDATA%\TarkovPriceOverlay\local-maps,
+  falling back cleanly to standard tarkov.dev maps when absent or disabled).
+- Local map rendering and interior layer concepts inspired by ConocoFieldsForever/atlas and
+  traecneh/TarkovLootDesk (used with permission).

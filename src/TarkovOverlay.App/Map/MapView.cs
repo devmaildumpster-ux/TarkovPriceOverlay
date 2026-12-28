@@ -432,6 +432,7 @@ public sealed class MapView : FrameworkElement
 
     private static SolidColorBrush B(Color c, byte a = 255) { var b = new SolidColorBrush(Color.FromArgb(a, c.R, c.G, c.B)); b.Freeze(); return b; }
     private static readonly Brush Halo = B(Colors.Black, 200);
+    private static readonly Brush ExteriorVeil = B(Colors.Black, 115);
     private static readonly Pen HaloPen = new Pen(Halo, 3).Frozen();
 
     protected override void OnRender(DrawingContext dc)
@@ -441,7 +442,13 @@ public sealed class MapView : FrameworkElement
         if (_image != null)
         {
             var p = _image.Placement;
-            dc.DrawImage(_image.Bitmap, new Rect(p.X * _scale + _ox, p.Y * _scale + _oy, p.Width * _scale, p.Height * _scale));
+            var surfaceRect = new Rect(p.X * _scale + _ox, p.Y * _scale + _oy, p.Width * _scale, p.Height * _scale);
+            dc.DrawImage(_image.Bitmap, surfaceRect);
+            if (_image.Overlay is { } overlay && _image.OverlayPlacement is { } op)
+            {
+                dc.DrawRectangle(ExteriorVeil, null, surfaceRect);
+                dc.DrawImage(overlay, new Rect(op.X * _scale + _ox, op.Y * _scale + _oy, op.Width * _scale, op.Height * _scale));
+            }
         }
         if (ShowLabels && !NoText) DrawLabels(dc);
         foreach (var x in _extracts) DrawExtract(dc, x);
@@ -469,7 +476,7 @@ public sealed class MapView : FrameworkElement
     private void DrawAttribution(DrawingContext dc)
     {
         if (_def == null || _image == null) return;
-        var ft = Text(_def.Attribution + " · CC BY-NC-SA 4.0", 10, B(Colors.White, 200), bold: false);
+        var ft = Text(_def.Local != null ? "Local rendered map (from this PC)" : _def.Attribution + " · CC BY-NC-SA 4.0", 10, B(Colors.White, 200), bold: false);
         var p = new Point(ActualWidth - ft.Width - 10, ActualHeight - ft.Height - 5);
         Pill(dc, ft, p, 6, 1);
         dc.DrawText(ft, p);

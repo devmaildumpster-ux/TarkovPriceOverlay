@@ -103,6 +103,36 @@ public sealed class MapSettingsPanel : StackPanel
         autoLayer.ToolTip = "Uses the height in each new position screenshot (tarkov.dev's floor extents) to show the floor you're on: e.g. Reserve Bunkers, Customs Underground, Factory Tunnels, Labs Technical. Picking a floor by hand sticks until the next screenshot.";
         p.Children.Add(Ui.Row(Ui.Text("Auto-switch map layer on screenshot: ", 12, Theme.Text), autoLayer));
 
+        // Local rendered maps (8192 px top-down renders made on this PC)
+        p.Children.Add(Section("Local rendered maps", tip: "Detailed top-down maps rendered on this PC, with interior and underground floors."));
+        var preferLocal = Check("Use locally rendered maps when available", s.PreferLocalMaps,
+            "Shows the detailed map rendered on this PC instead of the standard tarkov.dev map. Maps without a local render keep the standard map.");
+        p.Children.Add(preferLocal);
+        var localBox = new TextBox { Text = s.LocalMapsPath ?? "", Width = 470, Margin = new Thickness(0, 4, 4, 4), Background = Theme.Field, Foreground = Theme.Text,
+            ToolTip = "Folder that holds the rendered maps (one sub-folder per map, e.g. woods, customs). Empty = look in the default folders." };
+        p.Children.Add(Ui.Row(localBox, Ui.Button("Browse…", (_, _) =>
+        {
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick the folder with the locally rendered maps" };
+            if (dlg.ShowDialog(Window.GetWindow(this)) == true) localBox.Text = dlg.FolderName;
+        })));
+        var localStatus = Ui.Text("", 11, Theme.Muted, wrap: true);
+        p.Children.Add(localStatus);
+        p.Children.Add(Ui.Text(@"Empty = find them automatically in %USERPROFILE%\tarkov-mapgen-runner\local-runner\out or %LOCALAPPDATA%\TarkovPriceOverlay\local-maps. Terrain-relative floors use the renderer's cache folder next to the output.", 10.5, Theme.Dim, wrap: true));
+        void RefreshLocalStatus()
+        {
+            try
+            {
+                var path = string.IsNullOrWhiteSpace(localBox.Text) ? null : localBox.Text;
+                var (root, maps) = TarkovOverlay.Maps.Local.LocalMapDiscovery.Detect(path);
+                localStatus.Text = maps.Count > 0
+                    ? $"Found {maps.Count} local map{(maps.Count == 1 ? "" : "s")} in {root}: {string.Join(", ", maps)}"
+                    : "No local rendered maps found" + (path == null ? " in the default folders." : " in that folder.");
+                localStatus.Foreground = maps.Count > 0 ? Theme.Muted : Theme.Warn;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { localStatus.Text = "Couldn't check the local maps folder."; }
+        }
+        RefreshLocalStatus();
+
         // 1.6.0 FPS compass
         p.Children.Add(Section("FPS compass", tip: "Shown on each in-raid PrtScn."));
         var compassNote = Ui.Text("Heading tape on the game monitor with your nearest extract and a quest objective. It turns with your mouse and each PrtScn snaps it back.", 10.5, Theme.Dim, wrap: true);
@@ -130,11 +160,14 @@ public sealed class MapSettingsPanel : StackPanel
         void Apply()
         {
             if (loading) return;
+            var newLocal = string.IsNullOrWhiteSpace(localBox.Text) ? null : localBox.Text.Trim();
+            bool localChanged = newLocal != s.LocalMapsPath || s.PreferLocalMaps != (preferLocal.IsChecked == true);
+            if (localChanged) { f.SetLocalMaps(preferLocal.IsChecked == true, newLocal, "settings"); RefreshLocalStatus(); }
             var newGame = string.IsNullOrWhiteSpace(gameBox.Text) ? null : gameBox.Text.Trim();
             var newShots = string.IsNullOrWhiteSpace(shotBox.Text) ? null : shotBox.Text.Trim();
             var cleanupMode = modes[Math.Max(0, cleanup.SelectedIndex)].Mode;
             bool restart = newGame != s.EftInstallDir || newShots != s.ScreenshotsDir || watchLogs.IsChecked != s.WatchGameLogs || watchShots.IsChecked != s.WatchScreenshots;
-            bool any = restart || s.UpdateQuestsFromLogs != (questLogs.IsChecked == true) || s.CleanupMode != cleanupMode ||
+            bool any = localChanged || restart || s.UpdateQuestsFromLogs != (questLogs.IsChecked == true) || s.CleanupMode != cleanupMode ||
                        s.AutoSwitchMap != (autoSwitch.IsChecked == true) || s.ReadExitListWithOcr != (ocr.IsChecked == true) ||
                        s.ShowFpsCompass != (showCompass.IsChecked == true) || s.CompassLiveTracking != (liveTrack.IsChecked == true) ||
                        s.CompassAutoCalibrate != (autoCal.IsChecked == true) || s.CompassInvertMouse != (invert.IsChecked == true) || sensTouched ||
@@ -155,12 +188,14 @@ public sealed class MapSettingsPanel : StackPanel
             Services.Log.Write("settings: map settings applied" + (restart ? " (watchers restarted)" : ""));
         }
         ApplyNow = Apply;
-        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr, showCompass, liveTrack, autoCal, invert }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
+        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr, showCompass, liveTrack, autoCal, invert, preferLocal }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
         sens.ValueChanged += (_, _) => { if (loading) return; sensTouched = true; sensLabel.Text = SensText(SliderToSens(sens.Value), true); Apply(); };
         fade.ValueChanged += (_, _) => { fadeLabel.Text = $"Auto-fade: {fade.Value:0} s"; if (!loading) Apply(); };
         cleanup.SelectionChanged += (_, _) => Apply();
         gameBox.LostFocus += (_, _) => Apply();
         shotBox.LostFocus += (_, _) => Apply();
+        localBox.LostFocus += (_, _) => Apply();
+        localBox.TextChanged += (_, _) => { if (!localBox.IsKeyboardFocused) Apply(); };   // Browse… result
         gameBox.TextChanged += (_, _) => { if (!gameBox.IsKeyboardFocused) Apply(); };   // Browse… result
         shotBox.TextChanged += (_, _) => { if (!shotBox.IsKeyboardFocused) Apply(); };
         loading = false;

@@ -12,7 +12,13 @@ using TarkovOverlay.Maps.Svg;
 namespace TarkovOverlay.App.Map;
 
 /// <summary>A rendered base map and where it sits in tarkov.dev zoom-0 pixel space.</summary>
-public sealed record MapImage(BitmapSource Bitmap, MapRect Placement, string Source, MapStyle Style = MapStyle.Vector, int TileZoom = -1);
+public sealed record MapImage(BitmapSource Bitmap, MapRect Placement, string Source, MapStyle Style = MapStyle.Vector, int TileZoom = -1)
+{
+    /// <summary>Local rendered floor layer drawn over the surface (transparent outside the interiors).</summary>
+    public BitmapSource? Overlay { get; init; }
+    /// <summary>Where <see cref="Overlay"/> sits, in the same map space as <see cref="Placement"/>.</summary>
+    public MapRect? OverlayPlacement { get; init; }
+}
 
 /// <summary>
 /// Produces the base map bitmap: tarkov.dev SVG → own parser → WPF drawing → PNG cache, or tile maps stitched at

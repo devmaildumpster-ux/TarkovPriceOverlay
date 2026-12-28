@@ -319,6 +319,20 @@ public sealed class MapFeature : IDisposable
     /// <summary>1.2.1: Satellite/Vector preference changed (button, shortcut or Settings).</summary>
     public event Action? MapStyleChanged;
 
+    /// <summary>Local rendered maps folder or preference changed in Settings: the map reloads.</summary>
+    public event Action? LocalMapsChanged;
+
+    public void SetLocalMaps(bool prefer, string? path, string via)
+    {
+        path = string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+        if (Settings.PreferLocalMaps == prefer && Settings.LocalMapsPath == path) return;
+        Settings.PreferLocalMaps = prefer;
+        Settings.LocalMapsPath = path;
+        SaveSoon();
+        Log.Write($"map: local maps {(prefer ? "preferred" : "off")}, folder {(path == null ? "auto-detect" : "custom")} ({via})");
+        LocalMapsChanged?.Invoke();
+    }
+
     /// <summary>1.2.2: auto layer mode changed (Settings combo); the map re-applies it on the next screenshot.</summary>
     public event Action? AutoLayerModeChanged;
 

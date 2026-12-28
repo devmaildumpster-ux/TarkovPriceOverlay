@@ -1,0 +1,268 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using TarkovOverlay.Maps.Definitions;
+using TarkovOverlay.Maps.Geometry;
+using TarkovOverlay.Maps.Settings;
+
+namespace TarkovOverlay.Maps.Local;
+
+public static class LocalMapDiscovery
+{
+    public static readonly IReadOnlyList<string> Maps = new[]
+    {
+        "woods", "factory", "labs", "groundzero", "customs", "interchange", "reserve", "shoreline", "lighthouse", "endoftheline", "streets"
+    };
+
+    public static string? Canonical(string? name)
+    {
+        var n = new string((name ?? "").Trim().ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        return n switch
+        {
+            "woods" => "woods",
+            "factory" or "factoryday" or "factory4day" or "factory4night" or "nightfactory" or "infectedfactory" => "factory",
+            "labs" or "lab" or "thelab" or "laboratory" or "thelabdark" or "infectedlab" or "laboratorydark" => "labs",
+            "groundzero" or "groundzero21" or "groundzerotutorial" or "sandbox" or "sandboxhigh" => "groundzero",
+            "customs" => "customs",
+            "interchange" => "interchange",
+            "reserve" => "reserve",
+            "shoreline" => "shoreline",
+            "lighthouse" => "lighthouse",
+            "endoftheline" or "endofline" => "endoftheline",
+            "streets" or "streetsoftarkov" => "streets",
+            _ => null,
+        };
+    }
+
+    public static string OverlayKey(string map) => (Canonical(map) ?? map) switch
+    {
+        "labs" => "the-lab",
+        "groundzero" => "ground-zero",
+        "endoftheline" => "end-of-the-line",
+        "streets" => "streets-of-tarkov",
+        var m => m,
+    };
+
+    public static IReadOnlyList<string> DefaultRoots()
+    {
+        var list = new List<string>();
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrEmpty(home)) list.Add(Path.Combine(home, "tarkov-mapgen-runner", "local-runner", "out"));
+        if (!string.IsNullOrEmpty(local)) list.Add(Path.Combine(local, "TarkovPriceOverlay", "local-maps"));
+        return list;
+    }
+
+    public static string NormalizePath(string path)
+    {
+        var p = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"').Trim());
+        return Path.GetFullPath(p);
+    }
+
+    public static IReadOnlyList<string> Roots(string? configured, IReadOnlyList<string>? defaults = null)
+    {
+        if (string.IsNullOrWhiteSpace(configured)) return defaults ?? DefaultRoots();
+        try { return new[] { NormalizePath(configured) }; }
+        catch (Exception ex) when (IsFileError(ex)) { return Array.Empty<string>(); }
+    }
+
+    /// <summary>Maps available under the configured or automatically detected folders.</summary>
+    public static (string? Root, IReadOnlyList<string> Maps) Detect(string? configured, IReadOnlyList<string>? defaults = null)
+    {
+        string? first = null;
+        var found = new List<string>();
+        foreach (var root in Roots(configured, defaults))
+        {
+            foreach (var m in Maps)
+            {
+                if (!Directories(root, m).Any(d => File.Exists(Path.Combine(d, $"{m}_topdown_8192_registration.json")) && File.Exists(Path.Combine(d, $"{m}_topdown_8192.png")))) continue;
+                first ??= root;
+                if (!found.Contains(m)) found.Add(m);
+            }
+        }
+        return (first, found);
+    }
+
+    public static MapDefinition? Resolve(MapSettings settings, MapDefinition? standard, string requestedName, IReadOnlyList<string>? defaults = null)
+    {
+        if (!settings.PreferLocalMaps) return standard;
+        var local = Find(settings.LocalMapsPath, standard, requestedName, defaults);
+        return local == null ? standard : local.CreateDefinition(standard, requestedName);
+    }
+
+    public static LocalMap? Find(string? configured, MapDefinition? standard, string requestedName, IReadOnlyList<string>? defaults = null)
+    {
+        var map = standard != null ? Canonical(standard.Key) ?? Canonical(standard.GroupName) : Canonical(requestedName);
+        if (map == null && standard != null) map = Canonical(requestedName);
+        if (map == null) return null;
+        var defaultRoots = defaults ?? DefaultRoots();
+        foreach (var root in Roots(configured, defaultRoots))
+            foreach (var dir in Directories(root, map))
+            {
+                var found = TryLoad(dir, map, root, defaultRoots);
+                if (found != null) return found;
+            }
+        return null;
+    }
+
+    private static IEnumerable<string> Directories(string root, string map)
+    {
+        yield return Path.Combine(root, map);
+        yield return root;
+        yield return Path.Combine(root, "out", map);
+        yield return Path.Combine(root, "local-runner", "out", map);
+    }
+
+    public static LocalMap? TryLoad(string dir, string map, string? root = null, IReadOnlyList<string>? defaults = null)
+    {
+        try
+        {
+            var regFile = Path.Combine(dir, $"{map}_topdown_8192_registration.json");
+            var surfaceFile = Path.Combine(dir, $"{map}_topdown_8192.png");
+            if (!File.Exists(regFile) || !File.Exists(surfaceFile)) return null;
+            var reg = LocalMapRegistration.Parse(ReadJson(regFile));
+            if (Canonical(reg.Map) != map) return null;
+            var size = PngSize(surfaceFile);
+            if (size == null || size.Value.W != reg.Width || size.Value.H != reg.Height) return null;
+
+            var surface = new LocalMapLayer("surface", "Surface", surfaceFile, LocalLayerMode.Surface,
+                new MapRect(0, 0, reg.Width, reg.Height), -999, 999, Array.Empty<LocalFootprint>());
+            var layers = new List<LocalMapLayer> { surface };
+            string? warning = null;
+            var layersFile = Path.Combine(dir, $"{map}_topdown_layers.json");
+            if (File.Exists(layersFile))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(ReadJson(layersFile));
+                    var d = doc.RootElement;
+                    if (Canonical(LocalMap.Str(d, "map")) != map || LocalMap.Int(d, "width") != reg.Width || LocalMap.Int(d, "height") != reg.Height)
+                        throw new FormatException("floor layers do not match the surface");
+                    var b = LocalMap.Obj(d, "world_bounds");
+                    if (Math.Abs(LocalMap.Num(b, "min_x") - reg.MinX) > 0.01 || Math.Abs(LocalMap.Num(b, "max_x") - reg.MaxX) > 0.01 ||
+                        Math.Abs(LocalMap.Num(b, "min_z") - reg.MinZ) > 0.01 || Math.Abs(LocalMap.Num(b, "max_z") - reg.MaxZ) > 0.01)
+                        throw new FormatException("floor layers have different bounds");
+                    if (!d.TryGetProperty("layers", out var arr) || arr.ValueKind != JsonValueKind.Array) throw new FormatException("missing floor layers");
+                    foreach (var e in arr.EnumerateArray())
+                    {
+                        try
+                        {
+                            var id = LocalMap.Str(e, "id");
+                            var modeName = LocalMap.Str(e, "mode");
+                            if (modeName == "surface" || id == "surface") continue;
+                            if (id == "auto" || layers.Any(l => l.Id == id)) continue;
+                            LocalLayerMode mode = modeName switch
+                            {
+                                "terrain_rel" => LocalLayerMode.TerrainRelative,
+                                "abs_y" => LocalLayerMode.Absolute,
+                                _ => throw new FormatException("unknown floor mode"),
+                            };
+                            var file = ChildFile(dir, LocalMap.Str(e, "file"));
+                            if (PngSize(file) == null) throw new FormatException("missing floor image");
+                            var rect = LocalMap.Arr(e.GetProperty("pixel_rect"), 4);
+                            if (rect[0] < 0 || rect[1] < 0 || rect[2] <= 0 || rect[3] <= 0 ||
+                                rect[0] + rect[2] > reg.Width + 2 || rect[1] + rect[3] > reg.Height + 2)
+                                throw new FormatException("floor is outside the surface");
+                            double lo = LocalMap.Num(e, "player_y_min"), hi = LocalMap.Num(e, "player_y_max");
+                            if (hi <= lo) throw new FormatException("invalid floor heights");
+                            var fps = new List<LocalFootprint>();
+                            if (e.TryGetProperty("footprints", out var fa) && fa.ValueKind == JsonValueKind.Array)
+                                foreach (var f in fa.EnumerateArray())
+                                {
+                                    var a = LocalMap.Arr(f, 4);
+                                    fps.Add(new LocalFootprint(Math.Min(a[0], a[2]), Math.Min(a[1], a[3]), Math.Max(a[0], a[2]), Math.Max(a[1], a[3])));
+                                }
+                            var name = e.TryGetProperty("name", out var ne) && ne.ValueKind == JsonValueKind.String ? ne.GetString() ?? id : id;
+                            var layer = new LocalMapLayer(id, name, file, mode, new MapRect(rect[0], rect[1], rect[2], rect[3]), lo, hi, fps)
+                            {
+                                ClipYMin = Optional(e, "clip_y_min"),
+                                ClipYMax = Optional(e, "clip_y_max"),
+                            };
+                            if (layers.Any(l => l.Label == layer.Label)) layer = layer with { Name = name };
+                            layers.Add(layer);
+                        }
+                        catch (Exception ex) when (IsFileError(ex)) { warning = "Some local floor layers are missing or invalid."; }
+                    }
+                }
+                catch (Exception ex) when (IsFileError(ex))
+                {
+                    layers.RemoveRange(1, layers.Count - 1);
+                    warning = "Local floor layers could not be read; showing the surface.";
+                }
+            }
+
+            LocalTerrain? terrain = null;
+            if (layers.Any(l => l.Mode == LocalLayerMode.TerrainRelative))
+            {
+                foreach (var c in TerrainCandidates(dir, map, root, defaults ?? DefaultRoots()))
+                {
+                    terrain = LocalTerrain.TryLoad(c, reg);
+                    if (terrain != null) break;
+                }
+                if (terrain == null) warning = "Terrain heights were not found: automatic floors show the surface. Manual floor selection still works.";
+            }
+            return new LocalMap { Registration = reg, Directory = Path.GetFullPath(dir), SurfaceFile = surfaceFile, Surface = surface, Layers = layers, Terrain = terrain, Warning = warning };
+        }
+        catch (Exception ex) when (IsFileError(ex)) { return null; }
+    }
+
+    private static IEnumerable<string> TerrainCandidates(string dir, string map, string? root, IReadOnlyList<string> defaults)
+    {
+        var full = Path.GetFullPath(dir);
+        yield return full;
+        yield return Path.Combine(full, "terrain");
+        yield return Path.Combine(full, "cache");
+        yield return Path.Combine(full, "cache", map);
+        var parent = Path.GetDirectoryName(full);
+        if (parent != null)
+        {
+            yield return Path.Combine(parent, "cache", map);
+            var grand = Path.GetDirectoryName(parent);
+            if (grand != null) yield return Path.Combine(grand, "cache", map);
+        }
+        if (root != null)
+        {
+            var rp = Path.GetDirectoryName(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            if (rp != null) yield return Path.Combine(rp, "cache", map);
+        }
+        foreach (var d in defaults)
+        {
+            var p = Path.GetDirectoryName(Path.GetFullPath(d));
+            if (p != null) yield return Path.Combine(p, "cache", map);
+        }
+    }
+
+    internal static string ChildFile(string dir, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(new[] { '/', '\\', ':' }) >= 0 || Path.IsPathRooted(name))
+            throw new FormatException("local map file must be in the map folder");
+        return Path.Combine(dir, name);
+    }
+
+    public static (int W, int H)? PngSize(string file)
+    {
+        if (!File.Exists(file)) return null;
+        using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Span<byte> h = stackalloc byte[24];
+        if (fs.ReadAtLeast(h, 24, throwOnEndOfStream: false) < 24) return null;
+        ReadOnlySpan<byte> sig = stackalloc byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
+        if (!h[..8].SequenceEqual(sig) || h[12] != 'I' || h[13] != 'H' || h[14] != 'D' || h[15] != 'R') return null;
+        int w = BinaryPrimitives.ReadInt32BigEndian(h[16..20]), ht = BinaryPrimitives.ReadInt32BigEndian(h[20..24]);
+        if (w <= 0 || ht <= 0 || w > 16384 || ht > 16384 || (long)w * ht > 8192L * 8192L) return null;
+        return (w, ht);
+    }
+
+    internal static string ReadJson(string file)
+    {
+        using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (fs.Length > 64L * 1024 * 1024) throw new FormatException("local map metadata is too large");
+        using var sr = new StreamReader(fs, detectEncodingFromByteOrderMarks: true);
+        return sr.ReadToEnd();
+    }
+
+    private static double? Optional(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && double.IsFinite(d) ? d : null;
+
+    internal static bool IsFileError(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException
+        or FormatException or ArgumentException or NotSupportedException or InvalidOperationException or KeyNotFoundException
+        or OverflowException or System.Security.SecurityException;
+}

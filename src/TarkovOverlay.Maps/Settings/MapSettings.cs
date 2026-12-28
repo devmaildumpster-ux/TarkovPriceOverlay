@@ -52,6 +52,10 @@ public sealed class MapSettings
     public bool ShowLabels { get; set; } = true;
     /// <summary>1.2.1: draw tarkov.dev's satellite tiles where a map has them (else the vector drawing). Default on, also for upgrades.</summary>
     public bool PreferSatelliteMap { get; set; } = true;
+    /// <summary>Folder containing locally rendered maps. Empty = detect the default folders automatically.</summary>
+    public string? LocalMapsPath { get; set; }
+    /// <summary>Use locally rendered maps when the selected map is available there.</summary>
+    public bool PreferLocalMaps { get; set; } = true;
     /// <summary>1.2.2: switch the floor from each new screenshot's height: "all" (default), "underground" or "off".</summary>
     public string MapAutoLayerMode { get; set; } = "all";
     [System.Text.Json.Serialization.JsonIgnore]
