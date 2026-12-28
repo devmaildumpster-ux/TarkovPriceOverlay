@@ -89,6 +89,9 @@ public sealed class SquadSession : IAsyncDisposable
     public event Action? StateChanged;
     /// <summary>The session ended: null = we left; otherwise a safe reason.</summary>
     public event Action<string?>? Ended;
+    /// <summary>Set before <see cref="Ended"/> fires: retrying won't help (the host refused the join, the access key was
+    /// rejected or revoked, the certificate changed, or the host sent data we couldn't read).</summary>
+    public bool EndedPermanently { get; private set; }
 
     /// <summary>Connect and send "join" with <paramref name="token"/> (the saved access key, or a room invite token).</summary>
     public static async Task<SquadSession> JoinAsync(string host, int port, string fingerprint, string name, string token, TimeSpan timeout, CancellationToken ct)
@@ -284,7 +287,7 @@ public sealed class SquadSession : IAsyncDisposable
                     _attempt = 1;
                 }
             }
-            if (!retry) { Finish(reason); return; }
+            if (!retry) { Finish(reason, permanent); return; }
             _ = link.C.DisposeAsync();
             StateChanged?.Invoke();
             if (!await ReconnectAsync(reason).ConfigureAwait(false)) return;
@@ -350,11 +353,11 @@ public sealed class SquadSession : IAsyncDisposable
                 StateChanged?.Invoke();
                 return true;
             }
-            catch (RefusedException ex) { Finish(ex.Message); return false; }
-            catch (SquadException ex) when (ex.Permanent) { Finish(ex.Message); return false; }
+            catch (RefusedException ex) { Finish(ex.Message, permanent: true); return false; }
+            catch (SquadException ex) when (ex.Permanent) { Finish(ex.Message, permanent: true); return false; }
             catch (Exception ex) when (ex is InvalidDataException or JsonException)
             {
-                Finish("the squad host sent data the overlay couldn't read");
+                Finish("the squad host sent data the overlay couldn't read", permanent: true);
                 return false;
             }
             catch (Exception ex) when (ex is SquadException or IOException or SocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException)
@@ -391,14 +394,15 @@ public sealed class SquadSession : IAsyncDisposable
         catch (OperationCanceledException) { }
     }
 
-    private void Finish(string? reason)
+    private void Finish(string? reason, bool permanent = false)
     {
         Link link;
         lock (_gate)
         {
             if (_stopped != 0) return;
             Volatile.Write(ref _stopped, 1);
-            if (_leaving) reason = null;
+            if (_leaving) { reason = null; permanent = false; }
+            EndedPermanently = permanent && reason != null;
             _state = SquadConnectionState.Disconnected;
             Snapshot = null;
             _position = null;

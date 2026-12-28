@@ -24,12 +24,107 @@ public sealed class SquadService : IDisposable
     private SquadSession? _session;
     private bool _busy;
     private string? _lastSentScene;
+    private readonly SquadAutoJoinLoop _autoJoin;
+    private bool _autoJoinActive;   // the retry loop is running, or an auto attempt is in flight
+    private bool _autoAttempt;      // the join in flight was started by the auto-join loop
+    private bool _userLeft;         // the user pressed Leave: stay left until the next startup or a manual Join
+    private bool _sessionPaired;    // the live session joined the saved pairing (not a one-room invite)
+    private bool _disposed;
+    private int _generation;        // bumped whenever a join in flight must be thrown away (Leave, Forget, dispose)
 
     public SquadService(MapFeature f, Dispatcher ui, string file)
     {
         _f = f; _ui = ui;
         _store = new SquadPairingStore(file, Dpapi.Protect, Dpapi.Unprotect);
         Status = _store.Account is { } a ? $"Paired with {Label(a)}. Press Join when they're hosting." : "Not paired.";
+        _autoJoin = new SquadAutoJoinLoop(ct => _ui.InvokeAsync(() => AutoJoinAttemptAsync(ct)).Task.Unwrap());
+        _autoJoin.Waiting += OnAutoJoinWaiting;
+        _autoJoin.Stopped += OnAutoJoinStopped;
+    }
+
+    /// <summary>Rejoin the saved pairing automatically on startup and after a dropped paired session.</summary>
+    public bool AutoJoin
+    {
+        get => _store.AutoJoin;
+        set
+        {
+            if (_store.AutoJoin == value) return;
+            _store.AutoJoin = value; Save();
+            Log.Write("squad: auto-join " + (value ? "on" : "off"));
+            if (!value && _autoJoinActive && _session == null)
+            {
+                StopAutoJoin();
+                SetStatus(_store.Account is { } a ? $"Paired with {Label(a)}. Press Join when they're hosting." : "Not paired.");
+            }
+            else if (value && !_userLeft && _session == null && !_busy) StartAutoJoinIfWanted();
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Auto-join is waiting for the host or trying to join it (Leave stops it).</summary>
+    public bool AutoJoining => _autoJoinActive && _session == null;
+
+    /// <summary>Called once the map feature has started: joins the saved pairing in the background when auto-join is on.</summary>
+    public void StartAutoJoinOnStartup()
+    {
+        if (_disposed || _session != null || _busy) return;
+        StartAutoJoinIfWanted();
+    }
+
+    private bool CanAutoJoin => !_disposed && !_userLeft && _session == null
+        && SquadAutoJoin.ShouldStartOnStartup(Paired, AutoJoin, SquadWire.ValidName(Name));
+
+    private void StartAutoJoinIfWanted()
+    {
+        if (!CanAutoJoin || _autoJoinActive) return;
+        _autoJoinActive = true;
+        Log.Write("squad: auto-join started for the saved pairing");
+        SetStatus("Joining your squad automatically…");
+        _autoJoin.Start();
+    }
+
+    private void StopAutoJoin()
+    {
+        if (!_autoJoinActive) return;
+        _autoJoinActive = false;
+        _autoJoin.Stop();
+        if (_autoAttempt) _generation++; // an auto attempt still connecting is discarded when it finishes
+    }
+
+    private async Task<SquadJoinOutcome> AutoJoinAttemptAsync(CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested || !_autoJoinActive) return SquadJoinOutcome.Unavailable;
+        if (!CanAutoJoin) return SquadJoinOutcome.Unavailable;
+        if (_busy) return SquadJoinOutcome.Transient; // a manual Pair/Join is running; look again after the next wait
+        _autoAttempt = true;
+        try { return await JoinCoreAsync(null, auto: true); }
+        finally { _autoAttempt = false; }
+    }
+
+    private void OnAutoJoinWaiting(int failures, string? why, TimeSpan retryIn)
+    {
+        _ui.BeginInvoke(() =>
+        {
+            if (!_autoJoinActive || _session != null || _disposed) return;
+            if (failures == 1) Log.Write("squad: auto-join couldn't join yet" + (why != null ? ": " + why : "") + "; retrying with backoff");
+            SetStatus(SquadAutoJoin.WaitingText(why, retryIn));
+        });
+    }
+
+    private void OnAutoJoinStopped(SquadJoinOutcome? outcome)
+    {
+        _ui.BeginInvoke(() =>
+        {
+            if (outcome == null || !_autoJoinActive || _disposed) return; // stopped from outside: whoever stopped it set the status
+            _autoJoinActive = false;
+            if (outcome == SquadJoinOutcome.Permanent)
+            {
+                Log.Write("squad: auto-join stopped" + (_autoJoin.LastFailure is { } w ? ": " + w : ""));
+                SetStatus("Couldn't join automatically" + (_autoJoin.LastFailure is { } why ? ": " + why : "") + ". Press Join to try again.");
+            }
+            else if (_session == null)
+                SetStatus(_store.Account is { } a ? $"Paired with {Label(a)}. Press Join when they're hosting." : "Not paired.");
+        });
     }
 
     public event Action? Changed;
@@ -66,6 +161,7 @@ public sealed class SquadService : IDisposable
     public async Task PairAsync(string inviteText)
     {
         if (_busy) return;
+        StopAutoJoin();
         if (!SquadInvite.TryParse(inviteText, out var inv) || inv == null) { SetStatus("That doesn't look like an invite (lootdesk-direct://…)."); return; }
         if (!inv.Direct) { SetStatus("That's a one-room invite — press Join to use it. For a saved pairing ask for a lootdesk-direct invite."); return; }
         if (!SquadWire.ValidName(Name)) { SetStatus("Type a display name first (1–24 characters)."); return; }
@@ -84,25 +180,57 @@ public sealed class SquadService : IDisposable
         }
         catch (SquadException ex) { Log.Write("squad: pairing failed: " + ex.Message); SetStatus("Pairing failed: " + ex.Message); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Write("squad: pairing failed: " + ex.GetType().Name); SetStatus("Pairing failed: couldn't save the pairing."); }
-        finally { _busy = false; Changed?.Invoke(); }
+        finally
+        {
+            _busy = false; Changed?.Invoke();
+            if (!_userLeft) StartAutoJoinIfWanted(); // pairing paused auto-join; pick it up again for the saved pairing
+        }
     }
 
     /// <summary>Join the saved pairing, or a one-room lootdesk-squad invite when one is given.</summary>
     public async Task JoinAsync(string? inviteText)
     {
-        if (_busy || _session != null) return;
-        if (!SquadWire.ValidName(Name)) { SetStatus("Type a display name first (1–24 characters)."); return; }
+        if (_session != null) return;
+        if (_busy && _autoAttempt)
+        {
+            // An automatic attempt is connecting: stop auto-join and let that attempt finish (it gets discarded).
+            StopAutoJoin();
+            SetStatus("Joining…");
+            while (_busy) await Task.Delay(50);
+            if (_session != null || _disposed) return;
+        }
+        if (_busy) return;
+        StopAutoJoin(); // manual Join cancels the auto-join wait; no second session
+        _userLeft = false;
+        var outcome = await JoinCoreAsync(inviteText, auto: false);
+        // Manual join of the saved pairing failed for a temporary reason: keep trying quietly if auto-join is on.
+        bool room = SquadInvite.TryParse(inviteText, out var inv) && inv is { Direct: false };
+        if (outcome == SquadJoinOutcome.Transient && !room && AutoJoin && !_userLeft && Paired && _session == null && !_disposed)
+            StartAutoJoinIfWanted();
+    }
+
+    private async Task<SquadJoinOutcome> JoinCoreAsync(string? inviteText, bool auto)
+    {
+        if (_busy || _session != null) return SquadJoinOutcome.Unavailable;
+        if (!SquadWire.ValidName(Name)) { if (!auto) SetStatus("Type a display name first (1–24 characters)."); return SquadJoinOutcome.Unavailable; }
         string host, fp, token; int port; string what; bool paired;
         if (SquadInvite.TryParse(inviteText, out var inv) && inv is { Direct: false })
         { host = inv.Host; port = inv.Port; fp = inv.Fingerprint; token = inv.Token; what = "the room"; paired = false; Log.Write("squad: joining room " + inv.Redacted); }
         else if (_store.Account is { } a)
-        { host = a.Host; port = a.Port; fp = a.Fingerprint; token = a.AccessKey; what = Label(a); paired = true; Log.Write("squad: joining saved pairing (…" + a.Fingerprint[^6..] + ")"); }
-        else { SetStatus(inv is { Direct: true } ? "Press Pair first for a lootdesk-direct invite." : "Not paired yet — paste the invite and press Pair."); return; }
+        { host = a.Host; port = a.Port; fp = a.Fingerprint; token = a.AccessKey; what = Label(a); paired = true; if (!auto) Log.Write("squad: joining saved pairing (…" + a.Fingerprint[^6..] + ")"); }
+        else { SetStatus(inv is { Direct: true } ? "Press Pair first for a lootdesk-direct invite." : "Not paired yet — paste the invite and press Pair."); return SquadJoinOutcome.Unavailable; }
 
-        _busy = true; SetStatus("Joining…");
+        int generation = _generation;
+        _busy = true; if (!auto) SetStatus("Joining…");
         try
         {
             var s = await Task.Run(() => SquadSession.JoinAsync(host, port, fp, Name, token, ConnectTimeout, CancellationToken.None));
+            if (generation != _generation || _disposed || _session != null)
+            {
+                // Left, forgotten, disposed or joined elsewhere while connecting: don't keep this connection.
+                await s.DisposeAsync();
+                return SquadJoinOutcome.Unavailable;
+            }
             s.EnableReconnect(paired);
             s.SnapshotReceived += _ => _ui.BeginInvoke(() =>
             {
@@ -130,16 +258,36 @@ public sealed class SquadService : IDisposable
             {
                 if (_session != s) return;
                 _session = null; _lastSentScene = null;
+                bool wasPaired = _sessionPaired; _sessionPaired = false;
+                bool permanent = s.EndedPermanently;
                 Log.Write("squad: disconnected" + (reason != null ? ": " + reason : ""));
+                if (reason != null && SquadAutoJoin.ShouldRejoinAfterEnd(wasPaired, reason, permanent, _userLeft, Paired, AutoJoin, SquadWire.ValidName(Name)) && !_disposed)
+                {
+                    // Temporary end of a paired session (e.g. the host restarted and the reconnect window ran out):
+                    // go back to quietly retrying instead of waiting for a manual Join.
+                    _autoJoinActive = false;
+                    SetStatus("Disconnected: " + reason + ". Rejoining automatically…");
+                    StartAutoJoinIfWanted();
+                    return;
+                }
                 SetStatus(reason == null ? "Left the squad." : "Disconnected: " + reason + ". Press Join to reconnect.");
             });
             _session = s;
+            _sessionPaired = paired;
+            if (auto) _autoJoinActive = false;
             s.Start();
-            Log.Write("squad: joined");
+            Log.Write(auto ? "squad: joined (auto-join)" : "squad: joined");
             SetStatus(s.State == SquadConnectionState.Reconnecting ? SquadReconnect.ReconnectingText(s.ReconnectAttempt) : JoinedText(what));
             SendLatest(); // share where we are right away if we have a fresh in-raid position
+            return SquadJoinOutcome.Joined;
         }
-        catch (SquadException ex) { Log.Write("squad: join failed: " + ex.Message); SetStatus("Couldn't join: " + ex.Message); }
+        catch (SquadException ex)
+        {
+            if (generation != _generation) return SquadJoinOutcome.Unavailable;
+            _autoJoin.LastFailure = ex.Message;
+            if (!auto) { Log.Write("squad: join failed: " + ex.Message); SetStatus("Couldn't join: " + ex.Message); }
+            return ex.Permanent ? SquadJoinOutcome.Permanent : SquadJoinOutcome.Transient;
+        }
         finally { _busy = false; Changed?.Invoke(); }
     }
 
@@ -151,6 +299,15 @@ public sealed class SquadService : IDisposable
 
     public async Task LeaveAsync()
     {
+        _userLeft = true;
+        if (_session == null && _autoJoinActive)
+        {
+            StopAutoJoin();
+            Log.Write("squad: auto-join stopped (Leave)");
+            SetStatus("Left the squad.");
+            return;
+        }
+        StopAutoJoin();
         var s = _session;
         if (s == null) return;
         _session = null; _lastSentScene = null;
@@ -161,6 +318,8 @@ public sealed class SquadService : IDisposable
 
     public async Task ForgetAsync()
     {
+        StopAutoJoin();
+        _generation++;
         await LeaveAsync();
         _store.Forget();
         Log.Write("squad: pairing forgotten");
@@ -199,6 +358,10 @@ public sealed class SquadService : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        _autoJoinActive = false;
+        _autoJoin.Stop();
+        _generation++;
         var s = _session; _session = null;
         if (s != null) { try { s.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); } catch (AggregateException) { } }
     }

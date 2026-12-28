@@ -100,6 +100,7 @@ public sealed class MapFeature : IDisposable
         ApplyWatchers();
         _compass = new CompassService(this, _ui);
         _compass.Start();
+        Squad.StartAutoJoinOnStartup(); // 1.9.0: rejoin the saved squad pairing by itself (when "Rejoin automatically on startup" is on)
         Log.Write($"map: feature started (logs {(Settings.WatchGameLogs ? "on" : "off")}, screenshots {(Settings.WatchScreenshots ? "on" : "off")})");
         // 1.5.0: the live watcher only tails the newest log_* folder. Read every session folder once at
         // start so Active quests started in earlier sessions (and still unfinished) get selected.

@@ -18,6 +18,8 @@ public sealed class SquadWindow : Window
         ToolTip = "Paste the invite your squad host sent you (lootdesk-direct://… to pair once, or lootdesk-squad://… for one room). It's hidden because it contains a secret." };
     private readonly Button _pair, _join, _leave, _forget;
     private readonly CheckBox _show = new() { Content = "Show squadmates on the map", Foreground = Theme.Text, Margin = new Thickness(3, 6, 3, 3) };
+    private readonly CheckBox _autoJoin = new() { Content = "Rejoin automatically on startup", Foreground = Theme.Text, Margin = new Thickness(3, 3, 3, 3),
+        ToolTip = "When the overlay starts, join your saved squad pairing by itself and keep retrying quietly while the host is offline. Press Leave to stop retrying." };
     private readonly TextBlock _status = Ui.Text("", 11.5, Theme.Text, wrap: true);
     private readonly TextBlock _members = Ui.Text("", 11, Theme.Muted, wrap: true);
 
@@ -42,6 +44,8 @@ public sealed class SquadWindow : Window
         _name.LostFocus += (_, _) => { if (_name.Text.Trim() != s.Name) s.Name = _name.Text; };
         _show.IsChecked = s.ShowMarkers;
         _show.Click += (_, _) => s.ShowMarkers = _show.IsChecked == true;
+        _autoJoin.IsChecked = s.AutoJoin;
+        _autoJoin.Click += (_, _) => s.AutoJoin = _autoJoin.IsChecked == true;
         _pair = Ui.Button("Pair", async (_, _) => { s.Name = _name.Text; await s.PairAsync(_invite.Password); if (s.Paired) _invite.Clear(); },
             "One time: pair with the host using a lootdesk-direct invite. The pairing is saved (protected with Windows DPAPI).");
         _join = Ui.Button("Join", async (_, _) => { s.Name = _name.Text; await s.JoinAsync(_invite.Password); },
@@ -68,6 +72,7 @@ public sealed class SquadWindow : Window
         buttons.Children.Add(_pair); buttons.Children.Add(_join); buttons.Children.Add(_leave); buttons.Children.Add(_forget);
         root.Children.Add(buttons);
         root.Children.Add(_show);
+        root.Children.Add(_autoJoin);
         _status.Margin = new Thickness(3, 6, 3, 2);
         root.Children.Add(_status);
         root.Children.Add(_members);
@@ -83,9 +88,10 @@ public sealed class SquadWindow : Window
         _status.Text = _s.Status;
         _pair.IsEnabled = !_s.Busy && !_s.Joined;
         _join.IsEnabled = !_s.Busy && !_s.Joined;
-        _leave.IsEnabled = _s.Joined;
+        _leave.IsEnabled = _s.Joined || _s.AutoJoining;
         _forget.IsEnabled = !_s.Busy && _s.Paired;
         _show.IsChecked = _s.ShowMarkers;
+        _autoJoin.IsChecked = _s.AutoJoin;
         var snap = _s.Snapshot;
         _members.Text = snap == null ? "" : "In the squad: " + string.Join(", ", snap.Members.Select(m =>
             m.Name + (m.Position == null ? " (no position yet)" : m.ReceivedAt is { } r ? $" ({MapPanel.Ago(snap.SentAt - r)})" : "")));

@@ -19,6 +19,8 @@ public sealed class SquadPairingStore
         public int Version { get; set; } = 1;
         public string? Name { get; set; }
         public bool ShowMarkers { get; set; } = true;
+        /// <summary>Null in files written before this setting existed: treated as on.</summary>
+        public bool? AutoJoin { get; set; }
         public string? PendingInvite { get; set; }
         public string? PendingName { get; set; }
         public string? PendingKey { get; set; }
@@ -45,6 +47,8 @@ public sealed class SquadPairingStore
 
     public string? Name { get => _m.Name; set { _m.Name = value; } }
     public bool ShowMarkers { get => _m.ShowMarkers; set { _m.ShowMarkers = value; } }
+    /// <summary>Rejoin the saved pairing automatically on startup (and after a dropped paired session). Default on.</summary>
+    public bool AutoJoin { get => _m.AutoJoin ?? true; set { _m.AutoJoin = value; } }
 
     public SquadAccount? Account =>
         _m.Host != null && _m.Fingerprint != null && Unprotect(_m.AccessKey) is { } key && _m.ProfileName != null
@@ -72,7 +76,7 @@ public sealed class SquadPairingStore
         Save();
     }
 
-    public void Forget() { var name = _m.Name; var show = _m.ShowMarkers; _m = new FileModel { Name = name, ShowMarkers = show }; Save(); }
+    public void Forget() { var name = _m.Name; var show = _m.ShowMarkers; var auto = _m.AutoJoin; _m = new FileModel { Name = name, ShowMarkers = show, AutoJoin = auto }; Save(); }
 
     private string? Unprotect(string? s)
     {
