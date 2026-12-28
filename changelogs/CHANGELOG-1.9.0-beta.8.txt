@@ -1,0 +1,23 @@
+Tarkov Price Overlay 1.9.0-beta.8 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+HD MAP GENERATOR
+- Tiled map runs no longer render or save the redundant 8K surface image, the 4K floor PNGs or the
+  unused layers preview sheet. Only the 2K surface and floor overviews and the tiles are written,
+  which saves about 40–45 MB of disk space and several extra render passes per map.
+  Map discovery loads both new tiles-only maps and older maps that still have the 8K image.
+- Empty interior and underground floor tiles are now skipped before they reach the GPU. A dilated
+  low-resolution occupancy mask of each floor finds blank tiles and blank super-tile blocks, so the
+  GPU no longer renders tiles that would only be thrown away.
+- Fully opaque interior floor tiles are now saved as high-quality JPEG (quality 92, 4:4:4).
+  Tiles along a floor's transparent edges stay PNG. The tile manifest (_tiles.json) records the
+  format of each tile, and older PNG maps still load exactly as before.
+- The renderer reuses one persistent MSAA framebuffer across super-tile blocks instead of creating
+  and destroying one for every block, and no longer forces a GPU sync (ctx.finish()) after each
+  block, which removes per-block stalls.
+- When the large extraction cache is cleaned up automatically, the terrain height files
+  (scene.json and terrain_*_h.npy) are now copied into <map>/terrain/ in the map folder first, so
+  automatic floor switching on outdoor maps keeps working after the cache is deleted.
+- Includes everything from 1.9.0-beta.7.

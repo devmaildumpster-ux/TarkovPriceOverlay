@@ -1,15 +1,30 @@
-Tarkov Price Overlay 1.9.0-beta.7 BETA (applies over 1.0.0 – 1.9.0-beta.6, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.8 BETA (applies over 1.0.0 – 1.9.0-beta.7, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.7.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.8.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.8 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Tiled map runs skip the redundant 8K surface image, the 4K floor PNGs and the unused layers preview
+  sheet, saving about 40–45 MB and several extra render passes per map. New tiles-only maps and
+  older maps both load.
+- Empty interior and underground floor tiles and super-tile blocks are skipped before they reach the
+  GPU, using a dilated low-resolution occupancy mask of each floor.
+- Fully opaque interior floor tiles are saved as high-quality JPEG (quality 92, 4:4:4); tiles along
+  transparent floor edges stay PNG, and each tile's format is recorded in _tiles.json.
+- One persistent MSAA framebuffer is reused across super-tile blocks, and the per-block GPU sync
+  (ctx.finish()) is removed.
+- Terrain height files (scene.json and terrain_*_h.npy) are kept in <map>/terrain/ when the
+  extraction cache is cleaned up automatically, so automatic floor switching on outdoor maps
+  keeps working.
 
 NEW IN 1.9.0-beta.7 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
