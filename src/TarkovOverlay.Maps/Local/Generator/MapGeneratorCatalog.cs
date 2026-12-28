@@ -3,7 +3,7 @@ namespace TarkovOverlay.Maps.Local.Generator;
 /// <summary>Detail level of the generated tile pyramid.</summary>
 public enum MapGeneratorQuality
 {
-    /// <summary>50 / 32 / 24 px/m for small / medium / large maps.</summary>
+    /// <summary>50 px/m interior/underground floors on every map; big outdoor surfaces 25 px/m, small maps 50 px/m.</summary>
     High,
     /// <summary>32 / 24 / 16 px/m for small / medium / large maps.</summary>
     Balanced,
@@ -28,6 +28,8 @@ public enum MapGenerationStatus
 public sealed record MapGeneratorMap(string Id, string DisplayName, MapSizeClass Size, bool HasBorderFile, bool UseBorderCull)
 {
     public double DetailPixelsPerMetre(MapGeneratorQuality quality) => MapGeneratorCatalog.DetailPixelsPerMetre(Size, quality);
+    /// <summary>Outdoor surface detail when it is lower than <see cref="DetailPixelsPerMetre"/>; null = same as the floors.</summary>
+    public double? SurfacePixelsPerMetre(MapGeneratorQuality quality) => MapGeneratorCatalog.SurfacePixelsPerMetre(Size, quality);
 }
 
 /// <summary>The 11 maps supported by the local HD map generator, with their default detail tiers.</summary>
@@ -58,14 +60,19 @@ public static class MapGeneratorCatalog
     {
         MapGeneratorQuality.Fast => 16,
         MapGeneratorQuality.Balanced => size switch { MapSizeClass.Small => 32, MapSizeClass.Medium => 24, _ => 16 },
-        _ => size switch { MapSizeClass.Small => 50, MapSizeClass.Medium => 32, _ => 24 },
+        // High: every interior/underground floor at 50 px/m; big outdoor surfaces are lowered separately (--surface-ppm).
+        _ => 50,
     };
+
+    /// <summary>Outdoor surface px/m cap, or null when the surface uses the same detail as the floor layers.</summary>
+    public static double? SurfacePixelsPerMetre(MapSizeClass size, MapGeneratorQuality quality) =>
+        quality == MapGeneratorQuality.High && size != MapSizeClass.Small ? 25 : null;
 
     public static string QualityLabel(MapGeneratorQuality quality) => quality switch
     {
         MapGeneratorQuality.Balanced => "Balanced (32 / 24 / 16 px/m)",
         MapGeneratorQuality.Fast => "Fast (16 px/m)",
-        _ => "High (50 / 32 / 24 px/m)",
+        _ => "High (50 px/m interiors, 25 px/m big outdoor surfaces)",
     };
 
     /// <summary>Folders that may hold a map's output: &lt;root&gt;/&lt;map&gt;, &lt;root&gt; itself, or the runner layouts.</summary>

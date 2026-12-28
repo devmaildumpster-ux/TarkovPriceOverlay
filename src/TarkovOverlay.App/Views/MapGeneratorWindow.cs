@@ -116,7 +116,7 @@ public sealed class MapGeneratorWindow : Window
         _quality.SelectionChanged += (_, _) => RefreshStatuses();
         root.Children.Add(qRow);
         root.Children.Add(_clean);
-        root.Children.Add(Note("High is the sharpest (small indoor maps 50 px/m, medium 32, large outdoor 24). Lower presets render faster and use less disk space."));
+        root.Children.Add(Note("High is the sharpest: 50 px/m interiors and underground floors on every map, with big outdoor surfaces at 25 px/m (small maps 50 px/m everywhere). Lower presets render faster and use less disk space."));
 
         // Map picker
         root.Children.Add(Heading("Maps"));
@@ -268,7 +268,13 @@ public sealed class MapGeneratorWindow : Window
             cell.Foreground = st switch { MapGenerationStatus.ReadyTiled => Theme.Green, MapGenerationStatus.Legacy8K => Theme.Warn, _ => Theme.Muted };
         }
         foreach (var t in DetailCells())
-            if (t.Tag is MapGeneratorMap m) t.Text = $"{m.DetailPixelsPerMetre(q):0} px/m";
+            if (t.Tag is MapGeneratorMap m)
+            {
+                var detail = m.DetailPixelsPerMetre(q);
+                t.Text = m.SurfacePixelsPerMetre(q) is double surf && surf < detail
+                    ? $"{surf:0} px/m outside, {detail:0} px/m inside"
+                    : $"{detail:0} px/m";
+            }
     }
 
     private IEnumerable<TextBlock> DetailCells()

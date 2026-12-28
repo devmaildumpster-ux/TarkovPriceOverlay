@@ -77,6 +77,9 @@ public static class MapGeneratorCommandBuilder
             "--msaa", o.Msaa.ToString(inv),
             "--anisotropy", o.Anisotropy.ToString("0.##", inv),
         };
+        // Big outdoor maps: lighter outdoor surface, while every interior/underground floor keeps --detail-ppm.
+        if (info.SurfacePixelsPerMetre(o.Quality) is double surfacePpm && surfacePpm < ppm)
+            args.AddRange(new[] { "--surface-ppm", surfacePpm.ToString("0.##", inv) });
         var border = BorderFile(o, info.Id);
         if (info.UseBorderCull && File.Exists(border)) args.AddRange(new[] { "--borders", border });
         else args.Add("--no-border-cull");

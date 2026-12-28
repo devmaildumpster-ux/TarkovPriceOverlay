@@ -290,7 +290,7 @@ def extract_footprints(alpha_mask, min_x, max_x, min_z, max_z, max_boxes=48):
 # ---- Tiled detail pyramid (--tiles) --------------------------------------------------------------
 # Writes a small overview plus 512 px detail tiles so the overlay can stream only what is on screen.
 
-def pyramid_level_sizes(span_m, detail_ppm, overview_px, levels=None, max_px=65536):
+def pyramid_level_sizes(span_m, detail_ppm, overview_px, levels=None, max_px=131072):
     """Level pixel sizes, coarsest first. The finest level is about detail_ppm pixels per metre; each coarser
     level halves it while it is still larger than the overview. `levels` caps how many tiled levels exist."""
     finest = int(math.ceil(span_m * float(detail_ppm)))
@@ -305,6 +305,85 @@ def pyramid_level_sizes(span_m, detail_ppm, overview_px, levels=None, max_px=655
     if levels is not None and levels > 0:
         sizes = sizes[-int(levels):]
     return sizes
+
+
+# ---- Per-layer detail: lighter outdoor surface, full-detail interiors (--surface-ppm) ----------------
+# Every layer shares the same level sizes (a quadtree over the whole map). --detail-ppm sets the finest level for
+# the interior/underground floor layers; --surface-ppm can stop the outdoor surface layer at a coarser level.
+
+AUTO_SURFACE_PPM = 25.0
+SMALL_MAP_SPAN_M = 500.0
+SMALL_MAP_NAMES = {'factory', 'labs', 'lab', 'groundzero'}
+
+
+def parse_surface_ppm(text):
+    """--surface-ppm value: None (not given), 'auto', or a positive number of pixels per metre."""
+    if text is None:
+        return None
+    s = str(text).strip().lower()
+    if s in ('', 'none', 'same'):
+        return None
+    if s == 'auto':
+        return 'auto'
+    try:
+        v = float(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError('--surface-ppm must be a positive number or "auto"')
+    if not math.isfinite(v) or v <= 0:
+        raise argparse.ArgumentTypeError('--surface-ppm must be a positive number or "auto"')
+    return v
+
+
+def is_small_map(map_name, span_m):
+    """Small / mostly indoor maps (Factory, Labs, Ground Zero) or any map whose square span is at most 500 m."""
+    n = ''.join(ch for ch in str(map_name or '').lower() if ch.isalnum())
+    if n in ('factoryday', 'factory4day', 'factory4night', 'nightfactory'):
+        n = 'factory'
+    if n in ('thelab', 'laboratory'):
+        n = 'labs'
+    if n in ('groundzero21', 'groundzerotutorial'):
+        n = 'groundzero'
+    return n in SMALL_MAP_NAMES or float(span_m) <= SMALL_MAP_SPAN_M
+
+
+def resolve_surface_ppm(surface_ppm, detail_ppm, span_m, map_name):
+    """Effective surface pixels per metre. Never above detail_ppm. 'auto': small maps keep detail_ppm, bigger maps
+    use min(detail_ppm, 25)."""
+    detail = float(detail_ppm)
+    if surface_ppm is None:
+        return detail
+    if surface_ppm == 'auto':
+        return detail if is_small_map(map_name, span_m) else min(detail, AUTO_SURFACE_PPM)
+    return min(float(surface_ppm), detail)
+
+
+def surface_level_count(sizes, span_m, surface_ppm):
+    """How many levels (from the coarsest) the surface keeps so its finest level is about surface_ppm px/m: the
+    finest level whose density is <= surface_ppm (10% tolerance for rounding), at least the coarsest level."""
+    if not sizes:
+        return 0
+    limit = float(surface_ppm) * 1.10
+    keep = 0
+    for L in sizes:
+        if L / float(span_m) <= limit:
+            keep += 1
+        else:
+            break
+    return max(1, keep)
+
+
+def remove_deeper_level_dirs(out_dir, layer_id, keep_levels):
+    """Deletes tiles/<layer>/z<N> folders with N >= keep_levels (stale deeper zooms from an earlier, sharper render)."""
+    root = os.path.join(out_dir, 'tiles', layer_id)
+    removed = []
+    if not os.path.isdir(root):
+        return removed
+    for name in sorted(os.listdir(root)):
+        if name.startswith('z') and name[1:].isdigit() and int(name[1:]) >= keep_levels:
+            import shutil
+            shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+            removed.append(name)
+    return removed
 
 
 def tile_grid(level_px, tile_size):
@@ -617,6 +696,10 @@ def main():
     ap.add_argument('--tiles-only', action='store_true', help='Only write the tile pyramid; reuse existing surface/layer PNGs')
     ap.add_argument('--tile-size', type=int, default=512, help='Output tile size in pixels (default 512)')
     ap.add_argument('--detail-ppm', type=float, default=16.0, help='Pixels per metre of the finest tile level (default 16)')
+    ap.add_argument('--surface-ppm', type=parse_surface_ppm, default=None,
+                    help='Pixels per metre of the finest outdoor surface tile level (default: same as --detail-ppm). '
+                         'Interior/underground floor layers always use --detail-ppm. "auto": 25 px/m on maps larger than 500 m, '
+                         'full --detail-ppm on small maps (Factory, Labs, Ground Zero)')
     ap.add_argument('--levels', type=int, default=None, help='Keep only the N finest tile levels (default: all levels above the overview)')
     ap.add_argument('--overview-size', type=int, default=2048, help='Overview PNG size, 512..4096 (default 2048)')
     ap.add_argument('--tile-region', default=None, help='Only render tiles touching world region min_x,min_z,max_x,max_z (quick tests)')
@@ -1036,8 +1119,14 @@ def main():
         region = parse_region(args.tile_region if args.tile_region else args.test_bbox)
         sizes = pyramid_level_sizes(span, args.detail_ppm, ov, args.levels)
         map_name = scene.get('map', args.prefix.replace('_topdown', ''))
+        surf_ppm = resolve_surface_ppm(getattr(args, 'surface_ppm', None), args.detail_ppm, span, map_name)
+        surf_levels = surface_level_count(sizes, span, surf_ppm) if surf_ppm < float(args.detail_ppm) else len(sizes)
         print(f"Tile pyramid: tile {tile_size}px, overview {ov}px, levels {sizes} "
               f"(finest {sizes[-1] / span:.2f} px/m)" + (f", region {region}" if region else ""), flush=True)
+        if surf_levels < len(sizes):
+            print(f"Surface detail: {surf_ppm:g} px/m requested -> surface stops at z{surf_levels - 1} "
+                  f"({sizes[surf_levels - 1] / span:.2f} px/m); floor layers keep all {len(sizes)} levels "
+                  f"(finest {sizes[-1] / span:.2f} px/m)", flush=True)
 
         # Overview: reuse the 2K overview when it matches, else downscale the surface render.
         ov_file = f'{args.prefix}_overview{ov}.jpg' if ov != 2048 else f'{args.prefix}_overview2k.jpg'
@@ -1072,9 +1161,12 @@ def main():
                 old = None
         layers_doc = {}
         halo_base = None
+        def layer_sizes(lid):
+            return sizes[:surf_levels] if lid == 'surface' else sizes
+
         def layer_tile_total(lid):
             total = 0
-            for _level, L in enumerate(sizes):
+            for _level, L in enumerate(layer_sizes(lid)):
                 rng_ = region_tile_range(region, L, tile_size, bounds)
                 if rng_ is not None:
                     total += (rng_[1] - rng_[0] + 1) * (rng_[3] - rng_[2] + 1)
@@ -1102,7 +1194,7 @@ def main():
                         lim = lim.resize((max(1, round(lim.size[0] * k)), max(1, round(lim.size[1] * k))), Image.Resampling.LANCZOS)
                     lim.save(fo_path, optimize=True)
                     entry['overview'] = fo_rel
-            for level, L in enumerate(sizes):
+            for level, L in enumerate(layer_sizes(lid)):
                 tl = time.time()
                 n = tile_grid(L, tile_size)
                 rng = region_tile_range(region, L, tile_size, bounds)
@@ -1214,6 +1306,10 @@ def main():
                 skip_note = f", {culled} outside the playable border skipped" if cull is not None else ""
                 print(f"  {lid} z{level} ({L}px, {L / span:.2f} px/m): {count} tiles written, {len(written)} listed{skip_note}, {time.time() - tl:.1f}s", flush=True)
             emit_progress('tiles', layer_total, layer_total, f"{layer_label}: {layer_total} / {layer_total} tiles")
+            if lid == 'surface':
+                stale = remove_deeper_level_dirs(args.out, 'surface', len(entry['levels']))
+                if stale:
+                    print(f"  surface: removed stale deeper zoom folders {', '.join(stale)}", flush=True)
             layers_doc[lid] = entry
         if old is not None:
             for lid, e in old.get('layers', {}).items():
@@ -1221,6 +1317,8 @@ def main():
         doc = build_tiles_manifest(map_name, tile_size, ov_file, ov, f'{args.prefix}_{R}_registration.json', bounds,
                                    args.detail_ppm, layers_doc, region if old is None and region is not None else None)
         doc['registration']['width'] = R; doc['registration']['height'] = R
+        if 'surface' in layers_doc and layers_doc['surface'].get('levels'):
+            doc['surface_pixels_per_meter'] = layers_doc['surface']['levels'][-1].get('pixels_per_meter')
         if old is not None and region is not None:
             doc.pop('partial_region', None)
         json.dump(doc, open(manifest_path, 'w'), indent=1)

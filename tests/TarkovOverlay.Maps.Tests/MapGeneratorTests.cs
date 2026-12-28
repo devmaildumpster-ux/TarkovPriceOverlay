@@ -19,8 +19,8 @@ public class MapGeneratorTests : IDisposable
         foreach (var id in new[] { "woods", "factory", "labs", "groundzero", "customs", "interchange", "reserve", "shoreline", "lighthouse", "endoftheline", "streets" })
             Assert.Contains(id, ids);
         foreach (var id in new[] { "labs", "factory", "groundzero" }) Assert.Equal(50, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(MapGeneratorQuality.High));
-        foreach (var id in new[] { "customs", "reserve", "interchange", "streets", "endoftheline" }) Assert.Equal(32, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(MapGeneratorQuality.High));
-        foreach (var id in new[] { "shoreline", "lighthouse", "woods" }) Assert.Equal(24, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(MapGeneratorQuality.High));
+        // High: every map's interior/underground floors at 50 px/m.
+        foreach (var m in MapGeneratorCatalog.Maps) Assert.Equal(50, m.DetailPixelsPerMetre(MapGeneratorQuality.High));
     }
 
     [Theory]
@@ -138,14 +138,15 @@ public class MapGeneratorTests : IDisposable
         Assert.Equal("auto", After(a, "--layers"));
         Assert.Contains("--tiles", a);
         Assert.Equal("512", After(a, "--tile-size"));
-        Assert.Equal("24", After(a, "--detail-ppm"));
+        Assert.Equal("50", After(a, "--detail-ppm"));
+        Assert.Equal("25", After(a, "--surface-ppm"));
         Assert.Equal("4", After(a, "--msaa"));
         Assert.Equal("8", After(a, "--anisotropy"));
         Assert.Equal(Path.Combine(o.ToolsFolder, "borders", "woods.json"), After(a, "--borders"));
         Assert.DoesNotContain("--no-border-cull", a);
 
         Assert.Equal("50", After(MapGeneratorCommandBuilder.Render("python", o, "factory").Arguments, "--detail-ppm"));
-        Assert.Equal("32", After(MapGeneratorCommandBuilder.Render("python", o, "customs").Arguments, "--detail-ppm"));
+        Assert.Equal("50", After(MapGeneratorCommandBuilder.Render("python", o, "customs").Arguments, "--detail-ppm"));
         o.Quality = MapGeneratorQuality.Fast;
         Assert.Equal("16", After(MapGeneratorCommandBuilder.Render("python", o, "factory").Arguments, "--detail-ppm"));
     }
