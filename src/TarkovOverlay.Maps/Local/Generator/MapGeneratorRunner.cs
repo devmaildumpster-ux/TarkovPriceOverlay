@@ -63,7 +63,67 @@ public sealed class MapGeneratorRunner
         return null;
     }
 
+    private bool _tempCreated;
+
     public async Task<MapGeneratorResult> RunAsync(CancellationToken ct)
+    {
+        try { return await RunCoreAsync(ct).ConfigureAwait(false); }
+        finally
+        {
+            if (_tempCreated)
+            {
+                _tempCreated = false;
+                await CleanTempAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task CleanTempAsync()
+    {
+        var temp = _o.TempFolder;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(temp))
+                {
+                    if (attempt > 0 && (File.GetAttributes(temp) & FileAttributes.ReparsePoint) == 0)
+                    {
+                        var opts = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
+                        foreach (var f in Directory.EnumerateFiles(temp, "*", opts))
+                            if ((File.GetAttributes(f) & FileAttributes.ReadOnly) != 0) File.SetAttributes(f, FileAttributes.Normal);
+                    }
+                    Directory.Delete(temp, recursive: true);
+                }
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 4)
+                {
+                    Log?.Invoke("Could not delete the temporary files folder: " + ex.Message);
+                    return;
+                }
+                await Task.Delay(200).ConfigureAwait(false);
+            }
+        }
+    }
+
+    internal void ConfigureEnvironment(ProcessStartInfo psi)
+    {
+        var temp = Path.GetFullPath(_o.TempFolder);
+        Directory.CreateDirectory(temp);
+        var pip = Path.Combine(temp, "pip-cache");
+        Directory.CreateDirectory(pip);
+        psi.Environment["TEMP"] = temp;
+        psi.Environment["TMP"] = temp;
+        psi.Environment["TMPDIR"] = temp;
+        psi.Environment["PIP_CACHE_DIR"] = pip;
+        psi.Environment["XDG_CACHE_HOME"] = Path.Combine(temp, "cache");
+        psi.Environment["PYTHONPYCACHEPREFIX"] = Path.Combine(temp, "pycache");
+    }
+
+    private async Task<MapGeneratorResult> RunCoreAsync(CancellationToken ct)
     {
         var states = new Dictionary<string, MapRunState>();
         _states = states;
@@ -80,7 +140,10 @@ public sealed class MapGeneratorRunner
                 return new MapGeneratorResult(false, false, states, "The bundled map generator files (mapgen folder) are missing. Reinstall or update the overlay.");
             if (RunningGameProcesses().Count > 0) return new MapGeneratorResult(false, false, states, GameRunningMessage);
 
+            _o.OutputFolder = Path.GetFullPath(_o.OutputFolder);
             Directory.CreateDirectory(_o.OutputFolder);
+            _tempCreated = true;
+            Directory.CreateDirectory(_o.TempFolder);
             var python = await SetupPythonAsync(maps.Count, ct).ConfigureAwait(false);
             if (python == null) return new MapGeneratorResult(false, false, states, "Python 3.10 or newer was not found. Install Python from python.org (tick \"Add python.exe to PATH\") and try again.");
 
@@ -220,6 +283,7 @@ public sealed class MapGeneratorRunner
         foreach (var a in cmd.Arguments) psi.ArgumentList.Add(a);
         psi.Environment["PYTHONUNBUFFERED"] = "1";
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
+        ConfigureEnvironment(psi);
         using var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
         void OnLine(string? line)
@@ -330,9 +394,9 @@ public sealed class MapGeneratorRunner
         return venvPy;
     }
 
-    private string ChooseVenvFolder()
+    internal string ChooseVenvFolder()
     {
-        var preferred = Path.Combine(_o.OutputFolder, ".mapgen-venv");
+        var preferred = _o.VenvFolder;
         try
         {
             Directory.CreateDirectory(_o.OutputFolder);
@@ -343,8 +407,7 @@ public sealed class MapGeneratorRunner
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(local, "TarkovPriceOverlay", "mapgen-venv");
+            throw new IOException("The output folder is not writable. Choose another output folder. " + ex.Message, ex);
         }
     }
 
@@ -389,6 +452,7 @@ public sealed class MapGeneratorRunner
         var psi = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["PYLAUNCHER_ALLOW_INSTALL"] = "0";
+        ConfigureEnvironment(psi);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("Could not start " + file);
         lock (_gate) _current = p;
         try
@@ -409,6 +473,7 @@ public sealed class MapGeneratorRunner
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["PYTHONUNBUFFERED"] = "1";
         psi.Environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
+        ConfigureEnvironment(psi);
         using var p = new Process { StartInfo = psi };
         p.OutputDataReceived += (_, e) => { if (e.Data != null) Log?.Invoke(e.Data); };
         p.ErrorDataReceived += (_, e) => { if (e.Data != null) Log?.Invoke(e.Data); };

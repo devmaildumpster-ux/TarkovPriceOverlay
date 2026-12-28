@@ -7,6 +7,7 @@ Outputs cropped transparent RGBA layer PNGs + <prefix>_layers.json (Y ranges, pi
 + 2K overview + layers contact-sheet preview.
 """
 import os, sys, json, time, math, argparse, collections, platform
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, label as nd_label
@@ -1073,36 +1074,73 @@ def main():
                     ppm = L / span
                     halo = int(math.ceil(4.0 * max(1.5, ppm * 1.5))) + 2
                     c0, c1, r0, r1 = rng
-                    for row in range(r0, r1 + 1):
-                        for col in range(c0, c1 + 1):
-                            if cull is not None and cull.tile_outside(tile_world_rect(col, row, L, tile_size, bounds)):
-                                culled += 1
-                                p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row))
-                                if os.path.exists(p_old):
-                                    os.remove(p_old)
-                                written.discard(f'{col}_{row}')
-                                layer_done += 1
-                                continue
-                            x0, y0, w, h = tile_pixel_rect(col, row, L, tile_size)
-                            t = render_window(L, x0, y0, w, h, cmode, cmin, cmax, interior_mode=1 if transparent else 0,
-                                              skip_terrain=transparent, skip_foliage=transparent, transparent_bg=transparent, halo=halo)
-                            rel = tile_rel_path(lid, level, col, row)
-                            p = os.path.join(args.out, rel)
-                            if tile_is_empty(t, transparent):
-                                if os.path.exists(p):
-                                    os.remove(p)
-                                written.discard(f'{col}_{row}')
-                                layer_done += 1
-                                continue
-                            os.makedirs(os.path.dirname(p), exist_ok=True)
-                            im = Image.fromarray(t, 'RGBA')
-                            (im if transparent else im.convert('RGB')).save(p, optimize=True)
-                            written.add(f'{col}_{row}')
-                            count += 1
-                            layer_done += 1
-                        if layer_done - getattr(emit_progress, '_last', -8) >= 8 or row == r1:
-                            emit_progress._last = layer_done
-                            emit_progress('tiles', layer_done, layer_total, f"{layer_label}: {layer_done} / {layer_total} tiles")
+                    # Super-tile batching: render a block of tiles in one GPU pass (one shared AO halo)
+                    # and save the sliced PNGs on worker threads.
+                    block_tiles = max(1, (4096 - 2 * min(halo, 512)) // tile_size)
+                    pool = ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 8))
+                    futures = []
+
+                    def save_tile(arr, path, transparent_tile):
+                        im = Image.fromarray(arr, 'RGBA')
+                        (im if transparent_tile else im.convert('RGB')).save(path, compress_level=4)
+
+                    def drain(limit):
+                        nonlocal futures
+                        while len(futures) > limit:
+                            done, pending = wait(futures, return_when=FIRST_COMPLETED)
+                            for f in done:
+                                f.result()
+                            futures = list(pending)
+
+                    try:
+                        for r_block in range(r0, r1 + 1, block_tiles):
+                            for c_block in range(c0, c1 + 1, block_tiles):
+                                keep = []
+                                for row in range(r_block, min(r1, r_block + block_tiles - 1) + 1):
+                                    for col in range(c_block, min(c1, c_block + block_tiles - 1) + 1):
+                                        if cull is not None and cull.tile_outside(tile_world_rect(col, row, L, tile_size, bounds)):
+                                            culled += 1
+                                            p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row))
+                                            if os.path.exists(p_old):
+                                                os.remove(p_old)
+                                            written.discard(f'{col}_{row}')
+                                            layer_done += 1
+                                            continue
+                                        keep.append((col, row))
+                                if not keep:
+                                    emit_progress._last = layer_done
+                                    emit_progress('tiles', layer_done, layer_total, f"{layer_label}: {layer_done} / {layer_total} tiles")
+                                    continue
+                                rects = [(col, row) + tuple(tile_pixel_rect(col, row, L, tile_size)) for col, row in keep]
+                                bx0 = min(rc[2] for rc in rects)
+                                by0 = min(rc[3] for rc in rects)
+                                bx1 = max(rc[2] + rc[4] for rc in rects)
+                                by1 = max(rc[3] + rc[5] for rc in rects)
+                                block_img = render_window(L, bx0, by0, bx1 - bx0, by1 - by0, cmode, cmin, cmax,
+                                                          interior_mode=1 if transparent else 0,
+                                                          skip_terrain=transparent, skip_foliage=transparent,
+                                                          transparent_bg=transparent, halo=halo)
+                                for col, row, x0, y0, w, h in rects:
+                                    t = block_img[y0 - by0:y0 - by0 + h, x0 - bx0:x0 - bx0 + w].copy()
+                                    rel = tile_rel_path(lid, level, col, row)
+                                    p = os.path.join(args.out, rel)
+                                    if tile_is_empty(t, transparent):
+                                        if os.path.exists(p):
+                                            os.remove(p)
+                                        written.discard(f'{col}_{row}')
+                                        layer_done += 1
+                                        continue
+                                    os.makedirs(os.path.dirname(p), exist_ok=True)
+                                    futures.append(pool.submit(save_tile, t, p, transparent))
+                                    written.add(f'{col}_{row}')
+                                    count += 1
+                                    layer_done += 1
+                                    drain(128)
+                                emit_progress._last = layer_done
+                                emit_progress('tiles', layer_done, layer_total, f"{layer_label}: {layer_done} / {layer_total} tiles")
+                        drain(0)
+                    finally:
+                        pool.shutdown(wait=True)
                 entry['levels'].append({
                     'level': level, 'size': L, 'cols': n, 'rows': n,
                     'pixels_per_meter': round(L / span, 4),

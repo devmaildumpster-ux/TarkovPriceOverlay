@@ -213,4 +213,43 @@ public class MapGeneratorTests : IDisposable
         File.WriteAllText(Path.Combine(o.ToolsFolder, "render_map.py"), "");
         Assert.Equal(o.ToolsFolder, MapGeneratorRunner.FindToolsFolder(_tmp));
     }
+    [Fact]
+    public void DefaultOutput_PrefersConfiguredFolder_ThenGameDrive_ThenMostFreeSpace()
+    {
+        var drives = new[]
+        {
+            new MapGeneratorCatalog.OutputDrive(@"C:\", 10),
+            new MapGeneratorCatalog.OutputDrive(@"D:\", 500),
+            new MapGeneratorCatalog.OutputDrive(@"E:\", 200),
+        };
+        Assert.Equal(@"E:\MyMaps", MapGeneratorCatalog.ChooseOutputFolder(@"E:\MyMaps", @"F:\Games\EscapeFromTarkov_Data", drives));
+        Assert.Equal(@"F:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder(null, @"F:\Games\EscapeFromTarkov_Data", drives));
+        Assert.Equal(@"F:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder("  ", @"f:\Games\EscapeFromTarkov_Data", drives));
+        Assert.Equal(@"D:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder(null, null, drives));
+        Assert.Equal(@"\\server\share\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder(null, @"\\server\share\Games\EscapeFromTarkov_Data", drives));
+        Assert.Equal("", MapGeneratorCatalog.ChooseOutputFolder(null, null, Array.Empty<MapGeneratorCatalog.OutputDrive>()));
+    }
+
+    [Fact]
+    public void Runner_KeepsCachePythonAndTemporaryFilesInOutputFolder()
+    {
+        var o = Options();
+        var runner = new MapGeneratorRunner(o);
+        Assert.Equal(Path.Combine(o.OutputFolder, "cache"), o.EffectiveCacheFolder);
+        Assert.Equal(Path.Combine(o.OutputFolder, ".mapgen-venv"), runner.ChooseVenvFolder());
+        var psi = new System.Diagnostics.ProcessStartInfo("python");
+        runner.ConfigureEnvironment(psi);
+        var temp = Path.Combine(o.OutputFolder, "_tmp");
+        Assert.Equal(temp, psi.Environment["TEMP"]);
+        Assert.Equal(temp, psi.Environment["TMP"]);
+        Assert.Equal(temp, psi.Environment["TMPDIR"]);
+        Assert.Equal(Path.Combine(temp, "pip-cache"), psi.Environment["PIP_CACHE_DIR"]);
+        Assert.True(Directory.Exists(temp));
+
+        o.OutputFolder = Path.Combine(_tmp, "another-output");
+        Assert.Equal(Path.Combine(o.OutputFolder, "cache"), o.EffectiveCacheFolder);
+        Assert.Equal(Path.Combine(o.OutputFolder, ".mapgen-venv"), runner.ChooseVenvFolder());
+        runner.ConfigureEnvironment(psi);
+        Assert.Equal(Path.Combine(o.OutputFolder, "_tmp"), psi.Environment["TEMP"]);
+    }
 }

@@ -106,6 +106,7 @@ public sealed class MapGeneratorWindow : Window
         });
         root.Children.Add(PathRow(_outBox, outBrowse));
         root.Children.Add(_diskNote);
+        root.Children.Add(Note("The temporary 3D cache, Python environment and temporary files are also stored in this output folder."));
         _outBox.LostFocus += (_, _) => { RefreshStatuses(); UpdateDisk(); };
 
         var qRow = Ui.Row(Ui.Text("Quality: ", 12, Theme.Text), _quality);
@@ -158,6 +159,7 @@ public sealed class MapGeneratorWindow : Window
         _eftBox.Text = detected ?? "";
         UpdateEftNote();
         _outBox.Text = DefaultOutput();
+        _autoOutput = string.IsNullOrWhiteSpace(_f.Settings.LocalMapsPath) ? _outBox.Text : null;
         RefreshStatuses();
         UpdateDisk();
         SetChecks(id => MapGeneratorCatalog.Status(OutputFolder(), id) != MapGenerationStatus.ReadyTiled);
@@ -167,13 +169,10 @@ public sealed class MapGeneratorWindow : Window
         Closing += OnClosing;
     }
 
-    private string DefaultOutput()
-    {
-        if (!string.IsNullOrWhiteSpace(_f.Settings.LocalMapsPath)) return _f.Settings.LocalMapsPath!;
-        var (found, maps) = LocalMapDiscovery.Detect(null);
-        if (found != null && maps.Count > 0) return found;
-        return MapGeneratorCatalog.DefaultOutputFolder();
-    }
+    private string? _autoOutput;
+
+    private string DefaultOutput() =>
+        MapGeneratorCatalog.DefaultOutputFolder(_f.Settings.LocalMapsPath, TarkovInstallDetector.ResolveDataFolder(_eftBox.Text));
 
     private string OutputFolder() => _outBox.Text.Trim().Trim('"');
 
@@ -287,6 +286,17 @@ public sealed class MapGeneratorWindow : Window
         if (data != null) { _eftNote.Text = "Game data: " + data; _eftNote.Foreground = Theme.Muted; }
         else if (string.IsNullOrWhiteSpace(_eftBox.Text)) { _eftNote.Text = "Not found automatically. Use Browse… to pick your Escape from Tarkov folder."; _eftNote.Foreground = Theme.Warn; }
         else { _eftNote.Text = "EscapeFromTarkov_Data was not found there."; _eftNote.Foreground = Theme.Warn; }
+        if (!_running && data != null && _autoOutput != null && _outBox.Text == _autoOutput)
+        {
+            var next = DefaultOutput();
+            if (next != _autoOutput)
+            {
+                _autoOutput = next;
+                _outBox.Text = next;
+                RefreshStatuses();
+                UpdateDisk();
+            }
+        }
     }
 
     private void UpdateDisk()

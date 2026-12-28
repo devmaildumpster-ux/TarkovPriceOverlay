@@ -1,0 +1,22 @@
+Tarkov Price Overlay 1.9.0-beta.5 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+FASTER LOCAL HD MAP GENERATION
+- The local HD Map Generator now renders map tiles 2.5–3x faster using super-tile GPU batching:
+  a block of tiles is rendered in one GPU pass with a shared ambient occlusion border, so the
+  graphics card is used much more efficiently.
+- Tile PNG files are saved by multiple worker threads in parallel, with a limit on how many are
+  queued at once to keep memory use bounded.
+- The live progress tracker still updates tile counts for each layer as every super-tile block
+  finishes, and you can still choose all maps or just some of them.
+
+DISK USAGE
+- If no local maps folder is set, the generator now saves maps to TarkovPriceOverlay-Maps on the drive
+  where Escape from Tarkov is installed (or the fixed drive with the most free space if the game is not
+  detected), instead of %LOCALAPPDATA% on the system drive. An existing local maps folder setting is kept.
+- The temporary 3D cache, the private Python environment, pip downloads and other temporary files are
+  stored inside the chosen output folder. The _tmp folder is deleted after each run, including when
+  generation fails or is canceled. If the output folder is not writable, generation stops with an error.
+- Includes everything from 1.9.0-beta.4.

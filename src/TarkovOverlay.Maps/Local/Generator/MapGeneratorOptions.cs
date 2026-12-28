@@ -27,6 +27,10 @@ public sealed class MapGeneratorOptions
 
     public string EffectiveCacheFolder =>
         string.IsNullOrWhiteSpace(CacheFolder) ? Path.Combine(OutputFolder, "cache") : CacheFolder!;
+    /// <summary>Private Python environment, kept on the output drive.</summary>
+    public string VenvFolder => Path.Combine(OutputFolder, ".mapgen-venv");
+    /// <summary>Temporary files and pip downloads, removed after each run.</summary>
+    public string TempFolder => Path.Combine(OutputFolder, "_tmp");
 }
 
 /// <summary>A process to start: executable plus argument list (never a shell command line).</summary>

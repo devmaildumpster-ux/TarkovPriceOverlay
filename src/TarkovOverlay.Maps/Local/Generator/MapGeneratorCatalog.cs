@@ -104,11 +104,61 @@ public static class MapGeneratorCatalog
         _ => "Not generated",
     };
 
-    /// <summary>Default output folder: %LOCALAPPDATA%\TarkovPriceOverlay\local-maps.</summary>
-    public static string DefaultOutputFolder()
+    public sealed record OutputDrive(string Root, long FreeSpace);
+
+    /// <summary>
+    /// Default output folder: the configured local maps folder, else TarkovPriceOverlay-Maps on the drive
+    /// where Escape from Tarkov is installed, else on the fixed drive with the most free space.
+    /// </summary>
+    public static string DefaultOutputFolder(string? configured, string? eftData)
     {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrEmpty(local)) local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
-        return Path.Combine(local, "TarkovPriceOverlay", "local-maps");
+        if (!string.IsNullOrWhiteSpace(configured)) return configured;
+        var drives = new List<OutputDrive>();
+        try
+        {
+            foreach (var d in DriveInfo.GetDrives())
+            {
+                try
+                {
+                    if (d.DriveType == DriveType.Fixed && d.IsReady) drives.Add(new OutputDrive(d.RootDirectory.FullName, d.AvailableFreeSpace));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return ChooseOutputFolder(configured, eftData, drives);
+    }
+
+    public static string ChooseOutputFolder(string? configured, string? eftData, IEnumerable<OutputDrive> fixedDrives)
+    {
+        if (!string.IsNullOrWhiteSpace(configured)) return configured;
+        if (!string.IsNullOrWhiteSpace(eftData))
+        {
+            try
+            {
+                var p = Environment.ExpandEnvironmentVariables(eftData.Trim().Trim('"'));
+                if (p.Length >= 3 && char.IsAsciiLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/'))
+                    return InDriveRoot(char.ToUpperInvariant(p[0]) + @":\");
+                if (p.StartsWith(@"\\", StringComparison.Ordinal))
+                {
+                    var parts = p.Substring(2).Split('\\');
+                    if (parts.Length >= 2 && parts[0].Length > 0 && parts[1].Length > 0)
+                        return InDriveRoot(@"\\" + parts[0] + "\\" + parts[1] + "\\");
+                }
+                if (Path.IsPathRooted(p) && Path.GetPathRoot(p) is { Length: > 0 } r)
+                    return InDriveRoot(r);
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { }
+        }
+        var best = fixedDrives.OrderByDescending(d => d.FreeSpace).FirstOrDefault();
+        return best != null ? InDriveRoot(best.Root) : "";
+    }
+
+    private static string InDriveRoot(string root)
+    {
+        const string name = "TarkovPriceOverlay-Maps";
+        if ((root.Length >= 2 && root[1] == ':') || root.StartsWith(@"\\", StringComparison.Ordinal))
+            return root.TrimEnd('\\', '/') + "\\" + name;
+        return Path.Combine(root, name);
     }
 }

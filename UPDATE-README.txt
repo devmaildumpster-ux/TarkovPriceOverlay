@@ -1,15 +1,26 @@
-Tarkov Price Overlay 1.9.0-beta.4 BETA (applies over 1.0.0 – 1.9.0-beta.3, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.5 BETA (applies over 1.0.0 – 1.9.0-beta.4, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.4.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.5.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.5 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- The local HD Map Generator renders map tiles 2.5–3x faster with super-tile GPU batching: a block of
+  tiles is rendered in one GPU pass with a shared ambient occlusion border.
+- Tile PNG files are saved by multiple worker threads in parallel, with a bounded queue.
+- Live progress still updates the tile counts for each layer after every super-tile block.
+- With no local maps folder set, generated maps now default to TarkovPriceOverlay-Maps on the drive where
+  Escape from Tarkov is installed, or the fixed drive with the most free space, instead of %LOCALAPPDATA%.
+- The 3D cache, Python environment, pip downloads and temporary files stay inside the chosen output
+  folder. The _tmp folder is deleted after each run.
 
 NEW IN 1.9.0-beta.4 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
