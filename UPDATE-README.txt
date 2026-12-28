@@ -1,15 +1,31 @@
-Tarkov Price Overlay 1.9.0-beta.3 BETA (applies over 1.0.0 – 1.9.0-beta.2, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.4 BETA (applies over 1.0.0 – 1.9.0-beta.3, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.3.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.4.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.4 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- New "Generate HD Maps…" button in Settings… › Map & Screenshots › Local rendered maps builds detailed
+  tiled top-down maps on your PC from your own Escape from Tarkov install.
+- Choose all 11 maps or just some (Select all, Select none, Missing only); each map shows its detail
+  level and status (Ready (tiled), Legacy 8K, Not generated).
+- Live progress: overall bar and elapsed time, current-step bar (extraction, floors, tiles), a status
+  for each map, a log, and Cancel.
+- Quality presets: High (50 / 32 / 24 px/m, default), Balanced (32 / 24 / 16 px/m), Fast (16 px/m),
+  with 4x MSAA and 8x anisotropic filtering.
+- Each map's temporary 3D cache is deleted after rendering by default (saves about 10 GB). Python 3 is
+  set up automatically on the first run, and generating is blocked while Tarkov is running.
+- Finished maps are picked up right away: the local maps folder is set to the output and local maps
+  are turned on.
+- The generator scripts ship in a "mapgen" folder next to the overlay and contain no game assets.
 
 NEW IN 1.9.0-beta.3 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.

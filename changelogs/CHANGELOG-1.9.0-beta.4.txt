@@ -1,0 +1,25 @@
+Tarkov Price Overlay 1.9.0-beta.4 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+HD MAP GENERATOR BUILT INTO THE OVERLAY
+- New "Generate HD Maps…" button in Settings… › Map & Screenshots › Local rendered maps.
+  It builds detailed tiled top-down maps on your own PC from your own Escape from Tarkov install.
+- Pick all 11 maps or just some of them (Select all, Select none, Missing only). Each map shows its
+  detail level and whether it is Ready (tiled), an older Legacy 8K render, or Not generated.
+- Live progress: an overall bar (for example "Map 2 of 5 — Customs"), elapsed time, a current-step bar
+  (scene extraction, floor layers, tile counts per layer), a status for each map (Queued, Extracting…,
+  Rendering…, Done, Failed, Canceled), a log, and a Cancel button.
+- Quality presets: High (50 / 32 / 24 px/m, default), Balanced (32 / 24 / 16 px/m) and Fast (16 px/m).
+  Renders use 4x MSAA and 8x anisotropic filtering for smooth edges.
+- The game folder (EscapeFromTarkov_Data) is detected automatically, and the output folder shows the
+  free space on its drive. Each map's temporary 3D cache is deleted after rendering by default
+  (saves about 10 GB).
+- Python 3 is set up automatically in a private environment on the first run. Generating is blocked
+  while Escape from Tarkov is running, so the two don't compete for graphics memory.
+- When maps finish, the overlay points its local maps folder at the output and turns local maps on,
+  so the new maps show right away.
+- The generator scripts are included in a "mapgen" folder next to the overlay. They contain no game
+  assets; the maps are made on your PC from your own game files.
+- Playable border outlines from TarkovLootDesk, used with permission.
