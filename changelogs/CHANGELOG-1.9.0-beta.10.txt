@@ -1,0 +1,16 @@
+Tarkov Price Overlay 1.9.0-beta.10 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+SQUAD
+- If you have a saved squad pairing, the overlay now rejoins your squad automatically when it starts,
+  including after an update.
+- If the squad host isn't online yet, the overlay keeps trying quietly in the background: after 5, 10,
+  20 and 30 seconds, then once a minute. Press Join to try again right away.
+- If a paired squad session drops and the normal reconnect gives up, the overlay keeps retrying the
+  same way instead of making you rejoin by hand.
+- Automatic rejoining stops when you press Leave, remove the pairing, or the host rejects your access.
+- New "Rejoin automatically on startup" checkbox in the Squad window, on by default. Turn it off to
+  join manually. One-room invites never rejoin automatically.
+- Includes everything from 1.9.0-beta.9.

@@ -1,15 +1,27 @@
-Tarkov Price Overlay 1.9.0-beta.9 BETA (applies over 1.0.0 – 1.9.0-beta.8, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.10 BETA (applies over 1.0.0 – 1.9.0-beta.9, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.9.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.10.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.10 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- If you have a saved squad pairing, the overlay now rejoins your squad automatically when it starts,
+  including after an update.
+- If the squad host isn't online yet, the overlay keeps trying quietly in the background: after 5, 10,
+  20 and 30 seconds, then once a minute. Press Join to try again right away.
+- If a paired squad session drops and the normal reconnect gives up, the overlay keeps retrying the
+  same way instead of making you rejoin by hand.
+- Automatic rejoining stops when you press Leave, remove the pairing, or the host rejects your access.
+- New "Rejoin automatically on startup" checkbox in the Squad window, on by default. Turn it off to
+  join manually. One-room invites never rejoin automatically.
 
 NEW IN 1.9.0-beta.9 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
