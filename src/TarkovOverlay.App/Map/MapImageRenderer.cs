@@ -18,6 +18,10 @@ public sealed record MapImage(BitmapSource Bitmap, MapRect Placement, string Sou
     public BitmapSource? Overlay { get; init; }
     /// <summary>Where <see cref="Overlay"/> sits, in the same map space as <see cref="Placement"/>.</summary>
     public MapRect? OverlayPlacement { get; init; }
+    /// <summary>Tiled local map detail tiles, streamed for the visible area when zoomed in.</summary>
+    public LocalTileSource? Tiles { get; init; }
+    /// <summary>Map units per registration pixel (local maps), for tile placement.</summary>
+    public double Unit { get; init; } = 1;
 }
 
 /// <summary>

@@ -200,7 +200,8 @@ public static class LocalMapDiscovery
                 }
                 if (terrain == null) warning = "Terrain heights were not found: automatic floors show the surface. Manual floor selection still works.";
             }
-            return new LocalMap { Registration = reg, Directory = Path.GetFullPath(dir), SurfaceFile = surfaceFile, Surface = surface, Layers = layers, Terrain = terrain, Warning = warning };
+            var tiles = LocalTilePyramid.TryLoad(dir, map, reg);
+            return new LocalMap { Registration = reg, Directory = Path.GetFullPath(dir), SurfaceFile = surfaceFile, Surface = surface, Layers = layers, Terrain = terrain, Warning = warning, Tiles = tiles };
         }
         catch (Exception ex) when (IsFileError(ex)) { return null; }
     }

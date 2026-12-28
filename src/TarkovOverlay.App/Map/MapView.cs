@@ -82,13 +82,35 @@ public sealed class MapView : FrameworkElement
         ClipToBounds = true;
         Focusable = true;
         Cursor = Cursors.Hand;
-        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); // 1.2.1: mipmapped/fant when zoomed out, smooth when zoomed in
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear); // bilinear: HighQuality (Fant) rescaled large map bitmaps on the CPU on every pan/zoom
+    }
+
+    private LocalTileSource? _tiles;
+
+    /// <summary>Detail tiles arrived on a background thread: redraw so they are drawn over the overview.</summary>
+    private void OnTilesReady() => InvalidateVisual();
+
+    private void BindTiles(LocalTileSource? tiles)
+    {
+        if (ReferenceEquals(_tiles, tiles)) return;
+        if (_tiles != null) _tiles.TilesReady -= OnTilesReady;
+        _tiles = tiles;
+        if (_tiles != null) _tiles.TilesReady += OnTilesReady;
+    }
+
+    /// <summary>Drops the displayed picture (and its tile subscription) so decoded bitmaps can be freed while hidden.</summary>
+    public void ReleaseImage()
+    {
+        BindTiles(null);
+        _image = null;
+        InvalidateVisual();
     }
 
     public void SetMap(MapDefinition? def, MapImage? image, bool keepView = false)
     {
         bool sameMap = keepView && _def?.Key == def?.Key;
         _def = def; _image = image;
+        BindTiles(image?.Tiles);
         if (!sameMap) { _userMoved = false; Fit(); }
         InvalidateVisual();
     }
@@ -419,6 +441,17 @@ public sealed class MapView : FrameworkElement
     }
 
     // ---------------- drawing ----------------
+    /// <summary>Draws detail tiles; tile rectangles are in registration pixels, map space is registration pixels × unit.</summary>
+    private void DrawTiles(DrawingContext dc, IReadOnlyList<DetailTile> tiles, double unit)
+    {
+        if (!(unit > 0)) return;
+        foreach (var t in tiles)
+        {
+            var r = t.RegistrationRect;
+            dc.DrawImage(t.Bitmap, new Rect(r.X * unit * _scale + _ox, r.Y * unit * _scale + _oy, r.Width * unit * _scale, r.Height * unit * _scale));
+        }
+    }
+
     private double Dip => VisualTreeHelper.GetDpi(this).PixelsPerDip;
     private static readonly Typeface Face = new(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
     private static readonly Typeface FaceRegular = new(Theme.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
@@ -444,10 +477,21 @@ public sealed class MapView : FrameworkElement
             var p = _image.Placement;
             var surfaceRect = new Rect(p.X * _scale + _ox, p.Y * _scale + _oy, p.Width * _scale, p.Height * _scale);
             dc.DrawImage(_image.Bitmap, surfaceRect);
-            if (_image.Overlay is { } overlay && _image.OverlayPlacement is { } op)
+            // Tiled local maps: the overview above is always drawn; sharp 512 px detail tiles for the visible area go on top.
+            // GetTiles only schedules background decoding of missing tiles (never blocks); TilesReady redraws when they arrive.
+            IReadOnlyList<DetailTile> surfaceTiles = Array.Empty<DetailTile>(), floorTiles = Array.Empty<DetailTile>();
+            var tiles = _image.Tiles;
+            if (tiles != null && ActualWidth > 0 && ActualHeight > 0)
+                tiles.GetTiles(ActualWidth, ActualHeight, _scale, _ox, _oy, out _, out surfaceTiles, out _, out floorTiles);
+            DrawTiles(dc, surfaceTiles, _image.Unit);
+            bool floorActive = _image.Overlay != null || tiles?.FloorLayer != null;
+            if (floorActive)
             {
+                // Interior/underground floor: dim the outside first, then the floor picture and its detail tiles.
                 dc.DrawRectangle(ExteriorVeil, null, surfaceRect);
-                dc.DrawImage(overlay, new Rect(op.X * _scale + _ox, op.Y * _scale + _oy, op.Width * _scale, op.Height * _scale));
+                if (_image.Overlay is { } overlay && _image.OverlayPlacement is { } op)
+                    dc.DrawImage(overlay, new Rect(op.X * _scale + _ox, op.Y * _scale + _oy, op.Width * _scale, op.Height * _scale));
+                DrawTiles(dc, floorTiles, _image.Unit);
             }
         }
         if (ShowLabels && !NoText) DrawLabels(dc);

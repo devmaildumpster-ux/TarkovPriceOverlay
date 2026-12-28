@@ -372,7 +372,11 @@ public sealed class MapPanel : DockPanel
         UpdateStyleButton();
         _tick = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(15) };
         _tick.Tick += (_, _) => { UpdateStatus(); RefreshSquad(); _ = _f.RefreshExpiredFeedsAsync(); };
-        IsVisibleChanged += (_, _) => { if (IsVisible) _tick.Start(); else _tick.Stop(); };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) { _tick.Start(); RestoreImagesAfterHidden(); }
+            else { _tick.Stop(); ReleaseImagesWhileHidden(); }
+        };
 
         _overlay.Text = "Pick a map above, or start a raid: the map switches automatically when Tarkov loads one.\n\nPress PrtScn in raid to put your position on the map.";
         if (f.Settings.LastMap is { } last && _map.Items.OfType<MapChoice>().FirstOrDefault(c => c.NormalizedName == last) is { } lc)
@@ -587,6 +591,7 @@ public sealed class MapPanel : DockPanel
             if (cts.IsCancellationRequested || _def != def) return;
             _view.Satellite = img.Style == MapStyle.Satellite;
             _view.SetMap(def, img, keepView);
+            ReleaseIfHiddenAfterLoad();
             RefreshSquad();
             ShownStyle = img.Style;
             UpdateStyleButton();
@@ -645,6 +650,7 @@ public sealed class MapPanel : DockPanel
             _localShown = floor.Id;
             _view.Satellite = true;
             _view.SetMap(def, img, keepView);
+            ReleaseIfHiddenAfterLoad();
             RefreshSquad();
             ShownStyle = null;
             UpdateStyleButton();
@@ -1002,6 +1008,36 @@ public sealed class MapPanel : DockPanel
         if (key == _loggedPosKey) return;
         _loggedPosKey = key;
         Log.Write($"map: marker {System.IO.Path.GetFileName(fix.File)}: {what}");
+    }
+
+    /// <summary>Set while the panel is hidden/closed and its decoded local pictures (overview, floor, detail tiles) were freed.</summary>
+    private bool _releasedWhileHidden;
+
+    /// <summary>Map tab hidden, window hidden to the tray, or panel closed: free the large decoded local map pictures.</summary>
+    private void ReleaseImagesWhileHidden()
+    {
+        if (_releasedWhileHidden) return;
+        _releasedWhileHidden = true;
+        _loadCts?.Cancel();
+        _localImages.Clear();
+        _view.ReleaseImage();
+    }
+
+    /// <summary>Shown again: reload the current map's picture, keeping the pan/zoom the user had.</summary>
+    private void RestoreImagesAfterHidden()
+    {
+        if (!_releasedWhileHidden) return;
+        _releasedWhileHidden = false;
+        if (_def != null) _ = LoadImageAsync(keepView: true);
+    }
+
+    /// <summary>A load finished while the panel was hidden (e.g. the raid switched maps): don't keep the pictures.</summary>
+    private void ReleaseIfHiddenAfterLoad()
+    {
+        if (IsVisible) return;
+        _releasedWhileHidden = true;
+        _localImages.Clear();
+        _view.ReleaseImage();
     }
 
     private void ClearView()

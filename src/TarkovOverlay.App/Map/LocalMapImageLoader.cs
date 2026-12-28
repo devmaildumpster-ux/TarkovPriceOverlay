@@ -1,23 +1,184 @@
+using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using TarkovOverlay.Maps.Definitions;
 using TarkovOverlay.Maps.Geometry;
 using TarkovOverlay.Maps.Local;
 
 namespace TarkovOverlay.App.Map;
 
+/// <summary>One decoded detail tile and where it sits, in registration pixels.</summary>
+public sealed record DetailTile(BitmapSource Bitmap, MapRect RegistrationRect);
+
 /// <summary>
-/// Loads locally rendered map pictures (8192 px surface + cropped transparent floor layers) from the user's own
-/// folder. Only the current map is kept in memory: its surface plus the floor layers decoded so far (at most
-/// <see cref="MaxFloors"/>), so switching floors back and forth is instant and switching maps frees the old pictures.
+/// Detail tiles of a tiled local map for the current view. MapView asks it for the tiles to draw; missing tiles are
+/// decoded on a background thread and the view is redrawn when they arrive. Only tiles listed in the manifest are
+/// requested, so missing (empty) tiles never touch the disk.
+/// </summary>
+public sealed class LocalTileSource
+{
+    public const int MaxCachedTiles = 64;
+    private readonly record struct Key(string Layer, int Level, int Col, int Row);
+
+    private readonly LocalTilePyramid _pyramid;
+    private readonly LocalMapRegistration _reg;
+    private readonly Dispatcher _ui;
+    private readonly object _gate = new();
+    private readonly LruCache<Key, BitmapSource> _cache = new(MaxCachedTiles);
+    private readonly HashSet<Key> _pending = new();
+    private readonly HashSet<Key> _failed = new();
+    private HashSet<Key> _wanted = new();
+    private int _generation;
+    private bool _disposed;
+    private string _surfaceLayer = "surface";
+    private string? _floorLayer;
+
+    public LocalTileSource(LocalTilePyramid pyramid, LocalMapRegistration reg, Dispatcher ui)
+    {
+        _pyramid = pyramid;
+        _reg = reg;
+        _ui = ui;
+    }
+
+    /// <summary>Called on the UI thread when newly decoded tiles are ready to draw.</summary>
+    public event Action? TilesReady;
+
+    public LocalTilePyramid Pyramid => _pyramid;
+    public int CachedTiles { get { lock (_gate) return _cache.Count; } }
+
+    /// <summary>Layers to draw detail for: the surface, plus the floor layer when an interior/underground floor is shown.</summary>
+    public void SetLayers(string? floorLayer)
+    {
+        lock (_gate)
+        {
+            if (_floorLayer == floorLayer) return;
+            _floorLayer = floorLayer;
+            _generation++;
+        }
+    }
+
+    public string? FloorLayer { get { lock (_gate) return _floorLayer; } }
+
+    /// <summary>
+    /// Tiles to draw for the current view (UI thread). Schedules background loads for visible tiles that are not
+    /// cached yet and drops queued loads that are no longer visible.
+    /// </summary>
+    public void GetTiles(double viewW, double viewH, double scale, double ox, double oy,
+        out LocalTileLevel? surfaceLevel, out IReadOnlyList<DetailTile> surface,
+        out LocalTileLevel? floorLevel, out IReadOnlyList<DetailTile> floor)
+    {
+        surfaceLevel = null; floorLevel = null;
+        var sList = new List<DetailTile>();
+        var fList = new List<DetailTile>();
+        surface = sList; floor = fList;
+        double unit = _reg.Unit;
+        double screenPerReg = scale * unit;
+        var visible = TileViewportMath.VisibleRegistrationRect(viewW, viewH, scale, ox, oy, unit);
+        var wanted = new HashSet<Key>();
+        var loads = new List<Key>();
+        lock (_gate)
+        {
+            if (_disposed) return;
+            Collect(_surfaceLayer, visible, screenPerReg, wanted, loads, sList, out surfaceLevel);
+            if (_floorLayer is { } fl && fl != _surfaceLayer)
+                Collect(fl, visible, screenPerReg, wanted, loads, fList, out floorLevel);
+            _wanted = wanted;
+            if (loads.Count > 0)
+            {
+                int gen = _generation;
+                foreach (var k in loads) _pending.Add(k);
+                _ = Task.Run(() => LoadBatch(loads, gen));
+            }
+        }
+    }
+
+    private void Collect(string layerId, MapRect visible, double screenPerReg, HashSet<Key> wanted, List<Key> loads,
+        List<DetailTile> outTiles, out LocalTileLevel? level)
+    {
+        level = null;
+        var layer = _pyramid.Layer(layerId);
+        if (layer == null) return;
+        level = TileViewportMath.SelectLevel(layer, screenPerReg, _pyramid.RegistrationWidth, _pyramid.OverviewWidth);
+        if (level == null) return;
+        var range = TileViewportMath.VisibleTiles(visible, level, _pyramid.RegistrationWidth, _pyramid.RegistrationHeight, _pyramid.TileSize);
+        if (range.IsEmpty) return;
+        // Centre-out order so the middle of the view sharpens first.
+        var cells = new List<(int C, int R)>();
+        for (int r = range.Row0; r <= range.Row1; r++)
+            for (int c = range.Col0; c <= range.Col1; c++)
+                if (level.Has(c, r)) cells.Add((c, r));
+        double mc = (range.Col0 + range.Col1) / 2.0, mr = (range.Row0 + range.Row1) / 2.0;
+        cells.Sort((a, b) => ((a.C - mc) * (a.C - mc) + (a.R - mr) * (a.R - mr)).CompareTo((b.C - mc) * (b.C - mc) + (b.R - mr) * (b.R - mr)));
+        foreach (var (c, r) in cells)
+        {
+            var key = new Key(layerId, level.Level, c, r);
+            wanted.Add(key);
+            if (_cache.TryGet(key, out var bmp))
+                outTiles.Add(new DetailTile(bmp, TileViewportMath.TileRegistrationRect(level, c, r, _pyramid.RegistrationWidth, _pyramid.RegistrationHeight, _pyramid.TileSize)));
+            else if (!_pending.Contains(key) && !_failed.Contains(key))
+                loads.Add(key);
+        }
+    }
+
+    private void LoadBatch(List<Key> loads, int gen)
+    {
+        bool any = false;
+        foreach (var k in loads)
+        {
+            lock (_gate)
+            {
+                if (_disposed) return;
+                // Stale: the view moved on or the floor changed before this tile's turn came.
+                if (gen != _generation || !_wanted.Contains(k)) { _pending.Remove(k); continue; }
+            }
+            BitmapSource? bmp = null;
+            try { bmp = LocalMapImageLoader.Load(_pyramid.TilePath(k.Layer, k.Level, k.Col, k.Row), 0); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException) { }
+            lock (_gate)
+            {
+                _pending.Remove(k);
+                if (_disposed) return;
+                if (bmp == null) { _failed.Add(k); continue; }
+                var wantedNow = _wanted;
+                _cache.Set(k, bmp, key => wantedNow.Contains(key));
+                any = true;
+            }
+        }
+        if (any && !_disposed)
+            _ui.BeginInvoke(DispatcherPriority.Background, () => { if (!_disposed) TilesReady?.Invoke(); });
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _cache.Clear();
+            _pending.Clear();
+            _wanted = new HashSet<Key>();
+        }
+    }
+}
+
+/// <summary>
+/// Loads locally rendered maps from the user's own folder.
+/// Tiled maps (&lt;map&gt;_tiles.json): only the small overview (2048 px ≈ 16 MB) and, for a floor, its small floor
+/// overview stay loaded; detail tiles are streamed by <see cref="LocalTileSource"/> for the visible area only.
+/// Legacy single-PNG maps (8192 px): decoded at most <see cref="LegacyMaxDecodeWidth"/> px wide (4096 px ≈ 64 MB
+/// instead of 256 MB), and only the current floor layer is kept.
 /// </summary>
 public sealed class LocalMapImageLoader
 {
-    public const int MaxFloors = 3;
+    public const int LegacyMaxDecodeWidth = 4096;
+    public const int MaxFloors = 1;
     private readonly object _gate = new();
     private string? _mapDir;
     private BitmapSource? _surface;
     private readonly Dictionary<string, BitmapSource> _floors = new(StringComparer.Ordinal);
     private readonly List<string> _order = new();
+    private LocalTileSource? _tiles;
+    private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
 
     /// <summary>Surface with <paramref name="floor"/> (null = surface only) composited at its pixel_rect.</summary>
     public MapImage Get(MapDefinition def, LocalMapLayer? floor, CancellationToken ct)
@@ -25,21 +186,32 @@ public sealed class LocalMapImageLoader
         var local = def.Local ?? throw new InvalidOperationException("not a local map");
         BitmapSource surface;
         BitmapSource? overlay = null;
+        LocalTileSource? tiles = null;
+        bool tiled = local.Tiles != null;
         lock (_gate)
         {
-            if (_mapDir != local.Directory) { ClearLocked(); _mapDir = local.Directory; }
-            surface = _surface ??= Load(local.SurfaceFile);
-            if (floor is { IsSurface: false })
+            if (_mapDir != local.Directory || (tiled && _tiles == null) || (!tiled && _tiles != null))
             {
-                if (!_floors.TryGetValue(floor.Id, out overlay))
-                {
-                    ct.ThrowIfCancellationRequested();
-                    overlay = Load(floor.File);
-                    _floors[floor.Id] = overlay;
-                    _order.Add(floor.Id);
-                    while (_order.Count > MaxFloors) { _floors.Remove(_order[0]); _order.RemoveAt(0); }
-                }
-                else { _order.Remove(floor.Id); _order.Add(floor.Id); }
+                ClearLocked();
+                _mapDir = local.Directory;
+                if (local.Tiles is { } pyr) _tiles = new LocalTileSource(pyr, local.Registration, _ui);
+            }
+            if (tiled)
+            {
+                var pyr = local.Tiles!;
+                surface = _surface ??= Load(pyr.OverviewFile, 0);
+                if (floor is { IsSurface: false } && pyr.Layer(floor.Id) is { Overview: { } fo })
+                    overlay = FloorLocked(floor.Id, pyr.PathOf(fo), ct);
+                else if (floor is { IsSurface: false })
+                    overlay = FloorLocked(floor.Id, floor.File, ct); // no tiled floor overview: legacy picture, capped
+                tiles = _tiles;
+                tiles?.SetLayers(floor is { IsSurface: false } ? floor.Id : null);
+            }
+            else
+            {
+                surface = _surface ??= Load(local.SurfaceFile, LegacyMaxDecodeWidth);
+                if (floor is { IsSurface: false })
+                    overlay = FloorLocked(floor.Id, floor.File, ct);
             }
         }
         ct.ThrowIfCancellationRequested();
@@ -49,7 +221,24 @@ public sealed class LocalMapImageLoader
         {
             Overlay = overlay,
             OverlayPlacement = place,
+            Tiles = tiles,
+            Unit = reg.Unit,
         };
+    }
+
+    private BitmapSource FloorLocked(string id, string file, CancellationToken ct)
+    {
+        if (_floors.TryGetValue(id, out var overlay))
+        {
+            _order.Remove(id); _order.Add(id);
+            return overlay;
+        }
+        ct.ThrowIfCancellationRequested();
+        overlay = Load(file, LegacyMaxDecodeWidth);
+        _floors[id] = overlay;
+        _order.Add(id);
+        while (_order.Count > MaxFloors) { _floors.Remove(_order[0]); _order.RemoveAt(0); }
+        return overlay;
     }
 
     public Task<MapImage> GetAsync(MapDefinition def, LocalMapLayer? floor, CancellationToken ct) =>
@@ -63,9 +252,12 @@ public sealed class LocalMapImageLoader
         _surface = null;
         _floors.Clear();
         _order.Clear();
+        _tiles?.Dispose();
+        _tiles = null;
     }
 
-    private static BitmapSource Load(string file)
+    /// <summary>Decodes a PNG; <paramref name="maxWidth"/> &gt; 0 downsamples wider images while decoding.</summary>
+    internal static BitmapSource Load(string file, int maxWidth)
     {
         // Read through a stream so the file is never left locked (the renderer may rewrite it).
         using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -73,6 +265,12 @@ public sealed class LocalMapImageLoader
         bi.BeginInit();
         bi.CacheOption = BitmapCacheOption.OnLoad;
         bi.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        if (maxWidth > 0)
+        {
+            var frame = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            if (frame.PixelWidth > maxWidth) bi.DecodePixelWidth = maxWidth;
+            fs.Position = 0;
+        }
         bi.StreamSource = fs;
         bi.EndInit();
         bi.Freeze();

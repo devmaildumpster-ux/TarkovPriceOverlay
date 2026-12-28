@@ -90,6 +90,8 @@ public sealed class LocalMap
     public required IReadOnlyList<LocalMapLayer> Layers { get; init; }
     public LocalTerrain? Terrain { get; init; }
     public string? Warning { get; init; }
+    /// <summary>Tiled detail pyramid (&lt;map&gt;_tiles.json) when the renderer wrote one; null = legacy single PNGs.</summary>
+    public LocalTilePyramid? Tiles { get; init; }
 
     public bool NeedsTerrain => Layers.Any(l => l.Mode == LocalLayerMode.TerrainRelative);
 
