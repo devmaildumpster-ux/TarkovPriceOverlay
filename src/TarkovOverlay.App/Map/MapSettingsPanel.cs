@@ -117,6 +117,8 @@ public sealed class MapSettingsPanel : StackPanel
         })));
         var localStatus = Ui.Text("", 11, Theme.Muted, wrap: true);
         p.Children.Add(localStatus);
+        p.Children.Add(Ui.Row(Ui.Button("Generate HD Maps…", (_, _) => Views.MapGeneratorWindow.Open(f, Window.GetWindow(this)),
+            "Build detailed tiled local maps on this PC from your own Escape from Tarkov install")));
         p.Children.Add(Ui.Text(@"Empty = find them automatically in %USERPROFILE%\tarkov-mapgen-runner\local-runner\out or %LOCALAPPDATA%\TarkovPriceOverlay\local-maps. Terrain-relative floors use the renderer's cache folder next to the output.", 10.5, Theme.Dim, wrap: true));
         void RefreshLocalStatus()
         {
@@ -132,6 +134,15 @@ public sealed class MapSettingsPanel : StackPanel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { localStatus.Text = "Couldn't check the local maps folder."; }
         }
         RefreshLocalStatus();
+        Action syncLocal = () =>
+        {
+            if ((localBox.Text ?? "") != (s.LocalMapsPath ?? "")) localBox.Text = s.LocalMapsPath ?? "";
+            preferLocal.IsChecked = s.PreferLocalMaps;
+            RefreshLocalStatus();
+        };
+        f.LocalMapsChanged += syncLocal;
+        Unloaded += (_, _) => f.LocalMapsChanged -= syncLocal;
+        Loaded += (_, _) => { f.LocalMapsChanged -= syncLocal; f.LocalMapsChanged += syncLocal; syncLocal(); };
 
         // 1.6.0 FPS compass
         p.Children.Add(Section("FPS compass", tip: "Shown on each in-raid PrtScn."));

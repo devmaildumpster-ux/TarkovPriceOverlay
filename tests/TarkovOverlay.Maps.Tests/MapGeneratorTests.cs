@@ -1,0 +1,216 @@
+using TarkovOverlay.Maps.Local.Generator;
+using Xunit;
+
+namespace TarkovOverlay.Maps.Tests;
+
+public class MapGeneratorTests : IDisposable
+{
+    private readonly string _tmp = Path.Combine(Path.GetTempPath(), "mapgen-tests-" + Guid.NewGuid().ToString("N"));
+
+    public MapGeneratorTests() => Directory.CreateDirectory(_tmp);
+    public void Dispose() { try { Directory.Delete(_tmp, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Catalog_HasAllElevenMaps_WithHqTiers()
+    {
+        var ids = MapGeneratorCatalog.Maps.Select(m => m.Id).ToArray();
+        Assert.Equal(11, ids.Length);
+        Assert.Equal(11, ids.Distinct().Count());
+        foreach (var id in new[] { "woods", "factory", "labs", "groundzero", "customs", "interchange", "reserve", "shoreline", "lighthouse", "endoftheline", "streets" })
+            Assert.Contains(id, ids);
+        foreach (var id in new[] { "labs", "factory", "groundzero" }) Assert.Equal(50, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(MapGeneratorQuality.High));
+        foreach (var id in new[] { "customs", "reserve", "interchange", "streets", "endoftheline" }) Assert.Equal(32, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(MapGeneratorQuality.High));
+        foreach (var id in new[] { "shoreline", "lighthouse", "woods" }) Assert.Equal(24, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(MapGeneratorQuality.High));
+    }
+
+    [Theory]
+    [InlineData("labs", MapGeneratorQuality.Balanced, 32)]
+    [InlineData("customs", MapGeneratorQuality.Balanced, 24)]
+    [InlineData("woods", MapGeneratorQuality.Balanced, 16)]
+    [InlineData("labs", MapGeneratorQuality.Fast, 16)]
+    [InlineData("customs", MapGeneratorQuality.Fast, 16)]
+    [InlineData("woods", MapGeneratorQuality.Fast, 16)]
+    public void Catalog_QualityPresets(string id, MapGeneratorQuality q, double expected) =>
+        Assert.Equal(expected, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(q));
+
+    [Fact]
+    public void Catalog_AliasesAndBorders()
+    {
+        Assert.Equal("endoftheline", MapGeneratorCatalog.Find("end-of-the-line")!.Id);
+        Assert.Equal("labs", MapGeneratorCatalog.Find("the-lab")!.Id);
+        Assert.Null(MapGeneratorCatalog.Find("terminal"));
+        Assert.False(MapGeneratorCatalog.Find("endoftheline")!.HasBorderFile);
+        Assert.False(MapGeneratorCatalog.Find("labs")!.UseBorderCull);
+        Assert.True(MapGeneratorCatalog.Find("woods")!.UseBorderCull);
+    }
+
+    [Fact]
+    public void Status_DetectsTiledLegacyAndMissing()
+    {
+        var woods = Path.Combine(_tmp, "woods");
+        var customs = Path.Combine(_tmp, "customs");
+        Directory.CreateDirectory(woods);
+        Directory.CreateDirectory(customs);
+        File.WriteAllText(Path.Combine(woods, "woods_tiles.json"), "{}");
+        File.WriteAllText(Path.Combine(woods, "woods_topdown_8192_registration.json"), "{}");
+        File.WriteAllText(Path.Combine(customs, "customs_topdown_8192_registration.json"), "{}");
+
+        Assert.Equal(MapGenerationStatus.ReadyTiled, MapGeneratorCatalog.Status(_tmp, "woods"));
+        Assert.Equal(MapGenerationStatus.Legacy8K, MapGeneratorCatalog.Status(_tmp, "customs"));
+        Assert.Equal(MapGenerationStatus.NotGenerated, MapGeneratorCatalog.Status(_tmp, "labs"));
+        Assert.Equal(MapGenerationStatus.NotGenerated, MapGeneratorCatalog.Status(null, "woods"));
+        Assert.Equal(MapGenerationStatus.NotGenerated, MapGeneratorCatalog.Status(Path.Combine(_tmp, "missing"), "woods"));
+        Assert.Equal("Ready (tiled)", MapGeneratorCatalog.StatusLabel(MapGenerationStatus.ReadyTiled));
+        Assert.Equal("Legacy 8K", MapGeneratorCatalog.StatusLabel(MapGenerationStatus.Legacy8K));
+        Assert.Equal("Not generated", MapGeneratorCatalog.StatusLabel(MapGenerationStatus.NotGenerated));
+    }
+
+    [Fact]
+    public void ProgressParser_ParsesProgressLines()
+    {
+        var p = MapGeneratorProgressParser.Parse("@@PROGRESS|tiles|142|380|floor 2: 142 / 380 tiles");
+        Assert.NotNull(p);
+        Assert.Equal("tiles", p!.Phase);
+        Assert.Equal(142, p.Done);
+        Assert.Equal(380, p.Total);
+        Assert.Equal(142.0 / 380.0, p.Fraction, 6);
+        Assert.Equal("floor 2: 142 / 380 tiles", p.Detail);
+
+        var e = MapGeneratorProgressParser.Parse("  @@PROGRESS|extract|18|46|scene 19/46: level3  ");
+        Assert.Equal(18, e!.Done);
+        Assert.Equal(46, e.Total);
+    }
+
+    [Theory]
+    [InlineData("Rendered surface out.png (8192x8192) in 3.1s")]
+    [InlineData("")]
+    [InlineData("@@PROGRESS|tiles|x|380|bad")]
+    [InlineData("@@PROGRESS|tiles")]
+    [InlineData(null)]
+    public void ProgressParser_IgnoresOtherLines(string? line) => Assert.Null(MapGeneratorProgressParser.Parse(line));
+
+    [Fact]
+    public void ProgressParser_HandlesZeroTotalAndOverflow()
+    {
+        Assert.Equal(0, MapGeneratorProgressParser.Parse("@@PROGRESS|tiles|0|0|none")!.Fraction);
+        Assert.Equal(1, MapGeneratorProgressParser.Parse("@@PROGRESS|tiles|9|4|over")!.Fraction);
+        Assert.True(MapGeneratorProgressParser.IsProgressLine("@@PROGRESS|done|1|1|ok"));
+        Assert.False(MapGeneratorProgressParser.IsProgressLine("hello"));
+    }
+
+    private MapGeneratorOptions Options()
+    {
+        var tools = Path.Combine(_tmp, "mapgen");
+        Directory.CreateDirectory(Path.Combine(tools, "borders"));
+        foreach (var b in new[] { "woods", "customs", "labs", "factory" }) File.WriteAllText(Path.Combine(tools, "borders", b + ".json"), "[]");
+        return new MapGeneratorOptions { EftDataFolder = Path.Combine(_tmp, "game", "EscapeFromTarkov_Data"), OutputFolder = Path.Combine(_tmp, "out"), ToolsFolder = tools };
+    }
+
+    private static string? After(IReadOnlyList<string> args, string flag)
+    {
+        var i = args.ToList().IndexOf(flag);
+        return i >= 0 && i + 1 < args.Count ? args[i + 1] : null;
+    }
+
+    [Fact]
+    public void CommandBuilder_ExtractArguments()
+    {
+        var o = Options();
+        var cmd = MapGeneratorCommandBuilder.Extract("python", o, "customs");
+        Assert.Equal("python", cmd.FileName);
+        Assert.Contains(Path.Combine(o.ToolsFolder, "extract_map.py"), cmd.Arguments);
+        Assert.Equal(o.EftDataFolder, After(cmd.Arguments, "--eft-data"));
+        Assert.Equal("customs", After(cmd.Arguments, "--map"));
+        Assert.Equal(Path.Combine(o.OutputFolder, "cache", "customs"), After(cmd.Arguments, "--out"));
+        Assert.Equal("2048", After(cmd.Arguments, "--tex-max"));
+    }
+
+    [Fact]
+    public void CommandBuilder_RenderArguments_HqDefaults()
+    {
+        var o = Options();
+        var cmd = MapGeneratorCommandBuilder.Render("python", o, "woods");
+        var a = cmd.Arguments;
+        Assert.Contains(Path.Combine(o.ToolsFolder, "render_map.py"), a);
+        Assert.Equal(Path.Combine(o.OutputFolder, "cache", "woods"), After(a, "--cache"));
+        Assert.Equal(Path.Combine(o.OutputFolder, "woods"), After(a, "--out"));
+        Assert.Equal("woods_topdown", After(a, "--prefix"));
+        Assert.Equal("auto", After(a, "--layers"));
+        Assert.Contains("--tiles", a);
+        Assert.Equal("512", After(a, "--tile-size"));
+        Assert.Equal("24", After(a, "--detail-ppm"));
+        Assert.Equal("4", After(a, "--msaa"));
+        Assert.Equal("8", After(a, "--anisotropy"));
+        Assert.Equal(Path.Combine(o.ToolsFolder, "borders", "woods.json"), After(a, "--borders"));
+        Assert.DoesNotContain("--no-border-cull", a);
+
+        Assert.Equal("50", After(MapGeneratorCommandBuilder.Render("python", o, "factory").Arguments, "--detail-ppm"));
+        Assert.Equal("32", After(MapGeneratorCommandBuilder.Render("python", o, "customs").Arguments, "--detail-ppm"));
+        o.Quality = MapGeneratorQuality.Fast;
+        Assert.Equal("16", After(MapGeneratorCommandBuilder.Render("python", o, "factory").Arguments, "--detail-ppm"));
+    }
+
+    [Fact]
+    public void CommandBuilder_NoBorderCullForLabsAndEndOfTheLine()
+    {
+        var o = Options();
+        var labs = MapGeneratorCommandBuilder.Render("python", o, "labs").Arguments;
+        Assert.Contains("--no-border-cull", labs);
+        Assert.DoesNotContain("--borders", labs);
+        var eol = MapGeneratorCommandBuilder.Render("python", o, "endoftheline").Arguments;
+        Assert.Contains("--no-border-cull", eol);
+        // Border file missing for a map that would use it: fall back to no culling rather than a bad path.
+        var shoreline = MapGeneratorCommandBuilder.Render("python", o, "shoreline").Arguments;
+        Assert.Contains("--no-border-cull", shoreline);
+    }
+
+    [Fact]
+    public void CommandBuilder_CustomCacheFolder_AndSelectionOrder()
+    {
+        var o = Options();
+        o.CacheFolder = Path.Combine(_tmp, "scratch");
+        Assert.Equal(Path.Combine(_tmp, "scratch", "woods"), After(MapGeneratorCommandBuilder.Extract("python", o, "woods").Arguments, "--out"));
+        Assert.Equal(new[] { "labs", "customs", "woods" }, MapGeneratorCommandBuilder.NormalizeSelection(new[] { "woods", "Customs", "labs", "woods", "nope" }));
+        Assert.True(o.CleanCacheAfterEachMap);
+    }
+
+    [Fact]
+    public void InstallDetector_ResolvesDataFolderFromInstallOrDataFolder()
+    {
+        var install = Path.Combine(_tmp, "Escape from Tarkov");
+        var data = Path.Combine(install, "EscapeFromTarkov_Data");
+        Directory.CreateDirectory(data);
+        Assert.Null(TarkovInstallDetector.ResolveDataFolder(install));
+        File.WriteAllText(Path.Combine(data, "globalgamemanagers"), "");
+        Assert.Equal(Path.GetFullPath(data), TarkovInstallDetector.ResolveDataFolder(install));
+        Assert.Equal(Path.GetFullPath(data), TarkovInstallDetector.ResolveDataFolder(data));
+        Assert.Equal(Path.GetFullPath(data), TarkovInstallDetector.ResolveDataFolder("\"" + install + "\""));
+        File.WriteAllText(Path.Combine(install, "EscapeFromTarkov.exe"), "");
+        Assert.Equal(Path.GetFullPath(data), TarkovInstallDetector.ResolveDataFolder(Path.Combine(install, "EscapeFromTarkov.exe")));
+        Assert.Null(TarkovInstallDetector.ResolveDataFolder(Path.Combine(_tmp, "nowhere")));
+        Assert.Null(TarkovInstallDetector.ResolveDataFolder(""));
+        Assert.Null(TarkovInstallDetector.ResolveDataFolder(null));
+    }
+
+    [Fact]
+    public void InstallDetector_DetectUsesConfiguredFolder_AndIsSafeEverywhere()
+    {
+        var install = Path.Combine(_tmp, "Game");
+        var data = Path.Combine(install, "EscapeFromTarkov_Data");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "globalgamemanagers"), "");
+        Assert.Equal(Path.GetFullPath(data), TarkovInstallDetector.Detect(install));
+        var ex = Record.Exception(() => TarkovInstallDetector.Detect(Path.Combine(_tmp, "missing")));
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public void Runner_FindsToolsFolder()
+    {
+        var o = Options();
+        Assert.Null(MapGeneratorRunner.FindToolsFolder(_tmp));
+        File.WriteAllText(Path.Combine(o.ToolsFolder, "extract_map.py"), "");
+        File.WriteAllText(Path.Combine(o.ToolsFolder, "render_map.py"), "");
+        Assert.Equal(o.ToolsFolder, MapGeneratorRunner.FindToolsFolder(_tmp));
+    }
+}

@@ -1,0 +1,429 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace TarkovOverlay.Maps.Local.Generator;
+
+public enum MapRunState { Queued, Extracting, Rendering, Done, Failed, Canceled }
+
+/// <summary>Progress snapshot for the generator window.</summary>
+public sealed record MapGeneratorUpdate(
+    string Phase, string MapId, int MapIndex, int MapCount, double StepFraction, string StepText, string OverallText);
+
+public sealed record MapGeneratorResult(bool Completed, bool Canceled, IReadOnlyDictionary<string, MapRunState> Maps, string? Error);
+
+/// <summary>
+/// Runs the bundled Python generator for the selected maps, one after another: set up a private Python
+/// environment, extract each map from the installed game files, render its tiles, optionally delete the cache.
+/// </summary>
+public sealed class MapGeneratorRunner
+{
+    public static readonly string[] GameProcessNames = { "EscapeFromTarkov", "EscapeFromTarkov_BE", "BEService", "BEService_x64" };
+
+    private readonly MapGeneratorOptions _o;
+    private Process? _current;
+    private readonly object _gate = new();
+
+    public MapGeneratorRunner(MapGeneratorOptions options) => _o = options;
+
+    /// <summary>Progress updates (raised on a background thread).</summary>
+    public event Action<MapGeneratorUpdate>? Progress;
+    /// <summary>Every output line of the child processes, plus runner messages.</summary>
+    public event Action<string>? Log;
+    /// <summary>A map's state changed.</summary>
+    public event Action<string, MapRunState>? MapStateChanged;
+    /// <summary>A map finished successfully and its tiles are on disk (the overlay can reload it).</summary>
+    public event Action<string>? MapCompleted;
+
+    /// <summary>Names of running Tarkov / BattlEye processes (empty when the game is closed).</summary>
+    public static IReadOnlyList<string> RunningGameProcesses()
+    {
+        var found = new List<string>();
+        foreach (var name in GameProcessNames)
+        {
+            try
+            {
+                var ps = Process.GetProcessesByName(name);
+                if (ps.Length > 0 && !found.Contains(name)) found.Add(name);
+                foreach (var p in ps) p.Dispose();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+        }
+        return found;
+    }
+
+    public const string GameRunningMessage = "Escape from Tarkov is running. Close the game (and its BattlEye service) before generating maps, so the generator does not compete with the game for GPU memory.";
+
+    /// <summary>Locates the bundled generator scripts next to the app (mapgen folder), or null.</summary>
+    public static string? FindToolsFolder(string? baseDir = null)
+    {
+        baseDir ??= AppContext.BaseDirectory;
+        foreach (var c in new[] { Path.Combine(baseDir, "mapgen"), Path.Combine(baseDir, "tools", "mapgen") })
+            if (File.Exists(Path.Combine(c, "extract_map.py")) && File.Exists(Path.Combine(c, "render_map.py"))) return c;
+        return null;
+    }
+
+    public async Task<MapGeneratorResult> RunAsync(CancellationToken ct)
+    {
+        var states = new Dictionary<string, MapRunState>();
+        _states = states;
+        var maps = MapGeneratorCommandBuilder.NormalizeSelection(_o.Maps);
+        foreach (var m in maps) states[m] = MapRunState.Queued;
+        try
+        {
+            if (maps.Count == 0) return new MapGeneratorResult(false, false, states, "No maps selected.");
+            if (TarkovInstallDetector.ResolveDataFolder(_o.EftDataFolder) is not { } data)
+                return new MapGeneratorResult(false, false, states, "EscapeFromTarkov_Data was not found. Pick your Escape from Tarkov install folder.");
+            _o.EftDataFolder = data;
+            if (string.IsNullOrWhiteSpace(_o.OutputFolder)) return new MapGeneratorResult(false, false, states, "Choose an output folder.");
+            if (!File.Exists(MapGeneratorCommandBuilder.ExtractScript(_o)) || !File.Exists(MapGeneratorCommandBuilder.RenderScript(_o)))
+                return new MapGeneratorResult(false, false, states, "The bundled map generator files (mapgen folder) are missing. Reinstall or update the overlay.");
+            if (RunningGameProcesses().Count > 0) return new MapGeneratorResult(false, false, states, GameRunningMessage);
+
+            Directory.CreateDirectory(_o.OutputFolder);
+            var python = await SetupPythonAsync(maps.Count, ct).ConfigureAwait(false);
+            if (python == null) return new MapGeneratorResult(false, false, states, "Python 3.10 or newer was not found. Install Python from python.org (tick \"Add python.exe to PATH\") and try again.");
+
+            var failed = false;
+            for (var i = 0; i < maps.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var map = maps[i];
+                if (RunningGameProcesses().Count > 0)
+                {
+                    Log?.Invoke(GameRunningMessage);
+                    for (var j = i; j < maps.Count; j++) SetState(states, maps[j], MapRunState.Canceled);
+                    return new MapGeneratorResult(false, false, states, GameRunningMessage);
+                }
+                var ok = await RunMapAsync(python, map, i, maps.Count, ct).ConfigureAwait(false);
+                if (!ok) failed = true;
+            }
+            return new MapGeneratorResult(!failed, false, states, failed ? "Some maps failed. See the log for details." : null);
+        }
+        catch (OperationCanceledException)
+        {
+            foreach (var m in maps) if (states[m] is MapRunState.Queued or MapRunState.Extracting or MapRunState.Rendering) SetState(states, m, MapRunState.Canceled);
+            Log?.Invoke("Canceled.");
+            return new MapGeneratorResult(false, true, states, "Canceled.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            Log?.Invoke("Generator error: " + ex.Message);
+            return new MapGeneratorResult(false, false, states, ex.Message);
+        }
+    }
+
+    private void SetState(Dictionary<string, MapRunState> states, string map, MapRunState s)
+    {
+        states[map] = s;
+        MapStateChanged?.Invoke(map, s);
+    }
+
+    private async Task<bool> RunMapAsync(string python, string map, int index, int count, CancellationToken ct)
+    {
+        var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
+        var cache = MapGeneratorCommandBuilder.CacheDir(_o, map);
+        var output = MapGeneratorCommandBuilder.MapOutputDir(_o, map);
+        Directory.CreateDirectory(cache);
+        Directory.CreateDirectory(output);
+        var states = _states!;
+        try
+        {
+            var haveCache = _o.ReuseExistingCache && File.Exists(Path.Combine(cache, "scene.json"));
+            if (haveCache) Log?.Invoke($"[{name}] Reusing existing extraction cache.");
+            else
+            {
+                SetState(states, map, MapRunState.Extracting);
+                Report("extract", map, index, count, 0, $"Extracting {name}…");
+                Log?.Invoke($"[{name}] Extracting game files…");
+                var code = await RunProcessAsync(MapGeneratorCommandBuilder.Extract(python, _o, map), map, index, count, ct).ConfigureAwait(false);
+                if (code != 0 || !File.Exists(Path.Combine(cache, "scene.json")))
+                {
+                    Log?.Invoke($"[{name}] Extraction failed (exit code {code}).");
+                    SetState(states, map, MapRunState.Failed);
+                    return false;
+                }
+            }
+
+            SetState(states, map, MapRunState.Rendering);
+            Report("render", map, index, count, 0, $"Rendering {name}…");
+            Log?.Invoke($"[{name}] Rendering…");
+            var manifest = Path.Combine(output, $"{map}_tiles.json");
+            var before = File.Exists(manifest) ? File.GetLastWriteTimeUtc(manifest) : DateTime.MinValue;
+            var rc = await RunProcessAsync(MapGeneratorCommandBuilder.Render(python, _o, map), map, index, count, ct).ConfigureAwait(false);
+            // A manifest left over from an earlier run must not count as success.
+            var fresh = File.Exists(manifest) && File.GetLastWriteTimeUtc(manifest) > before;
+            if (rc != 0 || !fresh)
+            {
+                Log?.Invoke($"[{name}] Rendering failed (exit code {rc}).");
+                SetState(states, map, MapRunState.Failed);
+                return false;
+            }
+            if (_o.CleanCacheAfterEachMap) DeleteCache(cache, name);
+            SetState(states, map, MapRunState.Done);
+            Log?.Invoke($"[{name}] Done.");
+            MapCompleted?.Invoke(map);
+            Report("done", map, index, count, 1, $"{name} done");
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            SetState(states, map, MapRunState.Canceled);
+            throw;
+        }
+    }
+
+    private Dictionary<string, MapRunState>? _states;
+
+    private void DeleteCache(string cache, string name)
+    {
+        try
+        {
+            if (Directory.Exists(cache)) Directory.Delete(cache, recursive: true);
+            Log?.Invoke($"[{name}] Deleted temporary 3D cache.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log?.Invoke($"[{name}] Could not delete the temporary cache: {ex.Message}");
+        }
+    }
+
+    private void Report(string phase, string map, int index, int count, double step, string text)
+    {
+        var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
+        var overall = count == 0 ? 0 : (index + Math.Clamp(step, 0, 1)) / count;
+        var label = map.Length == 0 ? text : $"Map {index + 1} of {count} — {name} ({overall * 100:0}%)";
+        Progress?.Invoke(new MapGeneratorUpdate(phase, map, index, count, Math.Clamp(step, 0, 1), text, label));
+    }
+
+    // Weight of each phase inside one map, used for the per-map step fraction shown overall.
+    private static double MapFraction(string phase, double f) => phase switch
+    {
+        "extract" => 0.02 + 0.23 * f,
+        "save" => 0.25 + 0.05 * f,
+        "load" => 0.30 + 0.02 * f,
+        "render" => 0.32 + 0.06 * f,
+        "floors" => 0.38 + 0.07 * f,
+        "overview" => 0.45,
+        "tiles" => 0.45 + 0.55 * f,
+        "done" => 1,
+        _ => 0,
+    };
+
+    private async Task<int> RunProcessAsync(MapGeneratorCommand cmd, string map, int index, int count, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(cmd.FileName)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            WorkingDirectory = _o.ToolsFolder, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (var a in cmd.Arguments) psi.ArgumentList.Add(a);
+        psi.Environment["PYTHONUNBUFFERED"] = "1";
+        psi.Environment["PYTHONIOENCODING"] = "utf-8";
+        using var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
+        void OnLine(string? line)
+        {
+            if (line == null) return;
+            var prog = MapGeneratorProgressParser.Parse(line);
+            if (prog != null)
+            {
+                var text = StepText(prog, name);
+                Report(prog.Phase, map, index, count, MapFraction(prog.Phase, prog.Fraction), text);
+                return;
+            }
+            Log?.Invoke(line);
+        }
+        p.OutputDataReceived += (_, e) => OnLine(e.Data);
+        p.ErrorDataReceived += (_, e) => OnLine(e.Data);
+        p.Start();
+        lock (_gate) _current = p;
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+        try
+        {
+            using (ct.Register(() => KillTree(p)))
+                await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            p.WaitForExit();
+            ct.ThrowIfCancellationRequested();
+            return p.ExitCode;
+        }
+        finally
+        {
+            lock (_gate) if (_current == p) _current = null;
+        }
+    }
+
+    private static string StepText(MapGeneratorProgress p, string mapName) => p.Phase switch
+    {
+        "extract" => $"Extracting scenes: {p.Done} / {p.Total}",
+        "save" => $"Saving extracted cache: {p.Done} / {p.Total}",
+        "tiles" => $"Rendering {(p.Detail.Contains(':') ? PrettyLayer(p.Detail.Split(':')[0]) : "tiles")} tiles: {p.Done} / {p.Total}",
+        "floors" => p.Detail.Length > 0 ? Capitalize(p.Detail) + $" ({p.Done} / {p.Total})" : $"Rendering floor layers: {p.Done} / {p.Total}",
+        _ => p.Detail.Length > 0 ? Capitalize(p.Detail) : MapGeneratorProgressParser.PhaseLabel(p.Phase),
+    };
+
+    private static string PrettyLayer(string lid)
+    {
+        lid = lid.Trim();
+        if (lid == "surface") return "surface";
+        return lid;
+    }
+
+    private static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
+
+    private static void KillTree(Process p)
+    {
+        try { if (!p.HasExited) p.Kill(entireProcessTree: true); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException or AggregateException) { }
+    }
+
+    /// <summary>Kills the active child process tree (used by Cancel).</summary>
+    public void CancelActiveProcess()
+    {
+        lock (_gate) if (_current != null) KillTree(_current);
+    }
+
+    // ---- Python environment ---------------------------------------------------------------------
+
+    private async Task<string?> SetupPythonAsync(int mapCount, CancellationToken ct)
+    {
+        Report("setup", "", 0, mapCount, 0, "Looking for Python 3…");
+        var venv = ChooseVenvFolder();
+        var venvPy = VenvPython(venv);
+        var stamp = Path.Combine(venv, ".requirements.sha256");
+        var req = MapGeneratorCommandBuilder.RequirementsFile(_o);
+        var hash = File.Exists(req) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(req))) : "";
+        if (File.Exists(venvPy) && File.Exists(stamp) && (await File.ReadAllTextAsync(stamp, ct).ConfigureAwait(false)).Trim() == hash &&
+            await CheckImportsAsync(venvPy, ct).ConfigureAwait(false))
+        {
+            Log?.Invoke("Python environment ready.");
+            Report("setup", "", 0, mapCount, 1, "Python environment ready");
+            return venvPy;
+        }
+
+        if (!File.Exists(venvPy))
+        {
+            var basePy = await FindPythonAsync(ct).ConfigureAwait(false);
+            if (basePy == null) return null;
+            Log?.Invoke($"Creating Python environment in {venv}…");
+            Report("setup", "", 0, mapCount, 0.1, "Creating Python environment…");
+            Directory.CreateDirectory(Path.GetDirectoryName(venv)!);
+            var code = await RunSetupAsync(basePy.Value.File, basePy.Value.Prefix.Append("-m").Append("venv").Append(venv).ToList(), ct).ConfigureAwait(false);
+            if (code != 0 || !File.Exists(venvPy))
+            {
+                Log?.Invoke($"Could not create the Python environment (exit code {code}).");
+                return null;
+            }
+        }
+        Log?.Invoke("Installing Python packages (first run only, needs internet)…");
+        Report("setup", "", 0, mapCount, 0.3, "Installing Python packages…");
+        await RunSetupAsync(venvPy, new[] { "-m", "pip", "install", "--upgrade", "pip" }, ct).ConfigureAwait(false);
+        var ic = await RunSetupAsync(venvPy, new[] { "-m", "pip", "install", "-r", req }, ct).ConfigureAwait(false);
+        if (ic != 0 || !await CheckImportsAsync(venvPy, ct).ConfigureAwait(false))
+        {
+            Log?.Invoke($"Installing the generator's Python packages failed (exit code {ic}).");
+            throw new InvalidOperationException("Installing the generator's Python packages failed. Check your internet connection and the log.");
+        }
+        await File.WriteAllTextAsync(stamp, hash, ct).ConfigureAwait(false);
+        Report("setup", "", 0, mapCount, 1, "Python environment ready");
+        return venvPy;
+    }
+
+    private string ChooseVenvFolder()
+    {
+        var preferred = Path.Combine(_o.OutputFolder, ".mapgen-venv");
+        try
+        {
+            Directory.CreateDirectory(_o.OutputFolder);
+            var probe = Path.Combine(_o.OutputFolder, ".mapgen-write-test");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            return preferred;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(local, "TarkovPriceOverlay", "mapgen-venv");
+        }
+    }
+
+    public static string VenvPython(string venv) =>
+        OperatingSystem.IsWindows() ? Path.Combine(venv, "Scripts", "python.exe") : Path.Combine(venv, "bin", "python");
+
+    private async Task<(string File, string[] Prefix)?> FindPythonAsync(CancellationToken ct)
+    {
+        var candidates = OperatingSystem.IsWindows()
+            ? new[] { ("py", new[] { "-3" }), ("python", Array.Empty<string>()), ("python3", Array.Empty<string>()) }
+            : new[] { ("python3", Array.Empty<string>()), ("python", Array.Empty<string>()) };
+        foreach (var (file, prefix) in candidates)
+        {
+            try
+            {
+                var args = prefix.Append("-c").Append("import sys; print(sys.version_info[0], sys.version_info[1])").ToList();
+                var (code, output) = await CaptureAsync(file, args, ct).ConfigureAwait(false);
+                var parts = output.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (code == 0 && parts.Length >= 2 && int.TryParse(parts[0], out var major) && int.TryParse(parts[1], out var minor) && major == 3 && minor >= 10)
+                {
+                    Log?.Invoke($"Found Python {major}.{minor} ({file}).");
+                    return (file, prefix);
+                }
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        }
+        return null;
+    }
+
+    private async Task<bool> CheckImportsAsync(string python, CancellationToken ct)
+    {
+        try
+        {
+            var (code, _) = await CaptureAsync(python, new[] { "-c", "import UnityPy, moderngl, numpy, PIL, scipy, texture2ddecoder" }, ct).ConfigureAwait(false);
+            return code == 0;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
+    }
+
+    private async Task<(int Code, string Output)> CaptureAsync(string file, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["PYLAUNCHER_ALLOW_INSTALL"] = "0";
+        using var p = Process.Start(psi) ?? throw new InvalidOperationException("Could not start " + file);
+        lock (_gate) _current = p;
+        try
+        {
+            var outTask = p.StandardOutput.ReadToEndAsync(ct);
+            var errTask = p.StandardError.ReadToEndAsync(ct);
+            using (ct.Register(() => KillTree(p)))
+                await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return (p.ExitCode, await outTask.ConfigureAwait(false) + await errTask.ConfigureAwait(false));
+        }
+        finally { lock (_gate) if (_current == p) _current = null; }
+    }
+
+    private async Task<int> RunSetupAsync(string file, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["PYTHONUNBUFFERED"] = "1";
+        psi.Environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
+        using var p = new Process { StartInfo = psi };
+        p.OutputDataReceived += (_, e) => { if (e.Data != null) Log?.Invoke(e.Data); };
+        p.ErrorDataReceived += (_, e) => { if (e.Data != null) Log?.Invoke(e.Data); };
+        p.Start();
+        lock (_gate) _current = p;
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
+        try
+        {
+            using (ct.Register(() => KillTree(p)))
+                await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            p.WaitForExit();
+            ct.ThrowIfCancellationRequested();
+            return p.ExitCode;
+        }
+        finally { lock (_gate) if (_current == p) _current = null; }
+    }
+}

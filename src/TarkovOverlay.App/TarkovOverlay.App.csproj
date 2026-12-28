@@ -33,6 +33,10 @@
     <None Include="..\..\CONTROLS.txt" Link="CONTROLS.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <!-- In-app HD map generator: Python scripts + border outlines, shipped as mapgen\ next to the exe. -->
+    <None Include="..\..\tools\mapgen\**\*" Exclude="..\..\tools\mapgen\**/__pycache__/**" Link="mapgen\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- 1.8.3 UI redesign: Chakra Petch (SIL OFL 1.1) embedded as WPF resources; license shipped in licenses\. -->
     <Resource Include="..\..\assets\fonts\ChakraPetch-*.ttf" Link="fonts\%(Filename)%(Extension)" />
     <None Include="..\..\third_party\ChakraPetch-OFL.txt" Link="licenses\ChakraPetch-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
