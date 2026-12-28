@@ -202,7 +202,7 @@ public sealed class LocalMapImageLoader
                 surface = _surface ??= Load(pyr.OverviewFile, 0);
                 if (floor is { IsSurface: false } && pyr.Layer(floor.Id) is { Overview: { } fo })
                     overlay = FloorLocked(floor.Id, pyr.PathOf(fo), ct);
-                else if (floor is { IsSurface: false })
+                else if (floor is { IsSurface: false } && !string.IsNullOrEmpty(floor.File) && File.Exists(floor.File))
                     overlay = FloorLocked(floor.Id, floor.File, ct); // no tiled floor overview: legacy picture, capped
                 tiles = _tiles;
                 tiles?.SetLayers(floor is { IsSurface: false } ? floor.Id : null);

@@ -222,7 +222,11 @@ public sealed class MapGeneratorRunner
                 SetState(states, map, MapRunState.Failed);
                 return false;
             }
-            if (_o.CleanCacheAfterEachMap) DeleteCache(cache, name);
+            if (_o.CleanCacheAfterEachMap)
+            {
+                PreserveTerrain(cache, output, name);
+                DeleteCache(cache, name);
+            }
             SetState(states, map, MapRunState.Done);
             Log?.Invoke($"[{name}] Done.");
             MapCompleted?.Invoke(map);
@@ -237,6 +241,56 @@ public sealed class MapGeneratorRunner
     }
 
     private Dictionary<string, MapRunState>? _states;
+
+    private void PreserveTerrain(string cache, string output, string name)
+    {
+        try
+        {
+            var copied = PreserveTerrainFiles(cache, output);
+            if (copied > 0) Log?.Invoke($"[{name}] Saved terrain height data ({copied} file{(copied == 1 ? "" : "s")}) for automatic floor switching.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Log?.Invoke($"[{name}] Could not preserve terrain height data: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Copies scene.json and terrain height arrays from the temporary extraction cache into &lt;mapOutDir&gt;/terrain/
+    /// so terrain-relative automatic floor switching keeps working after the large 3D cache is deleted.
+    /// Returns the number of terrain height files copied (0 for indoor maps without terrain).
+    /// </summary>
+    internal static int PreserveTerrainFiles(string cacheDir, string mapOutputDir)
+    {
+        var scenePath = Path.Combine(cacheDir, "scene.json");
+        if (!File.Exists(scenePath)) return 0;
+        var heightFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in Directory.GetFiles(cacheDir, "terrain_*_h.npy"))
+            heightFiles.Add(Path.GetFileName(f));
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(LocalMapDiscovery.ReadJson(scenePath));
+            if (doc.RootElement.TryGetProperty("terrains", out var ts) && ts.ValueKind == System.Text.Json.JsonValueKind.Array)
+                foreach (var t in ts.EnumerateArray())
+                    if (t.TryGetProperty("height_npy", out var hn) && hn.ValueKind == System.Text.Json.JsonValueKind.String && hn.GetString() is { Length: > 0 } hname)
+                        if (File.Exists(LocalMapDiscovery.ChildFile(cacheDir, hname)))
+                            heightFiles.Add(hname);
+        }
+        catch (Exception ex) when (LocalMapDiscovery.IsFileError(ex)) { }
+        if (heightFiles.Count == 0) return 0;
+        var terrainDir = Path.Combine(mapOutputDir, "terrain");
+        Directory.CreateDirectory(terrainDir);
+        File.Copy(scenePath, Path.Combine(terrainDir, "scene.json"), overwrite: true);
+        int count = 0;
+        foreach (var name in heightFiles)
+        {
+            var src = Path.Combine(cacheDir, name);
+            if (!File.Exists(src)) continue;
+            File.Copy(src, Path.Combine(terrainDir, name), overwrite: true);
+            count++;
+        }
+        return count;
+    }
 
     private void DeleteCache(string cache, string name)
     {

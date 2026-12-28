@@ -74,7 +74,7 @@ public static class LocalMapDiscovery
         {
             foreach (var m in Maps)
             {
-                if (!Directories(root, m).Any(d => File.Exists(Path.Combine(d, $"{m}_topdown_8192_registration.json")) && (File.Exists(Path.Combine(d, $"{m}_topdown_8192.png")) || File.Exists(Path.Combine(d, $"{m}_topdown_8192.jpg"))))) continue;
+                if (!Directories(root, m).Any(d => File.Exists(Path.Combine(d, $"{m}_topdown_8192_registration.json")) && (File.Exists(Path.Combine(d, $"{m}_topdown_8192.png")) || File.Exists(Path.Combine(d, $"{m}_topdown_8192.jpg")) || File.Exists(Path.Combine(d, $"{m}_tiles.json"))))) continue;
                 first ??= root;
                 if (!found.Contains(m)) found.Add(m);
             }
@@ -117,19 +117,25 @@ public static class LocalMapDiscovery
         try
         {
             var regFile = Path.Combine(dir, $"{map}_topdown_8192_registration.json");
+            if (!File.Exists(regFile)) return null;
+            var reg = LocalMapRegistration.Parse(ReadJson(regFile));
+            if (Canonical(reg.Map) != map) return null;
+            var tiles = LocalTilePyramid.TryLoad(dir, map, reg);
             var surfaceFile = Path.Combine(dir, $"{map}_topdown_8192.png");
             var jpegFile = Path.Combine(dir, $"{map}_topdown_8192.jpg");
             bool hasPng = File.Exists(surfaceFile), hasJpeg = File.Exists(jpegFile);
-            if (!File.Exists(regFile) || (!hasPng && !hasJpeg)) return null;
-            var reg = LocalMapRegistration.Parse(ReadJson(regFile));
-            if (Canonical(reg.Map) != map) return null;
             (int W, int H)? size = hasPng ? PngSize(surfaceFile) : null;
             if ((size == null || size.Value.W != reg.Width || size.Value.H != reg.Height) && hasJpeg)
             {
                 surfaceFile = jpegFile;
                 size = JpegSize(jpegFile);
             }
-            if (size == null || size.Value.W != reg.Width || size.Value.H != reg.Height) return null;
+            bool hasLegacySurface = size != null && size.Value.W == reg.Width && size.Value.H == reg.Height;
+            if (!hasLegacySurface)
+            {
+                if (tiles == null) return null;
+                surfaceFile = tiles.OverviewFile;
+            }
 
             var surface = new LocalMapLayer("surface", "Surface", surfaceFile, LocalLayerMode.Surface,
                 new MapRect(0, 0, reg.Width, reg.Height), -999, 999, Array.Empty<LocalFootprint>());
@@ -163,8 +169,24 @@ public static class LocalMapDiscovery
                                 "abs_y" => LocalLayerMode.Absolute,
                                 _ => throw new FormatException("unknown floor mode"),
                             };
-                            var file = ChildFile(dir, LocalMap.Str(e, "file"));
-                            if (PngSize(file) == null) throw new FormatException("missing floor image");
+                            string? file = null;
+                            if (e.TryGetProperty("file", out var fe) && fe.ValueKind == JsonValueKind.String && fe.GetString() is { Length: > 0 } rawFile)
+                            {
+                                try
+                                {
+                                    var candidate = ChildFile(dir, rawFile);
+                                    if (PngSize(candidate) != null) file = candidate;
+                                }
+                                catch (FormatException) { }
+                            }
+                            if (file == null && tiles?.Layer(id) is { } tileLayer)
+                            {
+                                if (tileLayer.Overview is { } ovRel)
+                                    file = tiles.PathOf(ovRel);
+                                else if (tileLayer.Levels.Any(lv => lv.Tiles.Count > 0))
+                                    file = "";
+                            }
+                            if (file == null) throw new FormatException("missing floor image");
                             var rect = LocalMap.Arr(e.GetProperty("pixel_rect"), 4);
                             if (rect[0] < 0 || rect[1] < 0 || rect[2] <= 0 || rect[3] <= 0 ||
                                 rect[0] + rect[2] > reg.Width + 2 || rect[1] + rect[3] > reg.Height + 2)
@@ -207,7 +229,6 @@ public static class LocalMapDiscovery
                 }
                 if (terrain == null) warning = "Terrain heights were not found: automatic floors show the surface. Manual floor selection still works.";
             }
-            var tiles = LocalTilePyramid.TryLoad(dir, map, reg);
             return new LocalMap { Registration = reg, Directory = Path.GetFullPath(dir), SurfaceFile = surfaceFile, Surface = surface, Layers = layers, Terrain = terrain, Warning = warning, Tiles = tiles };
         }
         catch (Exception ex) when (IsFileError(ex)) { return null; }
@@ -216,8 +237,8 @@ public static class LocalMapDiscovery
     private static IEnumerable<string> TerrainCandidates(string dir, string map, string? root, IReadOnlyList<string> defaults)
     {
         var full = Path.GetFullPath(dir);
-        yield return full;
         yield return Path.Combine(full, "terrain");
+        yield return full;
         yield return Path.Combine(full, "cache");
         yield return Path.Combine(full, "cache", map);
         var parent = Path.GetDirectoryName(full);

@@ -14,9 +14,12 @@ public sealed class LocalTileLevel
     public double PixelsPerMeter { get; init; }
     /// <summary>Tiles that exist on disk, packed as ((long)col &lt;&lt; 32) | row.</summary>
     public required HashSet<long> Tiles { get; init; }
+    /// <summary>Optional subset of <see cref="Tiles"/> saved as JPEG on an otherwise PNG floor layer.</summary>
+    public HashSet<long>? JpgTiles { get; init; }
 
     public static long Key(int col, int row) => ((long)col << 32) | (uint)row;
     public bool Has(int col, int row) => Tiles.Contains(Key(col, row));
+    public bool IsJpg(int col, int row) => JpgTiles != null && JpgTiles.Contains(Key(col, row));
 }
 
 public sealed class LocalTileLayer
@@ -51,8 +54,18 @@ public sealed class LocalTilePyramid
 
     public LocalTileLayer? Layer(string id) => Layers.TryGetValue(id, out var l) ? l : null;
 
+    public string TileExtension(string layerId, int level, int col, int row)
+    {
+        var layer = Layer(layerId);
+        if (layer == null) return "png";
+        foreach (var lv in layer.Levels)
+            if (lv.Level == level)
+                return lv.IsJpg(col, row) ? "jpg" : layer.Ext;
+        return layer.Ext;
+    }
+
     public string TileRelativePath(string layerId, int level, int col, int row) =>
-        Path.Combine("tiles", layerId, "z" + level, col + "_" + row + "." + (Layer(layerId)?.Ext ?? "png"));
+        Path.Combine("tiles", layerId, "z" + level, col + "_" + row + "." + TileExtension(layerId, level, col, row));
 
     public string TilePath(string layerId, int level, int col, int row) =>
         Path.Combine(Directory, TileRelativePath(layerId, level, col, row));
@@ -135,8 +148,22 @@ public sealed class LocalTilePyramid
                                     && tc >= 0 && tr >= 0 && tc < cols && tr < rows)
                                     set.Add(LocalTileLevel.Key(tc, tr));
                             }
+                        HashSet<long>? jpgSet = null;
+                        if (e.TryGetProperty("jpg_tiles", out var jta) && jta.ValueKind == JsonValueKind.Array)
+                        {
+                            var js = new HashSet<long>();
+                            foreach (var t in jta.EnumerateArray())
+                            {
+                                if (t.ValueKind != JsonValueKind.String) continue;
+                                var parts = (t.GetString() ?? "").Split('_');
+                                if (parts.Length == 2 && int.TryParse(parts[0], out var tc) && int.TryParse(parts[1], out var tr)
+                                    && tc >= 0 && tr >= 0 && tc < cols && tr < rows)
+                                    js.Add(LocalTileLevel.Key(tc, tr));
+                            }
+                            if (js.Count > 0) jpgSet = js;
+                        }
                         double ppm = e.TryGetProperty("pixels_per_meter", out var pm) && pm.ValueKind == JsonValueKind.Number && pm.TryGetDouble(out var p) ? p : 0;
-                        levels.Add(new LocalTileLevel { Level = level, Size = size, Cols = cols, Rows = rows, PixelsPerMeter = ppm, Tiles = set });
+                        levels.Add(new LocalTileLevel { Level = level, Size = size, Cols = cols, Rows = rows, PixelsPerMeter = ppm, Tiles = set, JpgTiles = jpgSet });
                     }
                     catch (FormatException) { }
                 }
