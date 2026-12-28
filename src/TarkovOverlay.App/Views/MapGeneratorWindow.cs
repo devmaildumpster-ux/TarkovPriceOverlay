@@ -102,12 +102,12 @@ public sealed class MapGeneratorWindow : Window
         var outBrowse = Ui.Button("Browse…", (_, _) =>
         {
             var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Pick the folder where the generated maps are saved" };
-            if (dlg.ShowDialog(this) == true) { _outBox.Text = dlg.FolderName; RefreshStatuses(); UpdateDisk(); }
+            if (dlg.ShowDialog(this) == true) { _outBox.Text = dlg.FolderName; SaveOutputFolderChoice(); RefreshStatuses(); UpdateDisk(); }
         });
         root.Children.Add(PathRow(_outBox, outBrowse));
         root.Children.Add(_diskNote);
         root.Children.Add(Note("The temporary 3D cache, Python environment and temporary files are also stored in this output folder."));
-        _outBox.LostFocus += (_, _) => { RefreshStatuses(); UpdateDisk(); };
+        _outBox.LostFocus += (_, _) => { SaveOutputFolderChoice(); RefreshStatuses(); UpdateDisk(); };
 
         var qRow = Ui.Row(Ui.Text("Quality: ", 12, Theme.Text), _quality);
         foreach (var q in new[] { MapGeneratorQuality.High, MapGeneratorQuality.Balanced, MapGeneratorQuality.Fast })
@@ -449,6 +449,16 @@ public sealed class MapGeneratorWindow : Window
         ApplyLocalMapsFolder(output);
         RefreshStatuses();
         UpdateDisk();
+    }
+
+    private void SaveOutputFolderChoice()
+    {
+        var path = OutputFolder();
+        if (path.Length == 0 || path == _autoOutput) return;
+        _autoOutput = null;
+        if (string.Equals(path, _f.Settings.LocalMapsPath, StringComparison.OrdinalIgnoreCase)) return;
+        try { _f.SetLocalMaps(_f.Settings.PreferLocalMaps, path, "map generator folder"); }
+        catch (Exception ex) { AppendLog("Could not save the output folder: " + ex.Message); }
     }
 
     /// <summary>Points the overlay at the output folder and turns local maps on, so finished maps show right away.</summary>
