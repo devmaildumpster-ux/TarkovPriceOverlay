@@ -1,15 +1,21 @@
-Tarkov Price Overlay 1.9.0-beta.5 BETA (applies over 1.0.0 – 1.9.0-beta.4, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.6 BETA (applies over 1.0.0 – 1.9.0-beta.5, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.5.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.6.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.6 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- The live compass now pauses while Tarkov's inventory or menus are open, even when Tarkov hides the
+  Windows cursor and draws its own cursor. Moving the mouse there no longer turns the compass.
+- Tracking resumes shortly after you return to first-person looking around.
 
 NEW IN 1.9.0-beta.5 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.

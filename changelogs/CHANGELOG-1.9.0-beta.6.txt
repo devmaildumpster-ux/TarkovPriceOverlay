@@ -1,0 +1,13 @@
+Tarkov Price Overlay 1.9.0-beta.6 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+LIVE COMPASS FIX
+- The live compass now pauses while Tarkov's inventory or menus are open, even though Tarkov hides
+  the Windows cursor and draws its own cursor on those screens. Previously, moving the mouse in the
+  inventory could turn the compass while your character stood still.
+- Tracking follows the mouse only when the cursor is locked for first-person looking around, and
+  resumes shortly after you close the inventory or menu.
+- This check still uses only passive Windows cursor information.
+- Includes everything from 1.9.0-beta.5.
