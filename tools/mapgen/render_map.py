@@ -313,7 +313,7 @@ def pyramid_level_sizes(span_m, detail_ppm, overview_px, levels=None, max_px=131
 
 AUTO_SURFACE_PPM = 25.0
 SMALL_MAP_SPAN_M = 500.0
-SMALL_MAP_NAMES = {'factory', 'labs', 'lab', 'groundzero'}
+SMALL_MAP_NAMES = {'factory', 'labs', 'lab', 'groundzero', 'icebreaker', 'labyrinth', 'thelabyrinth'}
 
 
 def parse_surface_ppm(text):
@@ -343,6 +343,8 @@ def is_small_map(map_name, span_m):
         n = 'labs'
     if n in ('groundzero21', 'groundzerotutorial'):
         n = 'groundzero'
+    if n in ('thelabyrinth',):
+        n = 'labyrinth'
     return n in SMALL_MAP_NAMES or float(span_m) <= SMALL_MAP_SPAN_M
 
 

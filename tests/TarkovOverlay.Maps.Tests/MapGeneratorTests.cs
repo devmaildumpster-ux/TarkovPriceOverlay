@@ -11,16 +11,18 @@ public class MapGeneratorTests : IDisposable
     public void Dispose() { try { Directory.Delete(_tmp, true); } catch (IOException) { } }
 
     [Fact]
-    public void Catalog_HasAllElevenMaps_WithHqTiers()
+    public void Catalog_HasAllFourteenMaps_WithHqTiers()
     {
         var ids = MapGeneratorCatalog.Maps.Select(m => m.Id).ToArray();
-        Assert.Equal(11, ids.Length);
-        Assert.Equal(11, ids.Distinct().Count());
-        foreach (var id in new[] { "woods", "factory", "labs", "groundzero", "customs", "interchange", "reserve", "shoreline", "lighthouse", "endoftheline", "streets" })
+        Assert.Equal(14, ids.Length);
+        Assert.Equal(14, ids.Distinct().Count());
+        foreach (var id in new[] { "woods", "factory", "labs", "groundzero", "customs", "interchange", "reserve", "shoreline", "lighthouse", "endoftheline", "streets", "terminal", "icebreaker", "the-labyrinth" })
             Assert.Contains(id, ids);
         foreach (var id in new[] { "labs", "factory", "groundzero" }) Assert.Equal(50, MapGeneratorCatalog.Find(id)!.DetailPixelsPerMetre(MapGeneratorQuality.High));
         // High: every map's interior/underground floors at 50 px/m.
-        foreach (var m in MapGeneratorCatalog.Maps) Assert.Equal(50, m.DetailPixelsPerMetre(MapGeneratorQuality.High));
+        foreach (var m in MapGeneratorCatalog.Maps.Where(m => m.Id != "the-labyrinth")) Assert.Equal(50, m.DetailPixelsPerMetre(MapGeneratorQuality.High));
+        // The Labyrinth is extra sharp on High so trap locations stay readable.
+        Assert.Equal(80, MapGeneratorCatalog.Find("the-labyrinth")!.DetailPixelsPerMetre(MapGeneratorQuality.High));
     }
 
     [Theory]
@@ -38,7 +40,10 @@ public class MapGeneratorTests : IDisposable
     {
         Assert.Equal("endoftheline", MapGeneratorCatalog.Find("end-of-the-line")!.Id);
         Assert.Equal("labs", MapGeneratorCatalog.Find("the-lab")!.Id);
-        Assert.Null(MapGeneratorCatalog.Find("terminal"));
+        Assert.Equal("terminal", MapGeneratorCatalog.Find("terminal")!.Id);
+        Assert.Equal("icebreaker", MapGeneratorCatalog.Find("icebreaker")!.Id);
+        Assert.Equal("the-labyrinth", MapGeneratorCatalog.Find("labyrinth")!.Id);
+        Assert.Equal("the-labyrinth", MapGeneratorCatalog.Find("the_labyrinth")!.Id);
         Assert.False(MapGeneratorCatalog.Find("endoftheline")!.HasBorderFile);
         Assert.False(MapGeneratorCatalog.Find("labs")!.UseBorderCull);
         Assert.True(MapGeneratorCatalog.Find("woods")!.UseBorderCull);

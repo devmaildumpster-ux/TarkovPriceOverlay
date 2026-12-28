@@ -116,7 +116,7 @@ public sealed class MapGeneratorWindow : Window
         _quality.SelectionChanged += (_, _) => RefreshStatuses();
         root.Children.Add(qRow);
         root.Children.Add(_clean);
-        root.Children.Add(Note("High is the sharpest: 50 px/m interiors and underground floors on every map, with big outdoor surfaces at 25 px/m (small maps 50 px/m everywhere). Lower presets render faster and use less disk space."));
+        root.Children.Add(Note("High is the sharpest: 50 px/m interiors and underground floors on every map, with big outdoor surfaces at 25 px/m (small maps 50 px/m everywhere). The Labyrinth renders at 80 px/m on High so trap locations stay readable. Lower presets render faster and use less disk space."));
 
         // Map picker
         root.Children.Add(Heading("Maps"));

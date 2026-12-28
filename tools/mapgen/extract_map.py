@@ -74,6 +74,12 @@ MAP_SCENE_FILTERS = {
     'labs': ('Locations/Laboratory/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background')),
     'endoftheline': ('Locations/End_of_line/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background')),
     'end_of_the_line': ('Locations/End_of_line/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background')),
+    'icebreaker': ('Locations/Icebreaker/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background', '_cutscene')),
+    'labyrinth': ('Locations/Labyrinth/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background', '_quests')),
+    'the_labyrinth': ('Locations/Labyrinth/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background', '_quests')),
+    'the-labyrinth': ('Locations/Labyrinth/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background', '_quests')),
+    # Terminal: 'Terminal_Area_01_CutScene*' scenes are real Area 01 geometry, so only 'cutscene_content' is excluded.
+    'terminal': ('Locations/Terminal/', ('_ai', '_scripts', '_culling', '_sound', '_loot', '_night', '_background', 'cutscene_content', '_quests', '_levelborders')),
 }
 
 

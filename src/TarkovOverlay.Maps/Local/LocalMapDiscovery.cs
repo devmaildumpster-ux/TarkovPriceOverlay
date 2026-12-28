@@ -10,7 +10,8 @@ public static class LocalMapDiscovery
 {
     public static readonly IReadOnlyList<string> Maps = new[]
     {
-        "woods", "factory", "labs", "groundzero", "customs", "interchange", "reserve", "shoreline", "lighthouse", "endoftheline", "streets"
+        "woods", "factory", "labs", "groundzero", "customs", "interchange", "reserve", "shoreline", "lighthouse", "endoftheline", "streets",
+        "terminal", "icebreaker", "the-labyrinth"
     };
 
     public static string? Canonical(string? name)
@@ -29,6 +30,10 @@ public static class LocalMapDiscovery
             "lighthouse" => "lighthouse",
             "endoftheline" or "endofline" => "endoftheline",
             "streets" or "streetsoftarkov" => "streets",
+            "terminal" => "terminal",
+            "icebreaker" => "icebreaker",
+            // Folder / file prefix is the overlay key "the-labyrinth" (scene.json stores the --map id used to generate it).
+            "thelabyrinth" or "labyrinth" => "the-labyrinth",
             _ => null,
         };
     }

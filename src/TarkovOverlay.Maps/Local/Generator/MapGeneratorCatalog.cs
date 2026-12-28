@@ -27,12 +27,17 @@ public enum MapGenerationStatus
 /// <summary>One map the local generator can build.</summary>
 public sealed record MapGeneratorMap(string Id, string DisplayName, MapSizeClass Size, bool HasBorderFile, bool UseBorderCull)
 {
-    public double DetailPixelsPerMetre(MapGeneratorQuality quality) => MapGeneratorCatalog.DetailPixelsPerMetre(Size, quality);
+    /// <summary>Per-map detail overrides (High, Balanced, Fast) for maps that need more than their size class, e.g. The Labyrinth.</summary>
+    public (double High, double Balanced, double Fast)? DetailOverride { get; init; }
+
+    public double DetailPixelsPerMetre(MapGeneratorQuality quality) => DetailOverride is { } o
+        ? quality switch { MapGeneratorQuality.Fast => o.Fast, MapGeneratorQuality.Balanced => o.Balanced, _ => o.High }
+        : MapGeneratorCatalog.DetailPixelsPerMetre(Size, quality);
     /// <summary>Outdoor surface detail when it is lower than <see cref="DetailPixelsPerMetre"/>; null = same as the floors.</summary>
     public double? SurfacePixelsPerMetre(MapGeneratorQuality quality) => MapGeneratorCatalog.SurfacePixelsPerMetre(Size, quality);
 }
 
-/// <summary>The 11 maps supported by the local HD map generator, with their default detail tiers.</summary>
+/// <summary>The maps supported by the local HD map generator, with their default detail tiers.</summary>
 public static class MapGeneratorCatalog
 {
     public static readonly IReadOnlyList<MapGeneratorMap> Maps = new[]
@@ -48,6 +53,10 @@ public static class MapGeneratorCatalog
         new MapGeneratorMap("shoreline", "Shoreline", MapSizeClass.Large, true, true),
         new MapGeneratorMap("lighthouse", "Lighthouse", MapSizeClass.Large, true, true),
         new MapGeneratorMap("woods", "Woods", MapSizeClass.Large, true, true),
+        new MapGeneratorMap("terminal", "Terminal", MapSizeClass.Large, false, false),
+        new MapGeneratorMap("icebreaker", "Icebreaker", MapSizeClass.Small, false, false),
+        // Tiny indoor maze: extra sharp so trap locations stay readable (80 / 50 / 32 px/m).
+        new MapGeneratorMap("the-labyrinth", "The Labyrinth", MapSizeClass.Small, false, false) { DetailOverride = (80, 50, 32) },
     };
 
     public static MapGeneratorMap? Find(string? id)

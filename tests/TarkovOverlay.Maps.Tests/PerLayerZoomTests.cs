@@ -114,8 +114,8 @@ public class PerLayerZoomTests : IDisposable
         return i >= 0 && i + 1 < args.Count ? args[i + 1] : null;
     }
 
-    private static readonly string[] BigOutdoor = { "woods", "shoreline", "lighthouse", "streets", "reserve", "customs", "interchange", "endoftheline" };
-    private static readonly string[] SmallIndoor = { "labs", "factory", "groundzero" };
+    private static readonly string[] BigOutdoor = { "woods", "shoreline", "lighthouse", "streets", "reserve", "customs", "interchange", "endoftheline", "terminal" };
+    private static readonly string[] SmallIndoor = { "labs", "factory", "groundzero", "icebreaker" };
 
     [Fact]
     public void High_big_outdoor_maps_get_25_surface_and_50_floors()
@@ -155,7 +155,8 @@ public class PerLayerZoomTests : IDisposable
             var a = MapGeneratorCommandBuilder.Render("python", o, m.Id).Arguments;
             Assert.DoesNotContain("--surface-ppm", a);
             Assert.Null(m.SurfacePixelsPerMetre(q));
-            double expected = q == MapGeneratorQuality.Fast ? 16 : m.Size switch { MapSizeClass.Small => 32, MapSizeClass.Medium => 24, _ => 16 };
+            double expected = m.Id == "the-labyrinth" ? (q == MapGeneratorQuality.Fast ? 32 : 50)
+                : q == MapGeneratorQuality.Fast ? 16 : m.Size switch { MapSizeClass.Small => 32, MapSizeClass.Medium => 24, _ => 16 };
             Assert.Equal(expected, m.DetailPixelsPerMetre(q));
         }
     }
