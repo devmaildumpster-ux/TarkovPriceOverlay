@@ -1,15 +1,28 @@
-Tarkov Price Overlay 1.9.0-beta.6 BETA (applies over 1.0.0 – 1.9.0-beta.5, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.7 BETA (applies over 1.0.0 – 1.9.0-beta.6, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.6.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.7.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.7 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- The output folder you choose in the HD Map Generator is now saved immediately when you change it.
+- Opaque surface tiles, 2K overviews and the 8K fallback image are now saved as high-quality JPEG
+  (quality 92, 4:4:4): about 3.5–3.8x smaller and about 20x faster to save. Transparent interior
+  floors stay PNG, and maps already rendered as PNG still load as before.
+- On High, every interior and underground floor on every map renders at 50 px/m, while the outdoor
+  surface of the 8 big outdoor maps (Woods, Shoreline, Lighthouse, Streets, Reserve, Customs,
+  Interchange and End of the Line) renders at 25 px/m. Labs, Factory and Ground Zero stay at
+  50 px/m everywhere.
+- The renderer's maximum zoom canvas size was raised to 131,072 px so large maps reach the full
+  50 px/m inside buildings.
 
 NEW IN 1.9.0-beta.6 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.

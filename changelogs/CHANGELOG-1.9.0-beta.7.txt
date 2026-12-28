@@ -1,0 +1,19 @@
+Tarkov Price Overlay 1.9.0-beta.7 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+HD MAP GENERATOR
+- The output folder you choose in the HD Map Generator is now saved immediately when you change it,
+  instead of only when a render starts.
+- Opaque surface tiles, 2K overviews and the 8K fallback image are now saved as high-quality JPEG
+  (quality 92, 4:4:4). They are about 3.5–3.8x smaller and about 20x faster to save than PNG.
+- Interior floors with transparency stay PNG. Maps already rendered as PNG (for example Labs) still
+  load exactly as before.
+- Per-layer detail on High: every interior and underground floor on every map renders at 50 px/m.
+  The outdoor surface of the 8 big outdoor maps (Woods, Shoreline, Lighthouse, Streets, Reserve,
+  Customs, Interchange and End of the Line) renders at 25 px/m, which is 4x fewer outdoor tiles.
+  Labs, Factory and Ground Zero stay at 50 px/m everywhere. Balanced and Fast are unchanged.
+- The renderer's maximum zoom canvas size was raised from 65,536 px to 131,072 px, so large maps
+  such as Shoreline and Lighthouse reach the full 50 px/m inside buildings.
+- Includes everything from 1.9.0-beta.6.
