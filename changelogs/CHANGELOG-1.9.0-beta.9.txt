@@ -1,0 +1,16 @@
+Tarkov Price Overlay 1.9.0-beta.9 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+HD MAP GENERATOR
+- Added Terminal, Icebreaker and The Labyrinth to the HD Map Generator, bringing the total to 14 maps.
+  - Terminal: 25 px/m outdoor surface and 50 px/m interiors on High.
+  - Icebreaker: 50 px/m everywhere on High.
+  - The Labyrinth: 80 px/m everywhere on High for trap visibility (50 px/m on Balanced,
+    32 px/m on Fast).
+- Local map discovery now recognizes generated maps for Terminal, Icebreaker and The Labyrinth,
+  including both "labyrinth" and "the-labyrinth" names for The Labyrinth.
+- Scene filters now select the right game scenes for all three maps, excluding non-visual and
+  unrelated scenes while keeping the geometry needed to render each map.
+- Includes everything from 1.9.0-beta.8.
