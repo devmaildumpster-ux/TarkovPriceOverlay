@@ -56,6 +56,8 @@ public sealed class MapSettings
     public string? LocalMapsPath { get; set; }
     /// <summary>Use locally rendered maps when the selected map is available there.</summary>
     public bool PreferLocalMaps { get; set; } = true;
+    /// <summary>Draw the playable map border outline on locally rendered maps. On by default.</summary>
+    public bool ShowMapBorders { get; set; } = true;
     /// <summary>1.2.2: switch the floor from each new screenshot's height: "all" (default), "underground" or "off".</summary>
     public string MapAutoLayerMode { get; set; } = "all";
     [System.Text.Json.Serialization.JsonIgnore]

@@ -51,6 +51,10 @@ public sealed class MapView : FrameworkElement
     private bool _pictureCardOpen;
 
     public bool ShowLabels { get; set; } = true;
+    /// <summary>Playable-border outline on locally rendered maps (on by default).</summary>
+    public bool ShowBorders { get; set; } = true;
+    private MapDefinition? _borderDef;
+    private StreamGeometry? _borderGeometry;
     /// <summary>1.2.1: the base picture is satellite tiles → labels get dark pill backdrops so they read on busy terrain.</summary>
     public bool Satellite { get; set; }
     /// <summary>Self-test switch: Wine's font fallback crashes WPF text shaping, so the Linux check draws shapes only.</summary>
@@ -494,6 +498,7 @@ public sealed class MapView : FrameworkElement
                 DrawTiles(dc, floorTiles, _image.Unit);
             }
         }
+        if (ShowBorders && _def.Local != null) DrawBorders(dc);
         if (ShowLabels && !NoText) DrawLabels(dc);
         foreach (var x in _extracts) DrawExtract(dc, x);
         foreach (var z in _danger) DrawDanger(dc, z);
@@ -505,6 +510,63 @@ public sealed class MapView : FrameworkElement
         if (_player != null) DrawPlayer(dc, _player);
         if (!NoText) DrawAttribution(dc);
         if (_hover != null) DrawHover(dc, _hover);
+    }
+
+    private static readonly Pen BorderHaloPen = BorderPen(Color.FromRgb(8, 8, 10), 215, 4.2);
+    private static readonly Pen BorderLinePen = BorderPen(Color.FromRgb(255, 176, 32), 240, 1.8);
+
+    private static Pen BorderPen(Color c, byte a, double thickness)
+    {
+        var pen = new Pen(B(c, a), thickness) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        pen.Freeze();
+        return pen;
+    }
+
+    /// <summary>
+    /// Outlines the playable area of a locally rendered map. Each surveyed border shape is a closed polygon in world X/Z;
+    /// it is projected with the local map's own registration. Stroke widths are in screen pixels, so the dark halo and
+    /// amber line stay the same thickness at every zoom. Maps without border data (End of the Line) draw nothing.
+    /// </summary>
+    private void DrawBorders(DrawingContext dc)
+    {
+        if (_def == null) return;
+        if (!ReferenceEquals(_borderDef, _def))
+        {
+            _borderDef = _def;
+            _borderGeometry = null;
+            var shapes = TarkovOverlay.Maps.Local.MapBorders.Project(_def.Local?.Registration.Map ?? _def.Key, _def.Projection);
+            if (shapes.Count > 0)
+            {
+                var g = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                using (var ctx = g.Open())
+                {
+                    foreach (var shape in shapes)
+                    {
+                        if (shape.Count < 3) continue;
+                        ctx.BeginFigure(new Point(shape[0].X, shape[0].Y), false, true);
+                        for (int i = 1; i < shape.Count; i++) ctx.LineTo(new Point(shape[i].X, shape[i].Y), true, true);
+                    }
+                }
+                g.Freeze();
+                _borderGeometry = g;
+            }
+        }
+        if (_borderGeometry == null) return;
+        var m = new Matrix(_scale, 0, 0, _scale, _ox, _oy);
+        dc.PushTransform(new MatrixTransform(m));
+        // Pen thickness is transformed too; divide by scale so the outline keeps a constant screen width.
+        double k = _scale > 1e-6 ? _scale : 1e-6;
+        dc.DrawGeometry(null, ScalePen(BorderHaloPen, k), _borderGeometry);
+        dc.DrawGeometry(null, ScalePen(BorderLinePen, k), _borderGeometry);
+        dc.Pop();
+    }
+
+    private static Pen ScalePen(Pen pen, double scale)
+    {
+        var p = pen.Clone();
+        p.Thickness = pen.Thickness / scale;
+        p.Freeze();
+        return p;
     }
 
     private static readonly Brush PillBrush = B(Color.FromRgb(10, 12, 14), 175);

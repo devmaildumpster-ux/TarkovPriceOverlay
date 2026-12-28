@@ -216,6 +216,7 @@ public sealed class MapPanel : DockPanel
         menu.Items.Add(Check("Show transits", () => f.Settings.ShowTransits, v => f.Settings.ShowTransits = v));
         menu.Items.Add(Check("Browse: also show every available quest (not just the ones I picked)", () => f.Settings.ShowAllAvailableQuests, v => f.Settings.ShowAllAvailableQuests = v));
         menu.Items.Add(Check("Area names", () => f.Settings.ShowLabels, v => { f.Settings.ShowLabels = v; _view.ShowLabels = v; }));
+        menu.Items.Add(Check("Map borders (local rendered maps)", () => f.Settings.ShowMapBorders, v => { f.Settings.ShowMapBorders = v; _view.ShowBorders = v; _view.InvalidateVisual(); }));
         menu.Items.Add(new Separator());
         var fit = new MenuItem { Header = "Fit whole map (or double-click the map)" };
         fit.Click += (_, _) => _view.Fit();
@@ -251,6 +252,7 @@ public sealed class MapPanel : DockPanel
         more.Click += (_, _) => { menu.PlacementTarget = more; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.IsOpen = true; };
         row1.Children.Add(more);
         _view.ShowLabels = f.Settings.ShowLabels;
+        _view.ShowBorders = f.Settings.ShowMapBorders;
         _questTools.Children.Add(Ui.Button("Deselect all", (_, _) => PinBulk(p => QuestPins.DeselectAll(p), "Removed {0} quest(s) from the map (all traders, all maps)."), "Take every quest off the map (all traders, all maps). Quest progress isn't changed."));
         _questTools.Children.Add(Ui.Button("Only my active quests", (_, _) => PinBulk(p =>
         {
