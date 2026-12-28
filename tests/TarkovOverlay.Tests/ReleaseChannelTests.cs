@@ -39,7 +39,7 @@ public class ReleaseChannelTests : IDisposable
         Rel("nightly-build"),
         Rel("v1.8.3")) + "]";
 
-    private static AppVersion V(string s) { Assert.True(AppVersion.TryParse(s, out var v)); return v; }
+    private static AppVersion V(string? s) { Assert.True(AppVersion.TryParse(s, out var v)); return v; }
 
     [Theory]
     [InlineData("1.9.0-beta.1", "1.9.0-beta.2")]

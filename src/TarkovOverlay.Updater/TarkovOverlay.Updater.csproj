@@ -21,6 +21,8 @@
     <PublishTrimmed>true</PublishTrimmed>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>none</DebugType>
+    <!-- The trimmer otherwise writes the build machine path of referenced assemblies into the bundle. -->
+    <TrimmerRemoveSymbols>true</TrimmerRemoveSymbols>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\TarkovOverlay.Core\TarkovOverlay.Core.csproj" />
