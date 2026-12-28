@@ -1,15 +1,25 @@
-Tarkov Price Overlay 1.9.0-beta.2 BETA (applies over 1.0.0 – 1.9.0-beta.1, self-contained build)
+Tarkov Price Overlay 1.9.0-beta.3 BETA (applies over 1.0.0 – 1.9.0-beta.2, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.2.zip (including "licenses") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0-beta.3.zip (including "licenses") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.0-beta.3 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Locally rendered maps can use a tile pyramid: a small overview plus only the visible 512 px detail
+  tiles, so zooming in stays sharp (up to 16 pixels per metre) without loading the whole image.
+- Local maps use less CPU and memory: fast scaling, pictures freed while the map is hidden, and
+  maps without tiles decoded at no more than 4096 px. This fixes slow item lookups and the price
+  card not appearing while a large local map was loaded.
+- Locally rendered maps draw an amber outline around the playable area. Toggle "Map borders" in the
+  map's ⋯ menu (on by default). Playable border outlines from TarkovLootDesk, used with permission.
 
 NEW IN 1.9.0-beta.2 (BETA)
 - This is a beta prerelease. Only copies with Release channel set to "Beta (prereleases)" are offered it.

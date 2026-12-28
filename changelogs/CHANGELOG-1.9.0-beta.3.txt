@@ -1,0 +1,24 @@
+Tarkov Price Overlay 1.9.0-beta.3 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.8.4.
+
+SHARPER LOCAL MAPS
+- Locally rendered maps can now use a tile pyramid: the map shows a small overview and loads only the
+  512 px detail tiles that are visible, so zooming in stays sharp (detail up to 16 pixels per metre)
+  without holding the whole high-resolution image in memory.
+- Detail tiles outside the playable area are skipped when the map is rendered, using the playable
+  border outlines.
+- Maps without a tile pyramid still work as before.
+
+LESS CPU AND MEMORY FOR LOCAL MAPS
+- Local map pictures are scaled with fast bilinear filtering instead of the slow high-quality filter.
+- Decoded local map pictures are freed while the map is hidden and loaded again when it is shown.
+- Local maps without a tile pyramid are decoded at no more than 4096 px.
+- Together these fix the high CPU and memory use that could slow down item lookups and stop the
+  price card from appearing while a large local map was loaded.
+
+PLAYABLE BORDER OUTLINE
+- Locally rendered maps draw an amber outline around the playable area, so the map edges are easy to
+  see. Turn it on or off with "Map borders" in the map's ⋯ menu (on by default).
+- Playable border outlines from TarkovLootDesk, used with permission.
