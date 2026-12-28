@@ -74,7 +74,7 @@ public static class LocalMapDiscovery
         {
             foreach (var m in Maps)
             {
-                if (!Directories(root, m).Any(d => File.Exists(Path.Combine(d, $"{m}_topdown_8192_registration.json")) && File.Exists(Path.Combine(d, $"{m}_topdown_8192.png")))) continue;
+                if (!Directories(root, m).Any(d => File.Exists(Path.Combine(d, $"{m}_topdown_8192_registration.json")) && (File.Exists(Path.Combine(d, $"{m}_topdown_8192.png")) || File.Exists(Path.Combine(d, $"{m}_topdown_8192.jpg"))))) continue;
                 first ??= root;
                 if (!found.Contains(m)) found.Add(m);
             }
@@ -118,10 +118,17 @@ public static class LocalMapDiscovery
         {
             var regFile = Path.Combine(dir, $"{map}_topdown_8192_registration.json");
             var surfaceFile = Path.Combine(dir, $"{map}_topdown_8192.png");
-            if (!File.Exists(regFile) || !File.Exists(surfaceFile)) return null;
+            var jpegFile = Path.Combine(dir, $"{map}_topdown_8192.jpg");
+            bool hasPng = File.Exists(surfaceFile), hasJpeg = File.Exists(jpegFile);
+            if (!File.Exists(regFile) || (!hasPng && !hasJpeg)) return null;
             var reg = LocalMapRegistration.Parse(ReadJson(regFile));
             if (Canonical(reg.Map) != map) return null;
-            var size = PngSize(surfaceFile);
+            (int W, int H)? size = hasPng ? PngSize(surfaceFile) : null;
+            if ((size == null || size.Value.W != reg.Width || size.Value.H != reg.Height) && hasJpeg)
+            {
+                surfaceFile = jpegFile;
+                size = JpegSize(jpegFile);
+            }
             if (size == null || size.Value.W != reg.Width || size.Value.H != reg.Height) return null;
 
             var surface = new LocalMapLayer("surface", "Surface", surfaceFile, LocalLayerMode.Surface,
@@ -250,6 +257,36 @@ public static class LocalMapDiscovery
         int w = BinaryPrimitives.ReadInt32BigEndian(h[16..20]), ht = BinaryPrimitives.ReadInt32BigEndian(h[20..24]);
         if (w <= 0 || ht <= 0 || w > 16384 || ht > 16384 || (long)w * ht > 8192L * 8192L) return null;
         return (w, ht);
+    }
+
+    public static (int W, int H)? JpegSize(string file)
+    {
+        if (!File.Exists(file)) return null;
+        using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (fs.ReadByte() != 0xFF || fs.ReadByte() != 0xD8) return null;
+        Span<byte> b = stackalloc byte[5];
+        while (fs.Position < fs.Length)
+        {
+            if (fs.ReadByte() != 0xFF) return null;
+            int marker;
+            do { marker = fs.ReadByte(); } while (marker == 0xFF);
+            if (marker < 0 || marker == 0x00 || marker == 0xD9 || marker == 0xDA || marker == 0xD8) return null;
+            if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+            if (fs.ReadAtLeast(b[..2], 2, throwOnEndOfStream: false) < 2) return null;
+            int length = BinaryPrimitives.ReadUInt16BigEndian(b[..2]);
+            if (length < 2 || fs.Position + length - 2 > fs.Length) return null;
+            // Start-of-frame markers: baseline, extended and progressive JPEG (not DHT, JPG or DAC).
+            if (marker >= 0xC0 && marker <= 0xCF && marker is not (0xC4 or 0xC8 or 0xCC))
+            {
+                if (length < 8) return null;
+                if (fs.ReadAtLeast(b, 5, throwOnEndOfStream: false) < 5) return null;
+                int ht = BinaryPrimitives.ReadUInt16BigEndian(b[1..3]), w = BinaryPrimitives.ReadUInt16BigEndian(b[3..5]);
+                if (w <= 0 || ht <= 0 || w > 16384 || ht > 16384 || (long)w * ht > 8192L * 8192L) return null;
+                return (w, ht);
+            }
+            fs.Seek(length - 2, SeekOrigin.Current);
+        }
+        return null;
     }
 
     internal static string ReadJson(string file)

@@ -366,8 +366,52 @@ def tile_is_empty(rgba, transparent, bg=(17, 19, 23), tol=3):
     return not bool((diff > tol).any())
 
 
-def tile_rel_path(layer_id, level, col, row):
-    return f"tiles/{layer_id}/z{level}/{col}_{row}.png"
+def tile_ext(transparent):
+    """Opaque tiles are high-quality JPEG; transparent floors keep PNG alpha."""
+    return 'png' if transparent else 'jpg'
+
+
+def tile_rel_path(layer_id, level, col, row, ext='png'):
+    return f"tiles/{layer_id}/z{level}/{col}_{row}.{ext}"
+
+
+def remove_file(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def alternate_image_path(path):
+    base, ext = os.path.splitext(path)
+    return base + ('.png' if ext.lower() == '.jpg' else '.jpg')
+
+
+def save_opaque_jpeg(im, path):
+    (im if im.mode == 'RGB' else im.convert('RGB')).save(path, format='JPEG', quality=92, subsampling=0)
+
+
+def save_image_file(im, path, compress_level=None):
+    if path.lower().endswith('.jpg'):
+        save_opaque_jpeg(im, path)
+    elif compress_level is not None:
+        im.save(path, compress_level=compress_level)
+    else:
+        im.save(path, optimize=True)
+
+
+def save_tile_image(arr, path, transparent):
+    im = Image.fromarray(arr, 'RGBA')
+    if transparent:
+        im.save(path, compress_level=4)
+    else:
+        save_opaque_jpeg(im, path)
+    remove_file(alternate_image_path(path))
+
+
+def remove_tile_files(path):
+    remove_file(path)
+    remove_file(alternate_image_path(path))
 
 
 def slice_image_to_tiles(img, out_dir, layer_id, level, tile_size, transparent, region=None, bounds=None, level_px=None):
@@ -385,13 +429,18 @@ def slice_image_to_tiles(img, out_dir, layer_id, level, tile_size, transparent, 
         for col in range(c0, c1 + 1):
             x0, y0, w, h = tile_pixel_rect(col, row, L, tile_size)
             t = arr[y0:y0 + h, x0:x0 + w]
-            if tile_is_empty(t, transparent):
-                continue
-            rel = tile_rel_path(layer_id, level, col, row)
+            rel = tile_rel_path(layer_id, level, col, row, tile_ext(transparent))
             p = os.path.join(out_dir, rel)
+            if tile_is_empty(t, transparent):
+                remove_tile_files(p)
+                continue
             os.makedirs(os.path.dirname(p), exist_ok=True)
             im = Image.fromarray(t, 'RGBA')
-            (im if transparent else im.convert('RGB')).save(p, optimize=True)
+            if transparent:
+                im.save(p, optimize=True)
+                remove_file(alternate_image_path(p))
+            else:
+                save_tile_image(t, p, False)
             written.append(f"{col}_{row}")
     return written
 
@@ -408,7 +457,7 @@ def build_tiles_manifest(map_name, tile_size, overview_file, overview_px, reg, b
         'world_bounds': {'min_x': min_x, 'max_x': max_x, 'min_z': min_z, 'max_z': max_z},
         'detail_pixels_per_meter': float(detail_ppm),
         'orientation': {'north': '-Z (top, py=0)', 'west': '+X (left, px=0)'},
-        'tile_path': 'tiles/<layer>/z<level>/<col>_<row>.png',
+        'tile_path': 'tiles/<layer>/z<level>/<col>_<row>.<ext>',
         'layers': layers,
     }
     if partial_region is not None:
@@ -991,11 +1040,11 @@ def main():
               f"(finest {sizes[-1] / span:.2f} px/m)" + (f", region {region}" if region else ""), flush=True)
 
         # Overview: reuse the 2K overview when it matches, else downscale the surface render.
-        ov_file = f'{args.prefix}_overview{ov}.png' if ov != 2048 else f'{args.prefix}_overview2k.png'
+        ov_file = f'{args.prefix}_overview{ov}.jpg' if ov != 2048 else f'{args.prefix}_overview2k.jpg'
         ov_path = os.path.join(args.out, ov_file)
         emit_progress('overview', 0, 1, 'preparing overview')
         if not os.path.exists(ov_path) or ov != 2048:
-            surf_im.resize((ov, ov), Image.Resampling.LANCZOS).save(ov_path, optimize=True)
+            save_opaque_jpeg(surf_im.resize((ov, ov), Image.Resampling.LANCZOS), ov_path)
         emit_progress('overview', 1, 1, 'overview ready')
 
         # Layers: surface + the floor layers recorded in <prefix>_layers.json (same clip ranges as the layer PNGs).
@@ -1039,7 +1088,8 @@ def main():
             emit_progress._last = -8
             layer_label = 'surface' if lid == 'surface' else lid.replace('_', ' ')
             emit_progress('tiles', 0, layer_total, f"{layer_label}: 0 / {layer_total} tiles")
-            entry = {'transparent': transparent, 'pixel_rect': prect, 'levels': []}
+            ext = tile_ext(transparent)
+            entry = {'transparent': transparent, 'ext': ext, 'pixel_rect': prect, 'levels': []}
             if transparent:
                 # Small floor overview for the zoomed-out interior view (cropped like the layer PNG).
                 if lfile and os.path.exists(os.path.join(args.out, lfile)):
@@ -1064,7 +1114,16 @@ def main():
                         for t in prev.get('tiles', []):
                             c, rr = (int(v) for v in t.split('_'))
                             if rng is None or not (rng[0] <= c <= rng[1] and rng[2] <= rr <= rng[3]):
-                                if os.path.exists(os.path.join(args.out, tile_rel_path(lid, level, c, rr))):
+                                keep_path = os.path.join(args.out, tile_rel_path(lid, level, c, rr, ext))
+                                prev_ext = old['layers'][lid].get('ext', 'png')
+                                if prev_ext not in ('png', 'jpg'):
+                                    prev_ext = 'png'
+                                prev_path = os.path.join(args.out, tile_rel_path(lid, level, c, rr, prev_ext))
+                                if os.path.exists(prev_path):
+                                    if prev_path != keep_path:
+                                        with Image.open(prev_path) as previous_tile:
+                                            converted = np.asarray(previous_tile.convert('RGBA'))
+                                        save_tile_image(converted, keep_path, transparent)
                                     written.add(t)
                     except Exception:
                         pass
@@ -1080,9 +1139,7 @@ def main():
                     pool = ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 8))
                     futures = []
 
-                    def save_tile(arr, path, transparent_tile):
-                        im = Image.fromarray(arr, 'RGBA')
-                        (im if transparent_tile else im.convert('RGB')).save(path, compress_level=4)
+                    save_tile = save_tile_image
 
                     def drain(limit):
                         nonlocal futures
@@ -1100,9 +1157,8 @@ def main():
                                     for col in range(c_block, min(c1, c_block + block_tiles - 1) + 1):
                                         if cull is not None and cull.tile_outside(tile_world_rect(col, row, L, tile_size, bounds)):
                                             culled += 1
-                                            p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row))
-                                            if os.path.exists(p_old):
-                                                os.remove(p_old)
+                                            p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row, ext))
+                                            remove_tile_files(p_old)
                                             written.discard(f'{col}_{row}')
                                             layer_done += 1
                                             continue
@@ -1122,11 +1178,10 @@ def main():
                                                           transparent_bg=transparent, halo=halo)
                                 for col, row, x0, y0, w, h in rects:
                                     t = block_img[y0 - by0:y0 - by0 + h, x0 - bx0:x0 - bx0 + w].copy()
-                                    rel = tile_rel_path(lid, level, col, row)
+                                    rel = tile_rel_path(lid, level, col, row, ext)
                                     p = os.path.join(args.out, rel)
                                     if tile_is_empty(t, transparent):
-                                        if os.path.exists(p):
-                                            os.remove(p)
+                                        remove_tile_files(p)
                                         written.discard(f'{col}_{row}')
                                         layer_done += 1
                                         continue
@@ -1141,6 +1196,15 @@ def main():
                         drain(0)
                     finally:
                         pool.shutdown(wait=True)
+                # Remove leftover tiles in the other format from earlier renders of this level.
+                level_dir = os.path.join(args.out, 'tiles', lid, f'z{level}')
+                if os.path.isdir(level_dir):
+                    stale_ext = '.jpg' if ext == 'png' else '.png'
+                    for name in os.listdir(level_dir):
+                        stem, suffix = os.path.splitext(name)
+                        parts = stem.split('_')
+                        if suffix == stale_ext and len(parts) == 2 and all(part.isdigit() for part in parts):
+                            remove_file(os.path.join(level_dir, name))
                 entry['levels'].append({
                     'level': level, 'size': L, 'cols': n, 'rows': n,
                     'pixels_per_meter': round(L / span, 4),
@@ -1160,28 +1224,36 @@ def main():
         if old is not None and region is not None:
             doc.pop('partial_region', None)
         json.dump(doc, open(manifest_path, 'w'), indent=1)
+        remove_file(alternate_image_path(ov_path))
         print(f"Saved tile manifest {manifest_path} ({time.time() - tt0:.1f}s)", flush=True)
         emit_progress('done', 1, 1, "tile pyramid saved")
 
     # 1. Surface pass
     R = args.res
-    png_path = os.path.join(args.out, f'{args.prefix}_{R}.png')
-    ov2k_path = os.path.join(args.out, f'{args.prefix}_overview2k.png')
-    if args.tiles_only and os.path.exists(png_path):
+    tiled_output = bool(args.tiles or args.tiles_only)
+    surface_ext = 'jpg' if tiled_output else 'png'
+    png_path = os.path.join(args.out, f'{args.prefix}_{R}.{surface_ext}')
+    ov2k_path = os.path.join(args.out, f'{args.prefix}_overview2k.{surface_ext}')
+    alternate_surface = alternate_image_path(png_path)
+    reuse_path = png_path if os.path.exists(png_path) else alternate_surface
+    if args.tiles_only and os.path.exists(reuse_path):
         args.skip_surface = True
-    if not (args.skip_surface and os.path.exists(png_path)):
+    if not (args.skip_surface and os.path.exists(reuse_path)):
         emit_progress('render', 0, 1, "rendering surface")
         surf_rgb = render_pass(R, 0, args.clip_y_min, args.clip_y_max, interior_mode=0, skip_terrain=False, skip_foliage=False, transparent_bg=False)
         surf_im = Image.fromarray(surf_rgb, 'RGB')
-        surf_im.save(png_path, compress_level=6)
-        surf_im.resize((2048, 2048), Image.Resampling.LANCZOS).save(ov2k_path, optimize=True)
+        save_image_file(surf_im, png_path, compress_level=6)
+        save_image_file(surf_im.resize((2048, 2048), Image.Resampling.LANCZOS), ov2k_path)
         print(f"Rendered surface {png_path} ({R}x{R}) in {time.time()-t0:.1f}s", flush=True)
         emit_progress('render', 1, 1, "surface rendered")
     else:
-        surf_im = Image.open(png_path).convert('RGB')
+        with Image.open(reuse_path) as existing_surface:
+            surf_im = existing_surface.convert('RGB')
+        if reuse_path != png_path:
+            save_image_file(surf_im, png_path, compress_level=6)
         if not os.path.exists(ov2k_path):
-            surf_im.resize((2048, 2048), Image.Resampling.LANCZOS).save(ov2k_path, optimize=True)
-        print(f"Reused existing surface {png_path}", flush=True)
+            save_image_file(surf_im.resize((2048, 2048), Image.Resampling.LANCZOS), ov2k_path)
+        print(f"Reused existing surface {reuse_path}", flush=True)
         emit_progress('render', 1, 1, "reused existing surface")
 
     reg = {
@@ -1284,6 +1356,7 @@ def main():
     if args.tiles or args.tiles_only:
         render_tile_pyramid()
 
+    remove_file(alternate_surface)
     ctx.release()
 
 if __name__ == '__main__':

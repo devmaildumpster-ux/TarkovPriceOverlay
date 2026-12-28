@@ -256,7 +256,7 @@ public sealed class LocalMapImageLoader
         _tiles = null;
     }
 
-    /// <summary>Decodes a PNG; <paramref name="maxWidth"/> &gt; 0 downsamples wider images while decoding.</summary>
+    /// <summary>Decodes a PNG or JPEG; <paramref name="maxWidth"/> &gt; 0 downsamples wider images while decoding.</summary>
     internal static BitmapSource Load(string file, int maxWidth)
     {
         // Read through a stream so the file is never left locked (the renderer may rewrite it).

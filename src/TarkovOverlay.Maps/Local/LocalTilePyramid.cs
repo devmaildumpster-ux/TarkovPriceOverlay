@@ -23,6 +23,8 @@ public sealed class LocalTileLayer
 {
     public required string Id { get; init; }
     public bool Transparent { get; init; }
+    /// <summary>Tile image extension: "jpg" or "png" (legacy manifests without ext are PNG).</summary>
+    public string Ext { get; init; } = "png";
     /// <summary>Optional small overview of a floor layer (cropped like the layer PNG), relative to the map folder.</summary>
     public string? Overview { get; init; }
     /// <summary>Where the floor overview sits, in registration pixels.</summary>
@@ -49,8 +51,11 @@ public sealed class LocalTilePyramid
 
     public LocalTileLayer? Layer(string id) => Layers.TryGetValue(id, out var l) ? l : null;
 
+    public string TileRelativePath(string layerId, int level, int col, int row) =>
+        Path.Combine("tiles", layerId, "z" + level, col + "_" + row + "." + (Layer(layerId)?.Ext ?? "png"));
+
     public string TilePath(string layerId, int level, int col, int row) =>
-        Path.Combine(Directory, "tiles", layerId, "z" + level, col + "_" + row + ".png");
+        Path.Combine(Directory, TileRelativePath(layerId, level, col, row));
 
     public string PathOf(string relative) => Path.Combine(Directory, relative.Replace('/', Path.DirectorySeparatorChar));
 
@@ -148,7 +153,13 @@ public sealed class LocalTilePyramid
                 try { var a = LocalMap.Arr(pr, 4); if (a[2] > 0 && a[3] > 0) prect = new MapRect(a[0], a[1], a[2], a[3]); } catch (FormatException) { }
             }
             bool transparent = lv.TryGetProperty("transparent", out var tr2) && tr2.ValueKind == JsonValueKind.True;
-            layers[id] = new LocalTileLayer { Id = id, Transparent = transparent, Overview = lov, PixelRect = prect, Levels = levels };
+            string ext = "png";
+            if (lv.TryGetProperty("ext", out var ev))
+            {
+                ext = ev.ValueKind == JsonValueKind.String ? ev.GetString() ?? "" : "";
+                if (ext is not ("png" or "jpg")) throw new FormatException("unsupported tile image format");
+            }
+            layers[id] = new LocalTileLayer { Id = id, Transparent = transparent, Ext = ext, Overview = lov, PixelRect = prect, Levels = levels };
         }
         if (!layers.ContainsKey("surface")) throw new FormatException("tiles manifest has no surface layer");
         return new LocalTilePyramid
