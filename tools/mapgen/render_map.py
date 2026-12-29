@@ -15,7 +15,7 @@ import moderngl
 
 
 PROGRESS_PREFIX = '@@PROGRESS'
-RENDER_VERSION = 3
+RENDER_VERSION = 4
 
 
 def emit_progress(phase, done, total, detail=''):
@@ -951,8 +951,8 @@ def can_resume_prejournal(out_dir, prefix, reg_res, map_name, bounds):
         cur_b = [round(float(v), 2) for v in bounds]
         if old_b != cur_b:
             return False
-        # Indoor maps (Factory, Labs, Labyrinth) changed surface/floor rendering in RENDER_VERSION 2.
-        if canonical_indoor_map(map_name) is not None and int(reg.get('render_version', 1)) != RENDER_VERSION:
+        # Do not mix tiles rendered before and after a rendering change, indoors or outdoors.
+        if int(reg.get('render_version', 1)) != RENDER_VERSION:
             return False
         return True
     except Exception:
@@ -1496,8 +1496,17 @@ def main():
         ))
 
     meshes_meta, mats, imats = scene['meshes'], scene['materials'], scene['inst_mats']
+    def is_overlay_decal(mat):
+        # Only the game's decal shaders use _MainTex.a as coverage regardless of its range.
+        # Some ordinary opaque meshes also have "decal" in their material name.
+        sh = str(mat.get('shader', '')).lower()
+        # Vertex-painted ground and road surfaces are real geometry; their texture alpha is not coverage.
+        return 'decal' in sh and 'vert paint' not in sh and not mat.get('water')
+
     for m in mats:
         av = m['avg']
+        if is_overlay_decal(m) and m.get('tex'):
+            continue  # keep the decal's alpha mask
         if av[0] > 0.60 and av[0] > av[1]*1.32 and abs(av[1]-av[2]) < 0.05:
             m['tex'] = None
             m['color'] = [0.40,0.33,0.25,1.0] if any(k in m['name'].lower() for k in ('log','wood','bark')) else [0.44,0.43,0.41,1.0]
@@ -1509,12 +1518,21 @@ def main():
 
     def is_fx_material(mat):
         n = str(mat.get('name', '')).lower()
+        sh = str(mat.get('shader', '')).lower()
         if mat.get('water'):
             return bool(mat.get('decal'))
+        if is_overlay_decal(mat):
+            # Water, shadow, normal-only and albedo-less decals have no useful color on a top-down map.
+            if any(w in sh for w in ('shadow', 'normal', 'water', 'particle', 'additive')):
+                return True
+            if not mat.get('tex'):
+                return True
+        if 'particles/' in sh or sh.startswith('shadow'):
+            return True
         if any(w in n for w in FX_WORDS):
             return True
         avg = mat.get('avg')
-        if avg and len(avg) >= 3 and 0.35 <= avg[0] <= 0.65 and 0.35 <= avg[1] <= 0.65 and avg[2] >= 0.80:
+        if (not mat.get('shader') or is_overlay_decal(mat)) and avg and len(avg) >= 3 and 0.35 <= avg[0] <= 0.65 and 0.35 <= avg[1] <= 0.65 and avg[2] >= 0.80:
             # Tangent-space normal-map-only decal (e.g. City_Bevel_Decal)
             return True
         col = mat.get('color')
@@ -1530,38 +1548,54 @@ def main():
         return bool(mat.get('transparent')) and not mat.get('cutout')
 
     _tex_alpha_cache = {}
-    def tex_has_real_alpha(png):
+    def tex_alpha_stats(png):
         if not png:
-            return False
+            return None
         if png in _tex_alpha_cache:
             return _tex_alpha_cache[png]
         p = os.path.join(args.cache, 'tex', png)
-        ans = False
+        ans = None
         if os.path.exists(p):
             try:
                 with Image.open(p) as im:
                     if 'A' in im.getbands():
-                        a = np.asarray(im.getchannel('A'), dtype=np.uint8)
-                        ans = bool(int(a.min()) <= 8 and int(a.max()) >= 240 and float((a < 16).mean()) >= 0.15)
+                        alpha = im.getchannel('A')
+                        lo, hi = alpha.getextrema()
+                        clear = sum(alpha.histogram()[:16]) / float(im.width * im.height)
+                        ans = (lo, hi, clear)
             except Exception:
-                ans = False
+                ans = None
         _tex_alpha_cache[png] = ans
         return ans
 
+    def tex_has_real_alpha(png):
+        st = tex_alpha_stats(png)
+        return bool(st and st[0] <= 8 and st[1] >= 240 and st[2] >= 0.15)
+
     def uses_texture_alpha(mat):
         # Opaque Unity materials store smoothness in _MainTex.a, so a decal flag alone
-        # must not turn that channel into opacity. Alpha-blended materials and deferred decals
-        # whose texture carries a genuine transparent mask (min~0, max~255) use texture alpha.
+        # must not turn that channel into opacity.
         # lab_cloths_mat is the Labs plastic sheeting; blending it turns the sheets into gray ghosts.
         n = str(mat.get('name', '')).lower()
         if n == 'lab_cloths_mat':
             return False
+        sh = str(mat.get('shader', '')).lower()
+        st = tex_alpha_stats(mat.get('tex')) if mat.get('decal') or is_overlay_decal(mat) else None
+        if is_overlay_decal(mat) and st is not None:
+            # Includes faint decals whose maximum alpha never reaches 240.
+            return True
         if bool(mat.get('cutout')):
             return False
         if bool(mat.get('transparent')):
             return True
         if bool(mat.get('decal')) and tex_has_real_alpha(mat.get('tex')):
             return True
+        # Faded cutout decals and caches extracted before shader names were stored.
+        if bool(mat.get('decal')) and st is not None and st[0] <= 8 and st[1] > 15 and st[2] >= 0.15:
+            if ('cutout' in sh or 'transparent cutoff' in sh):
+                return True
+            if not sh and any(w in n for w in ('road_marking', 'road_traces', 'track_decal', 'mold_decal', '_decal_')):
+                return True
         return False
 
     batches = collections.defaultdict(list)
@@ -1584,6 +1618,9 @@ def main():
             if mat_id < 0: continue
             mat = mats[mat_id]
             if is_fx_material(mat): continue
+            if is_overlay_decal(mat):
+                decal_batches[(mid, si, mat_id)].append(i)
+                continue
             if is_decal_material(mat):
                 decal_batches[(mid, si, mat_id)].append(i)
                 continue

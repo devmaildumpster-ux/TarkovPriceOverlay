@@ -194,6 +194,11 @@ public sealed class MapGeneratorRunner
         try
         {
             var haveCache = _o.ReuseExistingCache && File.Exists(Path.Combine(cache, "scene.json"));
+            if (haveCache && CacheLacksMaterialShaders(Path.Combine(cache, "scene.json")))
+            {
+                Log?.Invoke($"[{name}] Existing extraction cache predates shader-based decal rendering; extracting again.");
+                haveCache = false;
+            }
             if (haveCache) Log?.Invoke($"[{name}] Reusing existing extraction cache.");
             else
             {
@@ -259,6 +264,26 @@ public sealed class MapGeneratorRunner
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             Log?.Invoke($"[{name}] Could not preserve terrain height data: {ex.Message}");
+        }
+    }
+
+    internal static bool CacheLacksMaterialShaders(string scenePath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(scenePath);
+            using var doc = System.Text.Json.JsonDocument.Parse(stream);
+            var root = doc.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
+            if (root.TryGetProperty("has_material_shaders", out var flag) &&
+                flag.ValueKind == System.Text.Json.JsonValueKind.True) return false;
+            return root.TryGetProperty("materials", out var materials) &&
+                   materials.ValueKind == System.Text.Json.JsonValueKind.Array &&
+                   materials.GetArrayLength() > 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return false;
         }
     }
 

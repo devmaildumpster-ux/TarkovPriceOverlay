@@ -120,8 +120,8 @@ public static class MapGeneratorCatalog
         _ => "Not generated",
     };
 
-    /// <summary>Current render_map.py manifest render_version (3: indoor ceiling/tunnel cutaway, bevel/shadow decal cleanup).</summary>
-    public const int CurrentRenderVersion = 3;
+    /// <summary>Current render_map.py manifest render_version (4: indoor cutaway and blended decals on indoor and outdoor maps).</summary>
+    public const int CurrentRenderVersion = 4;
 
     /// <summary>
     /// Reads render_version from a generated map's manifest (0 for older renders without the field, null if not generated).
@@ -162,11 +162,11 @@ public static class MapGeneratorCatalog
     }
 
     /// <summary>
-    /// True when an existing generated map was built by an older generator version and has visual improvements
-    /// (such as removing baked-in out-of-bounds geometry on indoor maps) that only re-generating can apply.
+    /// True when an existing generated map (indoor or outdoor) was built by an older generator version and has visual
+    /// improvements that only re-generating can apply.
     /// </summary>
     public static bool NeedsRegenerateHint(string? outputRoot, string map) =>
-        LocalMapDiscovery.IsIndoorMap(map) && RenderVersion(outputRoot, map) is int v && v < CurrentRenderVersion;
+        RenderVersion(outputRoot, map) is int v && v < CurrentRenderVersion;
 
     public sealed record OutputDrive(string Root, long FreeSpace);
 

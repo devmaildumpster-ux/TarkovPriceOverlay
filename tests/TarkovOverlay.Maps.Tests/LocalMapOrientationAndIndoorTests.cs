@@ -355,7 +355,7 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         Assert.Equal(270, labDef.LocalDisplayRotationCw);
         Assert.True(MapGeneratorCatalog.NeedsRegenerateHint(root, "the-labyrinth"));
 
-        // Outdoor map (Woods) built without render_version: no regenerate hint, 0 deg display rotation.
+        // Outdoor map (Woods) built without render_version: regenerate hint, 0 deg display rotation.
         var woodsDir = Path.Combine(root, "woods");
         Directory.CreateDirectory(woodsDir);
         File.WriteAllText(Path.Combine(woodsDir, "woods_topdown_8192_registration.json"), Reg("woods"));
@@ -363,11 +363,11 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         var woods = LocalMapDiscovery.TryLoad(woodsDir, "woods")!;
         Assert.False(woods.IsIndoor);
         Assert.Equal(0, woods.CreateDefinition(null, "woods").LocalDisplayRotationCw);
-        Assert.False(MapGeneratorCatalog.NeedsRegenerateHint(root, "woods"));
+        Assert.True(MapGeneratorCatalog.NeedsRegenerateHint(root, "woods"));
     }
 
     [Fact]
-    public void Render_version_3_indoor_factory_keeps_cutaway_surface_and_clears_regenerate_hint()
+    public void Render_version_3_indoor_factory_keeps_cutaway_surface_and_prompts_for_decal_fix()
     {
         var root = Path.Combine(_root, "v3_factory");
         var dir = Path.Combine(root, "factory");
@@ -407,7 +407,7 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         Assert.Equal("surface", m.EffectiveDefault.Id);
         Assert.Equal(new[] { "Auto", "Surface", "1F", "2F" }, m.Choices().Select(c => c.Name).ToArray());
         Assert.Equal(3, MapGeneratorCatalog.RenderVersion(root, "factory"));
-        Assert.False(MapGeneratorCatalog.NeedsRegenerateHint(root, "factory"));
+        Assert.True(MapGeneratorCatalog.NeedsRegenerateHint(root, "factory"));
     }
 
     [Theory]
@@ -424,6 +424,33 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
             $@"{{""format"":""tarkov-overlay-tiles"",""version"":1,""render_version"":2,""map"":""{map}"",""tile_size"":512,""layers"":{{}}}}");
         Assert.Equal(2, MapGeneratorCatalog.RenderVersion(root, map));
         Assert.True(MapGeneratorCatalog.NeedsRegenerateHint(root, map));
+    }
+
+    [Theory]
+    [InlineData("streets")]
+    [InlineData("customs")]
+    [InlineData("interchange")]
+    [InlineData("shoreline")]
+    [InlineData("woods")]
+    [InlineData("factory")]
+    [InlineData("labs")]
+    [InlineData("the-labyrinth")]
+    public void Older_indoor_and_outdoor_maps_prompt_regenerate_until_current_version(string map)
+    {
+        var root = Path.Combine(_root, "current_prompt_" + map);
+        Assert.False(MapGeneratorCatalog.NeedsRegenerateHint(root, map));
+        var dir = Path.Combine(root, map);
+        Directory.CreateDirectory(dir);
+        var manifest = Path.Combine(dir, $"{map}_tiles.json");
+        foreach (var version in new[] { 1, 2, 3, MapGeneratorCatalog.CurrentRenderVersion })
+        {
+            File.WriteAllText(manifest, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                format = "tarkov-overlay-tiles", version = 1, render_version = version, map
+            }));
+            Assert.Equal(version, MapGeneratorCatalog.RenderVersion(root, map));
+            Assert.Equal(version < MapGeneratorCatalog.CurrentRenderVersion, MapGeneratorCatalog.NeedsRegenerateHint(root, map));
+        }
     }
 
     private static void AssertPoint(MapPoint expected, MapPoint actual)

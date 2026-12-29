@@ -276,7 +276,7 @@ public sealed class MapGeneratorWindow : Window
         }
         if (outdated.Count > 0)
         {
-            _regenHint.Text = $"Re-generate {string.Join(", ", outdated)} for the improved render (cleaner indoor cutaway, out-of-bounds geometry removed). Existing renders still work without re-generating.";
+            _regenHint.Text = $"Re-generate {string.Join(", ", outdated)} for the improved render (cleaner indoor cutaways and blended decals). Existing renders still work without re-generating.";
             _regenHint.Visibility = Visibility.Visible;
         }
         else

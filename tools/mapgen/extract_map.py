@@ -624,7 +624,7 @@ def main():
             'name': mname, 'color': color, 'tex': tex_png, 'avg': avg,
             'uv_scale': uv_scale, 'uv_off': uv_off, 'cutout': is_cutout,
             'cutoff': cutoff, 'transparent': is_transparent, 'water': is_water,
-            'foliage': is_foliage, 'decal': is_decal,
+            'foliage': is_foliage, 'decal': is_decal, 'shader': sh_name,
         }
         return mat_cache[key]
 
@@ -1000,7 +1000,7 @@ def main():
     np.save(os.path.join(OUT, 'inst_mesh_ids.npy'), np.array(imids, dtype=np.int32))
     np.save(os.path.join(OUT, 'inst_is_tree.npy'), np.array(itree, dtype=np.uint8))
     json.dump(
-        {'map': args.map, 'terrains': terrains_out, 'meshes': mesh_meta, 'materials': mat_meta, 'inst_mats': imats},
+        {'map': args.map, 'has_material_shaders': True, 'terrains': terrains_out, 'meshes': mesh_meta, 'materials': mat_meta, 'inst_mats': imats},
         open(os.path.join(OUT, 'scene.json'), 'w'),
     )
     emit_progress('save', 3, 3, f"cache saved ({len(imids)} instances)")
