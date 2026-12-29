@@ -139,7 +139,7 @@ public class LabyrinthPuzzleTests
 
         // Ch4 crawl hole is a placeholder with null position: step exists, no crawl-hole marker emitted
         var ch4 = Cat.ByChamber(4)!;
-        Assert.Contains(ch4.Steps, s => s.HasPlaceholderMarker && s.Number == 1);
+        Assert.Contains(ch4.Steps, s => s.HasPlaceholderMarker && s.Id == "c4-crawl" && s.Number == 3);
         Assert.Contains(Cat.Placeholders, p => p.Chamber == 4 && p.IsPlaceholder && p.Position == null);
         Assert.DoesNotContain(markers, m => m.Id == "c4-crawl-hole");
     }

@@ -935,9 +935,14 @@ public sealed class MapPanel : DockPanel
         {
             var layer = AutoLayer.Match(_def, m.Position);
             var floor = m.FloorTag ?? (layer != null && !string.Equals(layer.Name, AutoLayer.Main, StringComparison.OrdinalIgnoreCase) ? layer.Name : null);
-            var title = m.StepNumber is { } sn ? $"Step {sn}: {m.Label}" : m.Label;
-            var body = m.Detail + (floor != null ? $"\nFloor: {floor}" : "") +
-                FormattableString.Invariant($"\nChamber {m.Chamber} · height {m.Position.Y:0.#} m\n{catalog.Credit}");
+            var label = LabyrinthPuzzleCatalog.DisplayLabel(m);
+            var markerStep = m.StepNumber is { } stepNumber
+                ? catalog.ByChamber(m.Chamber)?.Steps.FirstOrDefault(st => st.Number == stepNumber)
+                : null;
+            var title = m.StepNumber is { } sn ? $"Step {sn}: {label}" : label;
+            var body = m.Detail + (markerStep != null ? $"\n{markerStep.Text}" : "") +
+                (floor != null ? $"\nFloor: {floor}" : "") +
+                FormattableString.Invariant($"\nChamber {m.Chamber} · height {m.Position.Y:0.#} m\nPosition {m.Position}\n{catalog.Credit}");
             return new LabyrinthPinMarker(m, active == null ? false : m.Chamber == active.Value, title, body, floor);
         }).ToList();
         _view.SetLabyrinth(pins);

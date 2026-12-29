@@ -15,7 +15,7 @@
         {
           "number": 1,
           "id": "c1-key",
-          "text": "Search the marked spots for Key 01 (watch the toxic pool along the floor).",
+          "text": "Find Key 01 in the side rooms. Stay out of the green toxic pool.",
           "markerTags": [
             "key"
           ]
@@ -23,7 +23,7 @@
         {
           "number": 2,
           "id": "c1-door",
-          "text": "Unlock the Chamber 1 exit door with Key 01.",
+          "text": "Unlock the door at the end of the left side room with Key 01.",
           "markerTags": [
             "lock"
           ]
@@ -31,7 +31,7 @@
         {
           "number": 3,
           "id": "c1-btn",
-          "text": "Press the exit button right beside the door to open the way out.",
+          "text": "Press the button beside that door and wait for the gas to clear before leaving.",
           "markerTags": [
             "switch"
           ]
@@ -42,25 +42,28 @@
         "keyLabel": "Key 01",
         "keyStep": 1,
         "lockKeyId": "679baa2c61f588ae2b062a24",
-        "lockLabel": "Locked door (Key 01)",
+        "lockLabel": "Locked door",
         "lockStep": 2,
         "switches": [
           {
             "id": "826f3ecfc95273700aec28b1a61eaa470a6ebc90",
             "nameContains": "Interactive_button_13",
             "kind": "Switch",
-            "label": "Exit button",
-            "detail": "Press after unlocking the door to open Chamber 1.",
+            "label": "Gas button",
+            "detail": "Press the button beside the door, then wait for the gas to clear.",
             "step": 3,
             "fallbackPosition": {
               "x": -31.7254715,
               "y": 2.08068,
               "z": 58.2143
-            }
+            },
+            "nameAliases": [
+              "Toxic Pool Trap Switch"
+            ]
           }
         ],
         "hazardLabel": "Toxic pool",
-        "hazardDetail": "Toxic floor hazard — stay out of the pool while searching.",
+        "hazardDetail": "Green toxic pool. Stay out of it.",
         "fallbackHazards": [
           {
             "position": {
@@ -120,7 +123,9 @@
               }
             ]
           }
-        ]
+        ],
+        "keyDetail": "Possible Key 01 spawn in the side rooms.",
+        "lockDetail": "Unlock with Key 01. This door is at the end of the left side room."
       }
     },
     {
@@ -136,65 +141,78 @@
       "steps": [
         {
           "number": 1,
-          "id": "c2-wheel",
-          "text": "Climb upstairs and grab the Valve handwheel from one of the upper spots (↑).",
-          "markerTags": [
-            "tool"
-          ]
-        },
-        {
-          "number": 2,
-          "id": "c2-valve",
-          "text": "Attach and turn the handwheel on the steam valve pipe to shut off the steam.",
-          "markerTags": [
-            "switch"
-          ]
-        },
-        {
-          "number": 3,
           "id": "c2-key",
-          "text": "Pick up Key 02 from the marked floor spots in the room.",
+          "text": "Find Key 02 near your spawn: check the red box, the boxes by the door, the bucket and the rubble.",
           "markerTags": [
             "key"
           ]
         },
         {
-          "number": 4,
+          "number": 2,
           "id": "c2-door",
-          "text": "Unlock the Chamber 2 exit door with Key 02.",
+          "text": "Unlock the red door with Key 02 to reach the stairs.",
           "markerTags": [
             "lock"
+          ]
+        },
+        {
+          "number": 3,
+          "id": "c2-wheel",
+          "text": "Go upstairs and grab the Valve handwheel from one of the upper spots.",
+          "markerTags": [
+            "tool"
+          ]
+        },
+        {
+          "number": 4,
+          "id": "c2-valve",
+          "text": "Come back down, fit the handwheel on the pipe by the exit door and turn it to shut off the steam.",
+          "markerTags": [
+            "switch"
+          ]
+        },
+        {
+          "number": 5,
+          "id": "c2-exit",
+          "text": "Leave through the exit door only once the steam is off. Live steam kills instantly.",
+          "markerTags": [
+            "hazard"
           ]
         }
       ],
       "rules": {
         "toolItemId": "678fa929819ddc4c350c0317",
-        "toolLabel": "Valve handwheel",
-        "toolStep": 1,
+        "toolLabel": "Handwheel",
+        "toolStep": 3,
         "toolUpstairsY": 3,
         "keyItemId": "679baa4f59b8961f370dd683",
         "keyLabel": "Key 02",
-        "keyStep": 3,
+        "keyStep": 1,
         "lockKeyId": "679baa4f59b8961f370dd683",
-        "lockLabel": "Locked door (Key 02)",
-        "lockStep": 4,
+        "lockLabel": "Red door",
+        "lockStep": 2,
         "switches": [
           {
             "id": "0f6a9ab8c77afe7609feaec4e2053c9e709a632f",
-            "nameContains": "Valve_PlaceHolder",
+            "nameContains": "switch_set_valve_01",
             "kind": "Switch",
-            "label": "Steam valve pipe",
-            "detail": "Install the Valve handwheel here to stop the steam hazard.",
-            "step": 2,
+            "label": "Valve",
+            "detail": "Bring the handwheel down from upstairs, fit it to this pipe beside the exit door and turn it to shut off the deadly steam.",
+            "step": 4,
             "fallbackPosition": {
               "x": 2.659,
               "y": 2.109861,
               "z": -31.705
-            }
+            },
+            "nameAliases": [
+              "switch_set_valve_01",
+              "Steam Trap Switch"
+            ],
+            "positionTolerance": 3.0
           }
         ],
-        "hazardLabel": "Steam jet",
-        "hazardDetail": "Live steam hazard — shut it off at the valve pipe before crossing.",
+        "hazardLabel": "Steam",
+        "hazardDetail": "Deadly steam blocks the exit. Shut it off at the valve before leaving; live steam kills instantly.",
         "fallbackHazards": [
           {
             "position": {
@@ -254,7 +272,11 @@
               }
             ]
           }
-        ]
+        ],
+        "keyDetail": "Possible Key 02 spawn near your starting point. Check the red box, the boxes by the door, the bucket and the rubble.",
+        "lockDetail": "Unlock the red door with Key 02 to reach the stairs. This is not the exit door.",
+        "toolDetail": "Possible Valve handwheel spawn upstairs, beyond the red door.",
+        "hazardStep": 5
       }
     },
     {
@@ -270,42 +292,55 @@
       "steps": [
         {
           "number": 1,
-          "id": "c3-btn",
-          "text": "Press the fire-suppression button to clear the flames blocking the room.",
+          "id": "c3-key",
+          "text": "Find Key 03 at one of the marked spots.",
           "markerTags": [
-            "switch"
+            "key"
           ]
         },
         {
           "number": 2,
+          "id": "c3-door",
+          "text": "Unlock the far door with Key 03.",
+          "markerTags": [
+            "lock"
+          ]
+        },
+        {
+          "number": 3,
           "id": "c3-torch",
-          "text": "Grab the BBQ-S43 gas torch from one of the marked Chamber 3 spots.",
+          "text": "Find the BBQ-S43 gas torch behind the far door.",
           "markerTags": [
             "tool"
           ]
         },
         {
-          "number": 3,
+          "number": 4,
           "id": "c3-burn",
-          "text": "Use the gas torch on the sealed burn door to open the side room.",
+          "text": "Go back to the door near the start and burn off its lock with the gas torch.",
           "markerTags": [
             "burn"
           ]
         },
         {
-          "number": 4,
-          "id": "c3-key",
-          "text": "Find Key 03 at one of the marked spots, then unlock the Chamber 3 exit door.",
+          "number": 5,
+          "id": "c3-btn",
+          "text": "Go through that door and press Button 12 to shut off the fire.",
           "markerTags": [
-            "key",
-            "lock"
+            "switch"
           ]
+        },
+        {
+          "number": 6,
+          "id": "c3-exit",
+          "text": "Leave the room and watch for tripwires just outside.",
+          "markerTags": []
         }
       ],
       "rules": {
         "toolItemId": "67ab3d4b83869afd170fdd3f",
-        "toolLabel": "BBQ-S43 gas torch",
-        "toolStep": 2,
+        "toolLabel": "Gas torch",
+        "toolStep": 3,
         "toolExplicitRegion": {
           "minX": -65,
           "maxX": -15,
@@ -341,31 +376,34 @@
         ],
         "keyItemId": "679baa5a59b8961f370dd685",
         "keyLabel": "Key 03",
-        "keyStep": 4,
+        "keyStep": 1,
         "lockKeyId": "679baa5a59b8961f370dd685",
-        "lockLabel": "Locked door (Key 03)",
-        "lockStep": 4,
+        "lockLabel": "Far door",
+        "lockStep": 2,
         "switches": [
           {
             "id": "8f955feb9400b5a67957b76d5c853b5431517b0d",
             "nameContains": "Interactive_button_12",
             "kind": "Switch",
-            "label": "Fire button",
-            "detail": "Press to shut down the burner flames.",
-            "step": 1,
+            "label": "Button 12",
+            "detail": "Behind the door near the start. Press to shut off the fire.",
+            "step": 5,
             "fallbackPosition": {
               "x": -43.587,
               "y": 1.56588888,
               "z": -10.9208889
-            }
+            },
+            "nameAliases": [
+              "Fire Trap Switch"
+            ]
           },
           {
             "id": "a8cb8a737ec186cd836b43128170e854b8bab750",
             "nameContains": "000033_Gaz_cutter",
             "kind": "BurnDoor",
             "label": "Burn door",
-            "detail": "Cut open with the BBQ-S43 gas torch.",
-            "step": 3,
+            "detail": "Burn off the lock on this door near the start with the BBQ-S43 gas torch. Button 12 is behind it.",
+            "step": 4,
             "fallbackPosition": {
               "x": -49.34948,
               "y": 1.70373631,
@@ -434,7 +472,10 @@
               }
             ]
           }
-        ]
+        ],
+        "keyDetail": "Possible Key 03 spawn.",
+        "lockDetail": "Unlock the far door with Key 03 to reach the BBQ-S43 gas torch.",
+        "toolDetail": "Possible BBQ-S43 gas torch spawn behind the far door."
       }
     },
     {
@@ -450,72 +491,81 @@
       "steps": [
         {
           "number": 1,
+          "id": "c4-key",
+          "text": "Find Key 04 at one of the marked spots.",
+          "markerTags": [
+            "key"
+          ]
+        },
+        {
+          "number": 2,
+          "id": "c4-door",
+          "text": "Unlock the door with Key 04.",
+          "markerTags": [
+            "lock"
+          ]
+        },
+        {
+          "number": 3,
           "id": "c4-crawl",
-          "text": "Go prone and crawl through the low hole to bypass the shotgun tripwire.",
+          "text": "Go prone and crawl through the hole into the connected room.",
           "markerTags": [
             "crawl"
           ],
           "hasPlaceholderMarker": true
         },
         {
-          "number": 2,
+          "number": 4,
           "id": "c4-switch",
-          "text": "Flip the trap switch inside to disarm the shotgun trap.",
+          "text": "Pull the lever at the back, by the blue cabinet, to disable the shotgun trap.",
           "markerTags": [
             "switch"
           ]
         },
         {
-          "number": 3,
-          "id": "c4-key",
-          "text": "Search the marked spots for Key 04.",
-          "markerTags": [
-            "key"
-          ]
-        },
-        {
-          "number": 4,
-          "id": "c4-door",
-          "text": "Unlock the Chamber 4 exit door with Key 04.",
-          "markerTags": [
-            "lock"
-          ]
+          "number": 5,
+          "id": "c4-exit",
+          "text": "Leave the room.",
+          "markerTags": []
         }
       ],
       "rules": {
         "keyItemId": "679baa9091966fe40408f149",
         "keyLabel": "Key 04",
-        "keyStep": 3,
+        "keyStep": 1,
         "lockKeyId": "679baa9091966fe40408f149",
-        "lockLabel": "Locked door (Key 04)",
-        "lockStep": 4,
+        "lockLabel": "Locked door",
+        "lockStep": 2,
         "switches": [
           {
             "id": "bcfc84e5f79404bd840676050525ec5e44cfbb76",
             "nameContains": "disable_traps_01",
             "kind": "Switch",
-            "label": "Trap switch",
-            "detail": "Flip to disable the shotgun trap.",
-            "step": 2,
+            "label": "Trap lever",
+            "detail": "At the back of the connected room, by the blue cabinet. Pull to disable the shotgun trap.",
+            "step": 4,
             "fallbackPosition": {
               "x": 25.4025669,
               "y": 1.37,
               "z": 59.453
-            }
+            },
+            "nameAliases": [
+              "Shotgun Trap Switch"
+            ]
           }
         ],
         "placeholders": [
           {
             "id": "c4-crawl-hole",
             "label": "Crawl hole",
-            "step": 1,
+            "step": 3,
             "position": null,
             "placeholder": true,
             "note": "Placeholder: tarkov.dev does not list the Chamber 4 crawl hole position. Fill in { x, y, z } from an in-raid screenshot."
           }
         ],
         "hazardLabel": "Shotgun trap",
-        "hazardDetail": "Lethal shotgun trap — crawl past it and flip the trap switch first.",
+        "hazardDetail": "Shotgun trap. Crawl prone through the hole into the connected room and pull the lever by the blue cabinet.",
         "fallbackHazards": [
           {
             "position": {
@@ -575,7 +625,9 @@
               }
             ]
           }
-        ]
+        ],
+        "keyDetail": "Possible Key 04 spawn.",
+        "lockDetail": "Unlock this door with Key 04, then crawl through the hole into the connected room."
       }
     },
     {
@@ -592,7 +644,7 @@
         {
           "number": 1,
           "id": "c5-torch",
-          "text": "Find the BBQ-S43 gas torch at one of the marked Chamber 5 spots (north alcove).",
+          "text": "Find the BBQ-S43 gas torch in the right-hand room. Stay out of the toxic puddle.",
           "markerTags": [
             "tool"
           ]
@@ -600,7 +652,7 @@
         {
           "number": 2,
           "id": "c5-burn",
-          "text": "Use the gas torch on the burn door to reach the exit corridor.",
+          "text": "Burn off the lock on the round door in the left side room with the gas torch.",
           "markerTags": [
             "burn"
           ]
@@ -608,15 +660,21 @@
         {
           "number": 3,
           "id": "c5-lever",
-          "text": "Pull the trap/drawbridge lever to clear the path and exit Chamber 5.",
+          "text": "Pull the lever on the stairs to lower the drawbridge.",
           "markerTags": [
             "switch"
           ]
+        },
+        {
+          "number": 4,
+          "id": "c5-exit",
+          "text": "Cross the drawbridge to leave, avoiding the toxic puddle.",
+          "markerTags": []
         }
       ],
       "rules": {
         "toolItemId": "67ab3d4b83869afd170fdd3f",
-        "toolLabel": "BBQ-S43 gas torch",
+        "toolLabel": "Gas torch",
         "toolStep": 1,
         "toolExplicitRegion": {
           "minX": 26,
@@ -651,8 +709,8 @@
             "id": "6bfdec06869b8a511144243c319bbe63d18cb888",
             "nameContains": "00006_Gaz_cutter",
             "kind": "BurnDoor",
-            "label": "Burn door",
-            "detail": "Cut open with the BBQ-S43 gas torch.",
+            "label": "Round door",
+            "detail": "Round door in the left side room. Burn off its lock with the BBQ-S43 gas torch.",
             "step": 2,
             "fallbackPosition": {
               "x": 40.1832,
@@ -664,16 +722,20 @@
             "id": "a0296ed1d29971b48190ab776b8940c57a56d4cd",
             "nameContains": "disable_traps_04",
             "kind": "Switch",
-            "label": "Trap / bridge lever",
-            "detail": "Pull to disarm the trap / lower the path out of Chamber 5.",
+            "label": "Bridge lever",
+            "detail": "On the stairs. Pull to lower the drawbridge.",
             "step": 3,
             "fallbackPosition": {
               "x": 46.42,
               "y": 1.031,
               "z": 11.084
-            }
+            },
+            "nameAliases": [
+              "Toxic Puddle Trap Switch"
+            ]
           }
-        ]
+        ],
+        "toolDetail": "Possible BBQ-S43 gas torch spawn in the right-hand room."
       }
     }
   ]

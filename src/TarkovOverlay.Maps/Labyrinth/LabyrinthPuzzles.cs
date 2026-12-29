@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using TarkovOverlay.Maps.Data;
 using TarkovOverlay.Maps.Geometry;
 
@@ -143,7 +144,7 @@ public sealed class LabyrinthPuzzleCatalog
                         Kind: LabyrinthMarkerKind.KeySpawn,
                         Position: spot.Position,
                         Label: label,
-                        Detail: $"Possible {label} spawn in Chamber {r.Chamber}.",
+                        Detail: rules.KeyDetail ?? $"Possible {label} spawn in Chamber {r.Chamber}.",
                         StepNumber: rules.KeyStep,
                         FloorTag: null,
                         ItemId: rules.KeyItemId));
@@ -163,15 +164,15 @@ public sealed class LabyrinthPuzzleCatalog
                     idx++;
                     string? floorTag = rules.ToolUpstairsY is { } upY && spot.Position.Y >= upY ? "Upstairs" : null;
                     var baseLabel = rules.ToolLabel ?? "Tool";
-                    var detail = floorTag != null
+                    var detail = rules.ToolDetail ?? (floorTag != null
                         ? $"Possible {baseLabel} spawn ({floorTag}, height {spot.Position.Y:0.#} m)."
-                        : $"Possible {baseLabel} spawn in Chamber {r.Chamber}.";
+                        : $"Possible {baseLabel} spawn in Chamber {r.Chamber}.");
                     result.Add(new LabyrinthMarker(
                         Id: $"c{r.Chamber}-tool-{idx}",
                         Chamber: r.Chamber,
                         Kind: LabyrinthMarkerKind.ToolSpawn,
                         Position: spot.Position,
-                        Label: floorTag != null ? $"{baseLabel} (↑)" : baseLabel,
+                        Label: floorTag != null ? $"{baseLabel} ↑" : baseLabel,
                         Detail: detail,
                         StepNumber: rules.ToolStep,
                         FloorTag: floorTag,
@@ -195,7 +196,7 @@ public sealed class LabyrinthPuzzleCatalog
                         Kind: LabyrinthMarkerKind.LockedDoor,
                         Position: lk.Position,
                         Label: label,
-                        Detail: $"Unlock this door to escape Chamber {r.Chamber}.",
+                        Detail: rules.LockDetail ?? $"Unlock this door with the marked key in Chamber {r.Chamber}.",
                         StepNumber: rules.LockStep,
                         FloorTag: null,
                         ItemId: rules.LockKeyId));
@@ -232,7 +233,7 @@ public sealed class LabyrinthPuzzleCatalog
                     Kind: LabyrinthMarkerKind.Switch,
                     Position: pos,
                     Label: ph.Label,
-                    Detail: ph.Note ?? ph.Label,
+                    Detail: ph.IsPlaceholder ? ph.Label : ph.Note ?? ph.Label,
                     StepNumber: ph.StepNumber,
                     FloorTag: null,
                     ItemId: null));
@@ -253,7 +254,7 @@ public sealed class LabyrinthPuzzleCatalog
                         Position: hz.Position,
                         Label: rules.HazardLabel ?? "Hazard",
                         Detail: rules.HazardDetail ?? "Room hazard",
-                        StepNumber: null,
+                        StepNumber: rules.HazardStep,
                         FloorTag: null,
                         ItemId: null,
                         Outline: hz.Outline));
@@ -261,8 +262,41 @@ public sealed class LabyrinthPuzzleCatalog
             }
         }
 
-        return result;
+        return result
+            .Where(m => IsValidPosition(m.Position))
+            .Select(m => m with
+            {
+                Label = DisplayLabel(m),
+                Detail = ContainsInternalText(m.Detail) ? DisplayLabel(m) : m.Detail,
+            })
+            .ToList();
     }
+
+    private static bool ContainsInternalText(string? text) =>
+        !string.IsNullOrEmpty(text) &&
+        (text.Replace("_", "").Replace("-", "").Replace(" ", "").Contains("placeholder", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Short, user-facing marker text. Feed identifiers and placeholder notes are never drawn on the map.</summary>
+    public static string DisplayLabel(LabyrinthMarker m)
+    {
+        var label = m.Label?.Trim() ?? "";
+        bool internalId = Regex.IsMatch(label, @"^(switch_|[0-9a-fA-F]{24,}$|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-)", RegexOptions.IgnoreCase)
+            || Regex.IsMatch(label, @"\b[xyz]\s*=\s*-?\d", RegexOptions.IgnoreCase);
+        if (label.Length > 0 && !ContainsInternalText(label) && !internalId) return label;
+        return m.Kind switch
+        {
+            LabyrinthMarkerKind.KeySpawn => "Key",
+            LabyrinthMarkerKind.ToolSpawn => "Tool",
+            LabyrinthMarkerKind.LockedDoor => "Locked door",
+            LabyrinthMarkerKind.BurnDoor => "Burn door",
+            LabyrinthMarkerKind.Switch => "Switch",
+            LabyrinthMarkerKind.Hazard => "Hazard",
+            _ => "Marker",
+        };
+    }
+
+    private static bool IsValidPosition(Vec3 p) =>
+        double.IsFinite(p.X) && double.IsFinite(p.Y) && double.IsFinite(p.Z);
 
     /// <summary>Returns the markers belonging to a specific chamber.</summary>
     public IReadOnlyList<LabyrinthMarker> MarkersForRoom(IReadOnlyList<LabyrinthMarker> all, int chamber) =>
@@ -297,21 +331,41 @@ public sealed class LabyrinthPuzzleCatalog
 
     private static SwitchInfo? MatchSwitch(IReadOnlyList<SwitchInfo> switches, SwitchRule rule)
     {
+        // A match without usable coordinates must not prevent the next binding method from resolving the marker.
+        var available = switches.Where(s => s.Position is { } p && IsValidPosition(p)).ToList();
         if (!string.IsNullOrEmpty(rule.Id))
         {
-            var byId = switches.FirstOrDefault(s => string.Equals(s.Id, rule.Id, StringComparison.OrdinalIgnoreCase));
+            var byId = available.FirstOrDefault(s => string.Equals(s.Id, rule.Id, StringComparison.OrdinalIgnoreCase));
             if (byId != null) return byId;
         }
-        if (!string.IsNullOrEmpty(rule.NameContains))
+
+        var names = new List<string>();
+        if (!string.IsNullOrEmpty(rule.NameContains)) names.Add(rule.NameContains);
+        if (rule.NameAliases != null) names.AddRange(rule.NameAliases.Where(n => !string.IsNullOrEmpty(n)));
+        foreach (var name in names)
         {
-            var byName = switches.FirstOrDefault(s => s.Name.Contains(rule.NameContains, StringComparison.OrdinalIgnoreCase));
+            var byName = available
+                .Where(s => s.Name != null && s.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => rule.FallbackPosition is { } expected ? Dist3DSq(s.Position!.Value, expected) : 0)
+                .FirstOrDefault();
             if (byName != null) return byName;
         }
+
         if (rule.FallbackPosition is { } fb)
         {
-            return switches.FirstOrDefault(s => s.Position is { } p && Dist2DSq(p, fb) <= 9.0);
+            double tolerance = rule.PositionTolerance ?? 3.0;
+            return available
+                .Where(s => Dist3DSq(s.Position!.Value, fb) <= tolerance * tolerance)
+                .OrderBy(s => Dist3DSq(s.Position!.Value, fb))
+                .FirstOrDefault();
         }
         return null;
+    }
+
+    private static double Dist3DSq(Vec3 a, Vec3 b)
+    {
+        double dy = a.Y - b.Y;
+        return Dist2DSq(a, b) + dy * dy;
     }
 
     private static List<HazardSpot> MatchHazards(IReadOnlyList<HazardSpot> liveHazards, IReadOnlyList<HazardSpot> fallbacks)
@@ -386,6 +440,9 @@ public sealed class LabyrinthPuzzleCatalog
                     var kindStr = sw.TryGetProperty("kind", out var k) ? k.GetString() : "Switch";
                     var kind = Enum.TryParse<LabyrinthMarkerKind>(kindStr, true, out var parsed) ? parsed : LabyrinthMarkerKind.Switch;
                     Vec3? fb = sw.TryGetProperty("fallbackPosition", out var fbp) && fbp.ValueKind == JsonValueKind.Object ? ReadVec(fbp) : null;
+                    var aliases = sw.TryGetProperty("nameAliases", out var al) && al.ValueKind == JsonValueKind.Array
+                        ? al.EnumerateArray().Where(a => a.ValueKind == JsonValueKind.String).Select(a => a.GetString()!).ToList()
+                        : new List<string>();
                     swList.Add(new SwitchRule(
                         Str(sw, "id"),
                         Str(sw, "nameContains"),
@@ -393,7 +450,9 @@ public sealed class LabyrinthPuzzleCatalog
                         Str(sw, "label") ?? "Switch",
                         Str(sw, "detail") ?? "",
                         Int(sw, "step"),
-                        fb));
+                        fb,
+                        aliases,
+                        Dbl(sw, "positionTolerance")));
                 }
             }
 
@@ -430,7 +489,7 @@ public sealed class LabyrinthPuzzleCatalog
                     placeholders.Add(new LabyrinthPlaceholder(
                         chamber,
                         Str(ph, "id") ?? $"c{chamber}-ph",
-                        Str(ph, "label") ?? "Placeholder",
+                        Str(ph, "label") ?? "Passage",
                         Int(ph, "step"),
                         pos,
                         isPh,
@@ -443,7 +502,13 @@ public sealed class LabyrinthPuzzleCatalog
                 Str(rulesEl, "toolItemId"), Str(rulesEl, "toolLabel"), Int(rulesEl, "toolStep"),
                 Dbl(rulesEl, "toolUpstairsY"), explicitRegion, explicitSpots,
                 Str(rulesEl, "lockKeyId"), Str(rulesEl, "lockLabel"), Int(rulesEl, "lockStep"),
-                swList, Str(rulesEl, "hazardLabel"), Str(rulesEl, "hazardDetail"), fallbackHazards);
+                swList, Str(rulesEl, "hazardLabel"), Str(rulesEl, "hazardDetail"), fallbackHazards)
+            {
+                KeyDetail = Str(rulesEl, "keyDetail"),
+                ToolDetail = Str(rulesEl, "toolDetail"),
+                LockDetail = Str(rulesEl, "lockDetail"),
+                HazardStep = Int(rulesEl, "hazardStep"),
+            };
 
             entries.Add(new RoomEntry(new LabyrinthRoomDef(chamber, id, name, zoneId, spawn, steps), rules, placeholders));
         }
@@ -467,7 +532,8 @@ public sealed class LabyrinthPuzzleCatalog
 
     private sealed record SwitchRule(
         string? Id, string? NameContains, LabyrinthMarkerKind Kind,
-        string Label, string Detail, int? Step, Vec3? FallbackPosition);
+        string Label, string Detail, int? Step, Vec3? FallbackPosition,
+        IReadOnlyList<string>? NameAliases = null, double? PositionTolerance = null);
 
     private sealed record RoomRules(
         string? KeyItemId, string? KeyLabel, int? KeyStep,
@@ -475,7 +541,13 @@ public sealed class LabyrinthPuzzleCatalog
         double? ToolUpstairsY, RegionBox? ToolExplicitRegion, IReadOnlyList<Vec3> ToolExplicitSpots,
         string? LockKeyId, string? LockLabel, int? LockStep,
         IReadOnlyList<SwitchRule> Switches,
-        string? HazardLabel, string? HazardDetail, IReadOnlyList<HazardSpot> FallbackHazards);
+        string? HazardLabel, string? HazardDetail, IReadOnlyList<HazardSpot> FallbackHazards)
+    {
+        public string? KeyDetail { get; init; }
+        public string? ToolDetail { get; init; }
+        public string? LockDetail { get; init; }
+        public int? HazardStep { get; init; }
+    }
 
     private sealed record RoomEntry(
         LabyrinthRoomDef Room, RoomRules Rules, IReadOnlyList<LabyrinthPlaceholder> Placeholders);

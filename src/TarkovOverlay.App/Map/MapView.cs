@@ -595,6 +595,7 @@ public sealed class MapView : FrameworkElement
         foreach (var k in _locks) DrawLock(dc, k);
         foreach (var sk in _staticKeys) DrawStaticKey(dc, sk);
         foreach (var lp in _labyrinth) DrawLabyrinthPin(dc, lp);
+        DrawLabyrinthLabels(dc);
         foreach (var l in _loot) DrawLoot(dc, l);
         foreach (var d in _docs) DrawDoc(dc, d);
         foreach (var q in _quests) DrawQuest(dc, q);
@@ -1170,20 +1171,108 @@ public sealed class MapView : FrameworkElement
             }
         }
 
+        // The numbered badge is part of the pin itself.
         if (NoText || !lp.ActiveRoom) return;
-
-        // Step number inside the marker
         if (m.StepNumber is { } stepNum)
         {
             var numFt = Text(stepNum.ToString(CultureInfo.InvariantCulture), 10, Brushes.Black, bold: true);
             dc.DrawText(numFt, new Point(s.X - numFt.Width / 2, s.Y - numFt.Height / 2));
         }
+    }
 
-        if (ShowLabels)
+    private void DrawLabyrinthLabels(DrawingContext dc)
+    {
+        if (NoText || _labyrinth.Count == 0) return;
+        var occupied = new List<Rect>();
+        foreach (var lp in _labyrinth)
         {
-            var ft = Text(m.Label, 10, B(Colors.White), bold: true);
-            var tp = new Point(s.X - ft.Width / 2, s.Y + 9);
-            Pill(dc, ft, tp, 4, 0.5);
+            if (!lp.ActiveRoom) continue;
+            var s = ToScreen(lp.Marker.Position);
+            occupied.Add(new Rect(s.X - 9, s.Y - 9, 18, 18));
+        }
+
+        // Doors and controls get first choice; duplicate overlapping hazards share one label.
+        var order = _labyrinth
+            .Where(lp => lp.ActiveRoom)
+            .OrderBy(lp => lp.Marker.Kind switch
+            {
+                LabyrinthMarkerKind.LockedDoor or LabyrinthMarkerKind.BurnDoor or LabyrinthMarkerKind.Switch => 0,
+                LabyrinthMarkerKind.Hazard => 2,
+                _ => 1,
+            });
+        var hazardLabels = new List<(LabyrinthMarker Marker, Point Point)>();
+        foreach (var lp in order)
+        {
+            var m = lp.Marker;
+            var s = ToScreen(m.Position);
+            if (s.X < 0 || s.Y < 0 || s.X > ActualWidth || s.Y > ActualHeight) continue;
+            var label = LabyrinthPuzzleCatalog.DisplayLabel(m);
+
+            if (!ShowLabels)
+            {
+                // The numbered badges inside the pins remain visible when labels are hidden.
+                continue;
+            }
+
+            if (m.Kind == LabyrinthMarkerKind.Hazard)
+            {
+                if (hazardLabels.Any(h => h.Marker.Chamber == m.Chamber && h.Marker.Label == m.Label && (h.Point - s).Length < 60))
+                    continue;
+                hazardLabels.Add((m, s));
+            }
+
+            var text = m.StepNumber is { } n ? $"{n.ToString(CultureInfo.InvariantCulture)}. {label}" : label;
+            var ft = Text(text, 10.5, Brushes.White, bold: true);
+            double w = ft.WidthIncludingTrailingWhitespace + 10, h = ft.Height + 3;
+            var candidates = new List<Point>
+            {
+                new(s.X + 12, s.Y - h / 2),
+                new(s.X - 12 - w, s.Y - h / 2),
+                new(s.X - w / 2, s.Y + 11),
+                new(s.X - w / 2, s.Y - 11 - h),
+            };
+            for (int ring = 1; ring <= 5; ring++)
+            {
+                double dy = ring * (h + 3);
+                candidates.Add(new Point(s.X + 12, s.Y - h / 2 + dy));
+                candidates.Add(new Point(s.X + 12, s.Y - h / 2 - dy));
+                candidates.Add(new Point(s.X - 12 - w, s.Y - h / 2 + dy));
+                candidates.Add(new Point(s.X - 12 - w, s.Y - h / 2 - dy));
+                candidates.Add(new Point(s.X - w / 2, s.Y + 11 + dy));
+                candidates.Add(new Point(s.X - w / 2, s.Y - 11 - h - dy));
+            }
+
+            Rect best = Rect.Empty;
+            double bestScore = double.MaxValue;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var c = candidates[i];
+                double x = Math.Clamp(c.X, 2, Math.Max(2, ActualWidth - w - 2));
+                double y = Math.Clamp(c.Y, 2, Math.Max(2, ActualHeight - h - 2));
+                var rect = new Rect(x, y, w, h);
+                double score = i * 0.5;
+                foreach (var o in occupied)
+                {
+                    var overlap = Rect.Intersect(rect, o);
+                    if (!overlap.IsEmpty) score += 1000 + overlap.Width * overlap.Height;
+                }
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = rect;
+                }
+                if (score < 1000 && i < 4) break;
+            }
+            occupied.Add(best);
+            var near = new Point(
+                Math.Clamp(s.X, best.Left, best.Right),
+                Math.Clamp(s.Y, best.Top, best.Bottom));
+            if ((near - s).Length > 15)
+            {
+                dc.DrawLine(new Pen(B(LabyrinthColor(m.Kind), 210), 1.1), s, near);
+            }
+            var tp = new Point(best.Left + 5, best.Top + 1.5);
+            Pill(dc, ft, tp, 5, 1.5);
             dc.DrawText(ft, tp);
         }
     }
