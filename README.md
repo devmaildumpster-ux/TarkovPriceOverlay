@@ -436,6 +436,11 @@ You only need this to change the code; to just use the app, download the release
   `THIRD-PARTY-NOTICES.md` and `LICENSE.txt`. Builds are deterministic and don't embed your local folder paths.
 - Releases attach `TarkovPriceOverlay-win-x64.zip`, `TarkovPriceOverlay-update-<version>.zip` and `SHA256SUMS.txt`
   (`sha256sum` of both zips); Update now uses those names.
+- **Map generator runtime release:** the self-contained Windows x64 Python runtime for **Generate HD Maps…** is hosted
+  once on its own GitHub release tag (`mapgen-runtime-v1`, published as non-latest) so normal app releases stay small.
+  Build it reproducibly with `python3 tools/mapgen/build_runtime.py` and attach
+  `TarkovPriceOverlay-mapgen-runtime-win-x64-<ver>.zip` + `.sha256` to the `mapgen-runtime-<ver>` release; whenever
+  the runtime changes, update `MapGeneratorRuntime.cs` (`RuntimeVersion`, `RuntimeSha256`, `RuntimeExpectedBytes`).
 - **Testing Update now locally:** `python3 tools/fake_github_release.py <folder with release files> v9.9.9` serves a
   fake latest release on 127.0.0.1:8765; start the app with `TPO_UPDATE_URL=http://127.0.0.1:8765/api/latest`.
   That variable is for testing only (never set by default); while it is set, downloads from that local address are

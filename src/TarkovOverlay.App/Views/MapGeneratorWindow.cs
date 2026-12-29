@@ -82,7 +82,7 @@ public sealed class MapGeneratorWindow : Window
 
         var root = new StackPanel { Margin = new Thickness(14, 10, 14, 10) };
         root.Children.Add(Ui.Text("Generate HD Maps", 18, Theme.Text, FontWeights.SemiBold));
-        root.Children.Add(Note("Builds detailed tiled top-down maps (with interior and underground floors) on this PC from your own Escape from Tarkov install. Nothing is downloaded except the Python packages on the first run. Keep Tarkov closed while generating."));
+        root.Children.Add(Note("Builds detailed tiled top-down maps (with interior and underground floors) on this PC from your own Escape from Tarkov install. Nothing is downloaded except the map generator runtime (~64 MB) on the first run. Keep Tarkov closed while generating."));
 
         // Paths & options
         root.Children.Add(Heading("Game and output", true));

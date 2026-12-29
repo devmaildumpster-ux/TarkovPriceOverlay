@@ -9,7 +9,8 @@ these scripts for you and shows progress.
 Files
   extract_map.py      Reads the installed game files and writes a temporary 3D cache.
   render_map.py       Renders the surface, interior/underground floors and the detail tile pyramid on the GPU.
-  requirements.txt    Python packages the scripts need (installed into a private environment on first use).
+  requirements.txt    Python packages the scripts need (bundled in the on-demand Windows runtime zip).
+  build_runtime.py    Reproducible builder for TarkovPriceOverlay-mapgen-runtime-win-x64-<ver>.zip (not shipped with the app).
   borders/<map>.json  Playable-area outlines used to skip detail tiles far outside the playable area.
 
 Border outlines are from TarkovLootDesk, used with permission.

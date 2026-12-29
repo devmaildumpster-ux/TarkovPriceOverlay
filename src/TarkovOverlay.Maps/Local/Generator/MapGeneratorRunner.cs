@@ -145,8 +145,8 @@ public sealed class MapGeneratorRunner
             Directory.CreateDirectory(_o.OutputFolder);
             _tempCreated = true;
             Directory.CreateDirectory(_o.TempFolder);
-            var python = await SetupPythonAsync(maps.Count, ct).ConfigureAwait(false);
-            if (python == null) return new MapGeneratorResult(false, false, states, "Python 3.10 or newer was not found. Install Python from python.org (tick \"Add python.exe to PATH\") and try again.");
+            var pyEnv = await SetupPythonAsync(maps.Count, ct).ConfigureAwait(false);
+            if (pyEnv == null) return new MapGeneratorResult(false, false, states, "Python 3.10 or newer was not found. Install Python from python.org (tick \"Add python.exe to PATH\") and try again.");
 
             var failed = false;
             for (var i = 0; i < maps.Count; i++)
@@ -159,7 +159,7 @@ public sealed class MapGeneratorRunner
                     for (var j = i; j < maps.Count; j++) SetState(states, maps[j], MapRunState.Canceled);
                     return new MapGeneratorResult(false, false, states, GameRunningMessage);
                 }
-                var ok = await RunMapAsync(python, map, i, maps.Count, ct).ConfigureAwait(false);
+                var ok = await RunMapAsync(pyEnv.Value.Python, pyEnv.Value.Isolated, map, i, maps.Count, ct).ConfigureAwait(false);
                 if (!ok) failed = true;
             }
             return new MapGeneratorResult(!failed, false, states, failed ? FailureSummary(maps, states, _mapErrors) : null);
@@ -170,7 +170,7 @@ public sealed class MapGeneratorRunner
             Log?.Invoke("Canceled.");
             return new MapGeneratorResult(false, true, states, "Canceled.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or MapGeneratorRuntimeException or System.ComponentModel.Win32Exception)
         {
             Log?.Invoke("Generator error: " + ex.Message);
             return new MapGeneratorResult(false, false, states, ex.Message);
@@ -183,7 +183,7 @@ public sealed class MapGeneratorRunner
         MapStateChanged?.Invoke(map, s);
     }
 
-    private async Task<bool> RunMapAsync(string python, string map, int index, int count, CancellationToken ct)
+    private async Task<bool> RunMapAsync(string python, bool isolated, string map, int index, int count, CancellationToken ct)
     {
         var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
         var cache = MapGeneratorCommandBuilder.CacheDir(_o, map);
@@ -200,7 +200,7 @@ public sealed class MapGeneratorRunner
                 SetState(states, map, MapRunState.Extracting);
                 Report("extract", map, index, count, 0, $"Extracting {name}…");
                 Log?.Invoke($"[{name}] Extracting game files…");
-                var (code, errLines) = await RunProcessAsync(MapGeneratorCommandBuilder.Extract(python, _o, map), map, index, count, ct).ConfigureAwait(false);
+                var (code, errLines) = await RunProcessAsync(MapGeneratorCommandBuilder.Extract(python, _o, map, isolated), map, index, count, ct).ConfigureAwait(false);
                 if (code != 0 || !File.Exists(Path.Combine(cache, "scene.json")))
                 {
                     Log?.Invoke($"[{name}] Extraction failed (exit code {code}).");
@@ -215,7 +215,7 @@ public sealed class MapGeneratorRunner
             Log?.Invoke($"[{name}] Rendering…");
             var manifest = Path.Combine(output, $"{map}_tiles.json");
             var before = File.Exists(manifest) ? File.GetLastWriteTimeUtc(manifest) : DateTime.MinValue;
-            var (rc, renderErr) = await RunProcessAsync(MapGeneratorCommandBuilder.Render(python, _o, map), map, index, count, ct).ConfigureAwait(false);
+            var (rc, renderErr) = await RunProcessAsync(MapGeneratorCommandBuilder.Render(python, _o, map, isolated), map, index, count, ct).ConfigureAwait(false);
             // A manifest left over from an earlier run must not count as success.
             var fresh = File.Exists(manifest) && File.GetLastWriteTimeUtc(manifest) > before;
             if (rc != 0 || !fresh)
@@ -363,6 +363,7 @@ public sealed class MapGeneratorRunner
         };
         foreach (var a in cmd.Arguments) psi.ArgumentList.Add(a);
         psi.Environment["PYTHONUNBUFFERED"] = "1";
+        psi.Environment["PYTHONUTF8"] = "1";
         psi.Environment["PYTHONIOENCODING"] = "utf-8";
         ConfigureEnvironment(psi);
         using var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -471,7 +472,62 @@ public sealed class MapGeneratorRunner
 
     // ---- Python environment ---------------------------------------------------------------------
 
-    private async Task<string?> SetupPythonAsync(int mapCount, CancellationToken ct)
+    internal async Task<(string Python, bool Isolated)?> SetupPythonAsync(int mapCount, CancellationToken ct)
+    {
+        // Prefer the self-contained bundled runtime on Windows (or whenever a test supplies a RuntimeSpec).
+        if (OperatingSystem.IsWindows() || _o.RuntimeSpec != null)
+        {
+            var spec = _o.RuntimeSpec ?? MapGeneratorRuntime.DefaultSpec;
+            var rtRoot = _o.EffectiveRuntimeRootFolder;
+            Report("setup", "", 0, mapCount, 0, "Checking map generator runtime…");
+            try
+            {
+                var rtPy = await MapGeneratorRuntime.EnsureAsync(
+                    spec,
+                    rtRoot,
+                    (text, frac) => Report("setup", "", 0, mapCount, frac, text),
+                    line => Log?.Invoke(line),
+                    ct,
+                    _o.RuntimeHttpHandler,
+                    _o.RuntimeTestOrigin).ConfigureAwait(false);
+
+                if (await CheckImportsAsync(rtPy, isolated: true, ct).ConfigureAwait(false))
+                {
+                    Log?.Invoke("Bundled map generator runtime ready.");
+                    Report("setup", "", 0, mapCount, 1, "Map generator runtime ready");
+                    return (rtPy, true);
+                }
+
+                Log?.Invoke("Bundled map generator runtime failed its package check.");
+                throw new MapGeneratorRuntimeException(MapGeneratorRuntime.UnpackFailedMessage);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (MapGeneratorRuntimeException ex)
+            {
+                // Fall back to an already-working legacy venv if one exists; never try to pip-install from scratch.
+                var fallback = await TryExistingVenvAsync(ct).ConfigureAwait(false);
+                if (fallback != null)
+                {
+                    Log?.Invoke($"Could not use bundled runtime ({ex.Message}); falling back to existing local Python environment.");
+                    Report("setup", "", 0, mapCount, 1, "Python environment ready");
+                    return (fallback, false);
+                }
+                throw;
+            }
+        }
+
+        return await SetupLegacyVenvAsync(mapCount, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<string?> TryExistingVenvAsync(CancellationToken ct)
+    {
+        var venv = _o.VenvFolder;
+        var venvPy = VenvPython(venv);
+        if (!File.Exists(venvPy)) return null;
+        return await CheckImportsAsync(venvPy, isolated: false, ct).ConfigureAwait(false) ? venvPy : null;
+    }
+
+    private async Task<(string Python, bool Isolated)?> SetupLegacyVenvAsync(int mapCount, CancellationToken ct)
     {
         Report("setup", "", 0, mapCount, 0, "Looking for Python 3…");
         var venv = ChooseVenvFolder();
@@ -480,11 +536,11 @@ public sealed class MapGeneratorRunner
         var req = MapGeneratorCommandBuilder.RequirementsFile(_o);
         var hash = File.Exists(req) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(req))) : "";
         if (File.Exists(venvPy) && File.Exists(stamp) && (await File.ReadAllTextAsync(stamp, ct).ConfigureAwait(false)).Trim() == hash &&
-            await CheckImportsAsync(venvPy, ct).ConfigureAwait(false))
+            await CheckImportsAsync(venvPy, isolated: false, ct).ConfigureAwait(false))
         {
             Log?.Invoke("Python environment ready.");
             Report("setup", "", 0, mapCount, 1, "Python environment ready");
-            return venvPy;
+            return (venvPy, false);
         }
 
         if (!File.Exists(venvPy))
@@ -505,14 +561,14 @@ public sealed class MapGeneratorRunner
         Report("setup", "", 0, mapCount, 0.3, "Installing Python packages…");
         await RunSetupAsync(venvPy, new[] { "-m", "pip", "install", "--upgrade", "pip" }, ct).ConfigureAwait(false);
         var ic = await RunSetupAsync(venvPy, new[] { "-m", "pip", "install", "-r", req }, ct).ConfigureAwait(false);
-        if (ic != 0 || !await CheckImportsAsync(venvPy, ct).ConfigureAwait(false))
+        if (ic != 0 || !await CheckImportsAsync(venvPy, isolated: false, ct).ConfigureAwait(false))
         {
             Log?.Invoke($"Installing the generator's Python packages failed (exit code {ic}).");
             throw new InvalidOperationException("Installing the generator's Python packages failed. Check your internet connection and the log.");
         }
         await File.WriteAllTextAsync(stamp, hash, ct).ConfigureAwait(false);
         Report("setup", "", 0, mapCount, 1, "Python environment ready");
-        return venvPy;
+        return (venvPy, false);
     }
 
     internal string ChooseVenvFolder()
@@ -558,11 +614,16 @@ public sealed class MapGeneratorRunner
         return null;
     }
 
-    private async Task<bool> CheckImportsAsync(string python, CancellationToken ct)
+    private async Task<bool> CheckImportsAsync(string python, bool isolated, CancellationToken ct)
     {
+        if (_o.ImportChecker != null)
+            return await _o.ImportChecker(python, isolated, ct).ConfigureAwait(false);
         try
         {
-            var (code, _) = await CaptureAsync(python, new[] { "-c", "import UnityPy, moderngl, numpy, PIL, scipy, texture2ddecoder" }, ct).ConfigureAwait(false);
+            var args = isolated
+                ? new[] { "-I", "-c", "import UnityPy, moderngl, numpy, PIL, scipy, texture2ddecoder" }
+                : new[] { "-c", "import UnityPy, moderngl, numpy, PIL, scipy, texture2ddecoder" };
+            var (code, _) = await CaptureAsync(python, args, ct).ConfigureAwait(false);
             return code == 0;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
@@ -570,9 +631,15 @@ public sealed class MapGeneratorRunner
 
     private async Task<(int Code, string Output)> CaptureAsync(string file, IReadOnlyList<string> args, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        var psi = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["PYLAUNCHER_ALLOW_INSTALL"] = "0";
+        psi.Environment["PYTHONUTF8"] = "1";
+        psi.Environment["PYTHONIOENCODING"] = "utf-8";
         ConfigureEnvironment(psi);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("Could not start " + file);
         lock (_gate) _current = p;
@@ -590,9 +657,15 @@ public sealed class MapGeneratorRunner
 
     private async Task<int> RunSetupAsync(string file, IReadOnlyList<string> args, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        var psi = new ProcessStartInfo(file)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment["PYTHONUNBUFFERED"] = "1";
+        psi.Environment["PYTHONUTF8"] = "1";
+        psi.Environment["PYTHONIOENCODING"] = "utf-8";
         psi.Environment["PIP_DISABLE_PIP_VERSION_CHECK"] = "1";
         ConfigureEnvironment(psi);
         using var p = new Process { StartInfo = psi };

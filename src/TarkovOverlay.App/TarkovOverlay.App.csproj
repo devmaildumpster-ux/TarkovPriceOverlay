@@ -34,7 +34,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- In-app HD map generator: Python scripts + border outlines, shipped as mapgen\ next to the exe. -->
-    <None Include="..\..\tools\mapgen\**\*" Exclude="..\..\tools\mapgen\**/__pycache__/**" Link="mapgen\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\tools\mapgen\**\*" Exclude="..\..\tools\mapgen\**/__pycache__/**;..\..\tools\mapgen\build_runtime.py" Link="mapgen\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- 1.8.3 UI redesign: Chakra Petch (SIL OFL 1.1) embedded as WPF resources; license shipped in licenses\. -->

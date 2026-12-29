@@ -31,6 +31,18 @@ public sealed class MapGeneratorOptions
     public string VenvFolder => Path.Combine(OutputFolder, ".mapgen-venv");
     /// <summary>Temporary files and pip downloads, removed after each run.</summary>
     public string TempFolder => Path.Combine(OutputFolder, "_tmp");
+    /// <summary>Where the bundled Windows Python runtime is unpacked. Null = %LOCALAPPDATA%\TarkovPriceOverlay\mapgen-runtime.</summary>
+    public string? RuntimeRootFolder { get; set; }
+    public string EffectiveRuntimeRootFolder =>
+        string.IsNullOrWhiteSpace(RuntimeRootFolder) ? MapGeneratorRuntime.DefaultRootFolder() : RuntimeRootFolder!;
+    /// <summary>Optional runtime spec override (tests).</summary>
+    internal MapGeneratorRuntimeSpec? RuntimeSpec { get; set; }
+    /// <summary>Optional HTTP handler override for runtime download (tests).</summary>
+    internal HttpMessageHandler? RuntimeHttpHandler { get; set; }
+    /// <summary>Optional allowed test origin for runtime download (tests).</summary>
+    internal Uri? RuntimeTestOrigin { get; set; }
+    /// <summary>Optional import-check override (tests).</summary>
+    internal Func<string, bool, CancellationToken, Task<bool>>? ImportChecker { get; set; }
 }
 
 /// <summary>A process to start: executable plus argument list (never a shell command line).</summary>
@@ -49,22 +61,30 @@ public static class MapGeneratorCommandBuilder
     public static string MapOutputDir(MapGeneratorOptions o, string map) => Path.Combine(o.OutputFolder, map);
     public static string BorderFile(MapGeneratorOptions o, string map) => Path.Combine(o.ToolsFolder, "borders", map + ".json");
 
-    public static MapGeneratorCommand Extract(string python, MapGeneratorOptions o, string map) => new(python, new[]
+    public static MapGeneratorCommand Extract(string python, MapGeneratorOptions o, string map, bool isolated = false)
     {
-        "-u", ExtractScript(o),
-        "--eft-data", o.EftDataFolder,
-        "--map", map,
-        "--out", CacheDir(o, map),
-        "--tex-max", o.TextureMax.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        "--terrain-res", o.TerrainResolution.ToString(System.Globalization.CultureInfo.InvariantCulture),
-    });
+        var args = new List<string>();
+        if (isolated) args.Add("-I");
+        args.AddRange(new[]
+        {
+            "-u", ExtractScript(o),
+            "--eft-data", o.EftDataFolder,
+            "--map", map,
+            "--out", CacheDir(o, map),
+            "--tex-max", o.TextureMax.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "--terrain-res", o.TerrainResolution.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        });
+        return new MapGeneratorCommand(python, args);
+    }
 
-    public static MapGeneratorCommand Render(string python, MapGeneratorOptions o, string map)
+    public static MapGeneratorCommand Render(string python, MapGeneratorOptions o, string map, bool isolated = false)
     {
         var info = MapGeneratorCatalog.Find(map) ?? throw new ArgumentException($"Unknown map '{map}'.", nameof(map));
         var inv = System.Globalization.CultureInfo.InvariantCulture;
         var ppm = info.DetailPixelsPerMetre(o.Quality);
-        var args = new List<string>
+        var args = new List<string>();
+        if (isolated) args.Add("-I");
+        args.AddRange(new[]
         {
             "-u", RenderScript(o),
             "--cache", CacheDir(o, map),
@@ -76,7 +96,7 @@ public static class MapGeneratorCommandBuilder
             "--detail-ppm", ppm.ToString("0.##", inv),
             "--msaa", o.Msaa.ToString(inv),
             "--anisotropy", o.Anisotropy.ToString("0.##", inv),
-        };
+        });
         // Big outdoor maps: lighter outdoor surface, while every interior/underground floor keeps --detail-ppm.
         if (info.SurfacePixelsPerMetre(o.Quality) is double surfacePpm && surfacePpm < ppm)
             args.AddRange(new[] { "--surface-ppm", surfacePpm.ToString("0.##", inv) });
