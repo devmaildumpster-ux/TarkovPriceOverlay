@@ -242,7 +242,7 @@ public sealed class MapGeneratorWindow : Window
         var detail = Ui.Text("", 11.5, Theme.Muted);
         detail.Tag = m;
         var status = Ui.Text("", 11.5, Theme.Muted);
-        var run = Ui.Text("", 11.5, Theme.Muted);
+        var run = Ui.Text("", 11.5, Theme.Muted, wrap: true);
         _statusCells[m.Id] = status;
         _runCells[m.Id] = run;
         var cells = new UIElement[] { cb, name, detail, status, run };
@@ -421,6 +421,8 @@ public sealed class MapGeneratorWindow : Window
         {
             _overallLabel.Text = $"Stopped — {done} of {_mapCount} maps generated";
             _stepLabel.Text = result.Error ?? "";
+            _stepLabel.ToolTip = result.Error;
+            _stepLabel.TextWrapping = TextWrapping.Wrap;
             _stepLabel.Foreground = Theme.Warn;
             if (result.Error != null) AppendLog(result.Error);
         }
@@ -450,17 +452,25 @@ public sealed class MapGeneratorWindow : Window
         }
     }
 
+    private string FailedText(string id, TextBlock cell)
+    {
+        if (_runner == null || !_runner.MapErrors.TryGetValue(id, out var why) || why.Length == 0) return "Failed";
+        cell.ToolTip = why;
+        return "Failed: " + why;
+    }
+
     private void SetRunState(string id, MapRunState st)
     {
         _runStates[id] = st;
         if (!_runCells.TryGetValue(id, out var cell)) return;
+        cell.ToolTip = null;
         (cell.Text, cell.Foreground) = st switch
         {
             MapRunState.Queued => ("Queued", Theme.Muted),
             MapRunState.Extracting => ("Extracting…", Theme.Blue),
             MapRunState.Rendering => ("Rendering…", Theme.Blue),
             MapRunState.Done => ("Done", Theme.Green),
-            MapRunState.Failed => ("Failed", Theme.Danger),
+            MapRunState.Failed => (FailedText(id, cell), Theme.Danger),
             MapRunState.Canceled => ("Canceled", Theme.Warn),
             _ => ("", Theme.Muted),
         };

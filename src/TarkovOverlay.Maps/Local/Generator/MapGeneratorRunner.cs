@@ -129,6 +129,7 @@ public sealed class MapGeneratorRunner
         _states = states;
         var maps = MapGeneratorCommandBuilder.NormalizeSelection(_o.Maps);
         foreach (var m in maps) states[m] = MapRunState.Queued;
+        _mapErrors.Clear();
         try
         {
             if (maps.Count == 0) return new MapGeneratorResult(false, false, states, "No maps selected.");
@@ -161,7 +162,7 @@ public sealed class MapGeneratorRunner
                 var ok = await RunMapAsync(python, map, i, maps.Count, ct).ConfigureAwait(false);
                 if (!ok) failed = true;
             }
-            return new MapGeneratorResult(!failed, false, states, failed ? "Some maps failed. See the log for details." : null);
+            return new MapGeneratorResult(!failed, false, states, failed ? FailureSummary(maps, states, _mapErrors) : null);
         }
         catch (OperationCanceledException)
         {
@@ -199,10 +200,11 @@ public sealed class MapGeneratorRunner
                 SetState(states, map, MapRunState.Extracting);
                 Report("extract", map, index, count, 0, $"Extracting {name}…");
                 Log?.Invoke($"[{name}] Extracting game files…");
-                var code = await RunProcessAsync(MapGeneratorCommandBuilder.Extract(python, _o, map), map, index, count, ct).ConfigureAwait(false);
+                var (code, errLines) = await RunProcessAsync(MapGeneratorCommandBuilder.Extract(python, _o, map), map, index, count, ct).ConfigureAwait(false);
                 if (code != 0 || !File.Exists(Path.Combine(cache, "scene.json")))
                 {
                     Log?.Invoke($"[{name}] Extraction failed (exit code {code}).");
+                    RecordError(map, errLines, code, "extraction");
                     SetState(states, map, MapRunState.Failed);
                     return false;
                 }
@@ -213,12 +215,13 @@ public sealed class MapGeneratorRunner
             Log?.Invoke($"[{name}] Rendering…");
             var manifest = Path.Combine(output, $"{map}_tiles.json");
             var before = File.Exists(manifest) ? File.GetLastWriteTimeUtc(manifest) : DateTime.MinValue;
-            var rc = await RunProcessAsync(MapGeneratorCommandBuilder.Render(python, _o, map), map, index, count, ct).ConfigureAwait(false);
+            var (rc, renderErr) = await RunProcessAsync(MapGeneratorCommandBuilder.Render(python, _o, map), map, index, count, ct).ConfigureAwait(false);
             // A manifest left over from an earlier run must not count as success.
             var fresh = File.Exists(manifest) && File.GetLastWriteTimeUtc(manifest) > before;
             if (rc != 0 || !fresh)
             {
                 Log?.Invoke($"[{name}] Rendering failed (exit code {rc}).");
+                RecordError(map, renderErr, rc, "rendering");
                 SetState(states, map, MapRunState.Failed);
                 return false;
             }
@@ -241,6 +244,10 @@ public sealed class MapGeneratorRunner
     }
 
     private Dictionary<string, MapRunState>? _states;
+    private readonly Dictionary<string, string> _mapErrors = new();
+
+    /// <summary>Short, path-trimmed reason for each map that failed in the last run (map id -> error line).</summary>
+    public IReadOnlyDictionary<string, string> MapErrors => _mapErrors;
 
     private void PreserveTerrain(string cache, string output, string name)
     {
@@ -327,7 +334,27 @@ public sealed class MapGeneratorRunner
         _ => 0,
     };
 
-    private async Task<int> RunProcessAsync(MapGeneratorCommand cmd, string map, int index, int count, CancellationToken ct)
+    private void RecordError(string map, IReadOnlyList<string> stderr, int code, string step)
+    {
+        var reason = MapGeneratorErrors.LastMeaningfulError(stderr)
+            ?? (code != 0 ? $"{step} stopped with exit code {code}" : $"{step} finished without writing its output");
+        _mapErrors[map] = reason;
+    }
+
+    /// <summary>Summary shown when one or more maps failed, naming each map and its error.</summary>
+    internal static string FailureSummary(IEnumerable<string> maps, IReadOnlyDictionary<string, MapRunState> states, IReadOnlyDictionary<string, string> errors)
+    {
+        var parts = new List<string>();
+        foreach (var m in maps)
+        {
+            if (!states.TryGetValue(m, out var st) || st != MapRunState.Failed) continue;
+            var name = MapGeneratorCatalog.Find(m)?.DisplayName ?? m;
+            parts.Add(errors.TryGetValue(m, out var e) && e.Length > 0 ? $"{name}: {e}" : name);
+        }
+        return parts.Count == 0 ? "Some maps failed. See the log for details." : "Failed: " + string.Join("; ", parts);
+    }
+
+    private async Task<(int Code, List<string> Stderr)> RunProcessAsync(MapGeneratorCommand cmd, string map, int index, int count, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(cmd.FileName)
         {
@@ -340,6 +367,7 @@ public sealed class MapGeneratorRunner
         ConfigureEnvironment(psi);
         using var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
+        var stderr = new List<string>();
         void OnLine(string? line)
         {
             if (line == null) return;
@@ -353,7 +381,7 @@ public sealed class MapGeneratorRunner
             Log?.Invoke(line);
         }
         p.OutputDataReceived += (_, e) => OnLine(e.Data);
-        p.ErrorDataReceived += (_, e) => OnLine(e.Data);
+        p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (stderr) stderr.Add(e.Data); OnLine(e.Data); };
         p.Start();
         lock (_gate) _current = p;
         p.BeginOutputReadLine();
@@ -364,7 +392,7 @@ public sealed class MapGeneratorRunner
                 await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             p.WaitForExit();
             ct.ThrowIfCancellationRequested();
-            return p.ExitCode;
+            lock (stderr) return (p.ExitCode, new List<string>(stderr));
         }
         finally
         {
@@ -545,4 +573,46 @@ public sealed class MapGeneratorRunner
         }
         finally { lock (_gate) if (_current == p) _current = null; }
     }
+}
+
+/// <summary>Picks the error to show for a failed generator script from its stderr.</summary>
+public static class MapGeneratorErrors
+{
+    private static readonly System.Text.RegularExpressions.Regex ExceptionLine =
+        new(@"^(?<type>[A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt))\s*:\s*(?<msg>.*)$", System.Text.RegularExpressions.RegexOptions.Compiled);
+    // Windows drive paths, UNC paths and POSIX paths: keep only the last component.
+    private static readonly System.Text.RegularExpressions.Regex PathLike =
+        new(@"(?:[A-Za-z]:[\\/]|\\\\|(?<![\w.])/(?=[\w.~-]+/))[^\s'""<>|]*[\\/](?<last>[^\s'\\""<>|/]*)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
+    /// The last Python exception line (e.g. "OSError: [Errno 24] Too many open files"), otherwise the last
+    /// meaningful stderr line; null when stderr has nothing useful. Paths are shortened to file names.
+    /// </summary>
+    public static string? LastMeaningfulError(IEnumerable<string> stderrLines)
+    {
+        string? lastException = null, lastOther = null;
+        foreach (var raw in stderrLines)
+        {
+            var line = (raw ?? "").Trim();
+            if (line.Length == 0 || line.StartsWith("@@PROGRESS|", StringComparison.Ordinal)) continue;
+            if (line.StartsWith("Traceback (most recent call last)", StringComparison.Ordinal)
+                || line.StartsWith("During handling of the above exception", StringComparison.Ordinal)
+                || line.StartsWith("The above exception was the direct cause", StringComparison.Ordinal)
+                || line.StartsWith("File \"", StringComparison.Ordinal)
+                || line.All(c => c is '^' or '~' or ' '))
+                continue;
+            if (ExceptionLine.IsMatch(line)) lastException = line;
+            else lastOther = line;
+        }
+        var chosen = lastException ?? lastOther;
+        if (chosen == null) return null;
+        chosen = ShortenPaths(chosen);
+        const int max = 200;
+        if (chosen.Length > max) chosen = chosen.Substring(0, max - 1) + "…";
+        return chosen;
+    }
+
+    /// <summary>Replaces directory paths with their final file or folder name.</summary>
+    public static string ShortenPaths(string text) =>
+        PathLike.Replace(text, m => m.Groups["last"].Value.Length > 0 ? m.Groups["last"].Value : "…");
 }

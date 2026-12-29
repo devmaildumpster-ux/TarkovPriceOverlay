@@ -215,6 +215,30 @@ def main():
 
     envs = {}
     disk_fps = collections.OrderedDict()
+    # One shared UnityPy environment for every scene/asset file. Each separate UnityPy.load() opens the
+    # file's external dependencies again and never closes them; maps whose scenes reference many
+    # sharedassets files (Ground Zero) then exceed the ~8192 open-file limit while saving textures
+    # ("OSError: [Errno 24] Too many open files"). Sharing the environment loads each dependency once.
+    shared_env = UnityPy.Environment()
+    shared_env.path = D
+    # Even inside one environment, UnityPy re-opens a dependency file every time another file lists it as an
+    # external (SerializedFile.load_dependencies calls load_file without checking), leaking the previous handle.
+    # Return the already loaded file instead, so each game file is opened at most once.
+    _unity_load_file = shared_env.load_file
+
+    def _load_file_once(file, *a, **kw):
+        if isinstance(file, str):
+            existing = shared_env.get_cab(file)
+            if existing is not None:
+                return existing
+        return _unity_load_file(file, *a, **kw)
+
+    shared_env.load_file = _load_file_once
+
+    def file_objects(sf):
+        """Objects that belong to this serialized file only (a shared environment also holds other files)."""
+        objs = getattr(sf, 'objects', {})
+        return list(objs.values()) if isinstance(objs, dict) else list(objs)
 
     def get_env(fname):
         if fname not in envs:
@@ -222,13 +246,12 @@ def main():
             if not os.path.exists(p):
                 envs[fname] = None
                 return None
-            env = UnityPy.load(p)
-            sf = list(env.files.values())[0]
+            sf = shared_env.load_file(p)
             if hasattr(sf, 'files') and not hasattr(sf, 'externals'):
                 sf = list(sf.files.values())[0]
             exts = [fname] + [os.path.basename(e.path) for e in sf.externals]
-            by_pid = {o.path_id: o for o in env.objects}
-            envs[fname] = (env, exts, by_pid)
+            by_pid = {o.path_id: o for o in file_objects(sf)}
+            envs[fname] = (sf, exts, by_pid)
         return envs[fname]
 
     def read_ress(resS_name, offset, size):
@@ -495,7 +518,8 @@ def main():
             if max(im.width, im.height) > max_dim:
                 im.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
             im.save(out_p)
-        arr = np.asarray(Image.open(out_p).convert('RGBA'), dtype=np.float32) / 255.0
+        with Image.open(out_p) as opened:
+            arr = np.asarray(opened.convert('RGBA'), dtype=np.float32) / 255.0
         avg = arr.reshape(-1, 4).mean(axis=0).tolist()
         if avg[0] > 0.85 and 0.42 < avg[1] < 0.58 and 0.42 < avg[2] < 0.58:
             tex_cache[key] = (None, [0.45, 0.45, 0.43, 1.0], 1.0, 1.0)
@@ -607,7 +631,7 @@ def main():
     ms_uvscale, ms_pertex = 233.3333, [1.0] * 12
     res17 = get_env('sharedassets17.assets')
     if res17:
-        for o in res17[0].objects:
+        for o in file_objects(res17[0]):
             if o.type.name == 'Material' and o.read_typetree().get('m_Name') == 'MicroSplat_HQ_summer':
                 sp = o.read_typetree().get('m_SavedProperties', {})
                 for kv in sp.get('m_Colors', []):
@@ -739,7 +763,8 @@ def main():
             if dr:
                 tp, _, _, _ = decode_texture(dr[0], dr[1], max_dim=1024)
                 if tp:
-                    layer_imgs[li] = np.asarray(Image.open(os.path.join(OUT, 'tex', tp)).convert('RGB'), dtype=np.float32) / 255.0
+                    with Image.open(os.path.join(OUT, 'tex', tp)) as opened:
+                        layer_imgs[li] = np.asarray(opened.convert('RGB'), dtype=np.float32) / 255.0
         any_grass = layer_imgs.get(0) if 0 in layer_imgs else (layer_imgs.get(8) if 8 in layer_imgs else next(iter(layer_imgs.values()), None))
         any_ground = layer_imgs.get(1, layer_imgs.get(3, any_grass))
         any_gravel = layer_imgs.get(7, layer_imgs.get(2, any_ground))
@@ -806,7 +831,7 @@ def main():
             continue
         env, exts, _ = res
         tfs = {}; go2tf = {}; gos = {}; mfs = {}; all_lod = set(); lod0 = set()
-        for o in env.objects:
+        for o in file_objects(env):
             tn = o.type.name
             if tn == 'Transform':
                 tt = o.read_typetree()
@@ -872,7 +897,7 @@ def main():
                 wc[p] = W
             return W
 
-        for o in env.objects:
+        for o in file_objects(env):
             tn = o.type.name
             if tn == 'MeshRenderer':
                 tt = o.read_typetree()

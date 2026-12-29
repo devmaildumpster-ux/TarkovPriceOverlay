@@ -258,4 +258,46 @@ public class MapGeneratorTests : IDisposable
         runner.ConfigureEnvironment(psi);
         Assert.Equal(Path.Combine(o.OutputFolder, "_tmp"), psi.Environment["TEMP"]);
     }
+
+    [Fact]
+    public void Errors_PickLastPythonExceptionAndTrimPaths()
+    {
+        var lines = new[]
+        {
+            "Traceback (most recent call last):",
+            @"  File ""C:\Tools\mapgen\extract_map.py"", line 497, in decode_texture",
+            "    im.save(out_p)",
+            @"OSError: [Errno 24] Too many open files: 'C:\Maps\cache\groundzero\tex\sharedassets476_assets_41.png'",
+        };
+        Assert.Equal("OSError: [Errno 24] Too many open files: 'sharedassets476_assets_41.png'", MapGeneratorErrors.LastMeaningfulError(lines));
+    }
+
+    [Fact]
+    public void Errors_UseLastChainedExceptionAndFallBackToLastLine()
+    {
+        var chained = new[]
+        {
+            "ValueError: first",
+            "",
+            "During handling of the above exception, another exception occurred:",
+            "",
+            "Traceback (most recent call last):",
+            @"  File ""/opt/gen/extract_map.py"", line 3, in main",
+            "RuntimeError: No BuildSettings scenes found for map 'x' in /games/EscapeFromTarkov_Data",
+        };
+        Assert.Equal("RuntimeError: No BuildSettings scenes found for map 'x' in EscapeFromTarkov_Data", MapGeneratorErrors.LastMeaningfulError(chained));
+        Assert.Equal("MemoryError", MapGeneratorErrors.LastMeaningfulError(new[] { "@@PROGRESS|save|1|3|saved 4 meshes", "MemoryError" }));
+        Assert.Equal("something odd happened", MapGeneratorErrors.LastMeaningfulError(new[] { "something odd happened", "   " }));
+        Assert.Null(MapGeneratorErrors.LastMeaningfulError(new[] { "Traceback (most recent call last):", "^^^^" }));
+        Assert.Equal("a.png -> a.png", MapGeneratorErrors.ShortenPaths(@"\\server\share\maps\a.png -> \\server\share\maps\b\a.png"));
+    }
+
+    [Fact]
+    public void FailureSummary_NamesFailedMapsAndReasons()
+    {
+        var states = new Dictionary<string, MapRunState> { ["customs"] = MapRunState.Done, ["groundzero"] = MapRunState.Failed, ["factory"] = MapRunState.Failed };
+        var errors = new Dictionary<string, string> { ["groundzero"] = "OSError: [Errno 24] Too many open files" };
+        var summary = MapGeneratorRunner.FailureSummary(new[] { "customs", "groundzero", "factory" }, states, errors);
+        Assert.Equal("Failed: Ground Zero: OSError: [Errno 24] Too many open files; Factory", summary);
+    }
 }
