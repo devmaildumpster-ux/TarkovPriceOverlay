@@ -1,15 +1,30 @@
-Tarkov Price Overlay 1.9.1-beta.3 BETA (applies over 1.0.0 – 1.9.1-beta.2, self-contained build)
+Tarkov Price Overlay 1.9.1-beta.4 BETA (applies over 1.0.0 – 1.9.1-beta.3, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.3.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.4.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.1.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.1-beta.4 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- The Labyrinth now has an escape helper for the start room. Choose where you started to see
+  the levers, valves and doors in the order you need to use them, with matching markers on the map.
+  Labyrinth puzzle positions from tarkov.dev.
+- Permanent markers show where keys can spawn in fixed locations on each map.
+- The large colored zone overlays have been removed from the Labyrinth view.
+- Regenerated indoor maps (Factory, Labs and The Labyrinth) are easier to read: walkable floors,
+  walls and doorways are clearer, and overhead objects and unused character models are removed.
+- Regenerated indoor and outdoor maps no longer show black streaks, dark rectangles or black blobs
+  caused by decals and shadow effects. Road markings such as crosswalks and lane lines remain.
+- Maps rendered with an older version will prompt you to re-generate them to get these visual fixes.
+  Existing maps still work until you redo them, so you can re-generate maps whenever you want.
+- Playable map border outlines from TarkovLootDesk, used with permission.
 
 NEW IN 1.9.1-beta.3 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
