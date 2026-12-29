@@ -79,6 +79,10 @@ public sealed class MapSettings
     public bool ShowSnipers { get; set; }
     /// <summary>1.6.3: every locked door / lock on the map with its key and nearby spawns (toolbar "Locks" toggle, no shortcut). Off until turned on.</summary>
     public bool ShowLocks { get; set; }
+    /// <summary>1.9.1: permanent markers for guaranteed single-item key and keycard spawns on every map. On by default.</summary>
+    public bool ShowStaticKeys { get; set; } = true;
+    /// <summary>1.9.1: Labyrinth start-room escape helper panel and highlighted puzzle markers. On by default.</summary>
+    public bool ShowLabyrinthHelper { get; set; } = true;
     public bool ShowAreaNames { get; set; } = true;
     /// <summary>1.1.0/1.1.1 per-quest "hide" list; folded into the 1.1.2 selection once and then emptied.</summary>
     public List<string> HiddenQuests { get; set; } = new();

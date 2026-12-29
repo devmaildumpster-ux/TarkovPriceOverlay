@@ -67,6 +67,7 @@ public sealed class MapFeature : IDisposable
     /// <summary>Raised on the UI thread after quest progress changed (argument: mode id).</summary>
     public event Action<string>? ProgressChanged;
     public event Action? FeedsChanged;
+    public event Action? SettingsUpdated;
 
     public MapFeature(AppServices app, Dispatcher ui)
     {
@@ -600,6 +601,7 @@ public sealed class MapFeature : IDisposable
         ConfigureCleaner(startup: false);
         UpdateExitReader();
         _compass?.SettingsChanged();
+        SettingsUpdated?.Invoke();
     }
 
     /// <summary>Star a quest objective as the primary FPS-compass target (kept until cleared).</summary>

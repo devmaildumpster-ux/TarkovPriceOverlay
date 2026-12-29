@@ -77,7 +77,9 @@ public sealed class MapSettingsPanel : StackPanel
         var autoSwitch = Check("Switch to the raid's map automatically", s.AutoSwitchMap);
         var ocr = Check("Experimental: read the exit list when I press O in raid", s.ReadExitListWithOcr, "Dims exits that aren't on the list.");
         ocr.ToolTip = "Takes a screenshot of the top-right of the game's screen about 0.7 s and 1.5 s after O, only while in raid, and reads it with the same OCR as the price cards.";
-        p.Children.Add(autoSwitch); p.Children.Add(ocr);
+        var staticKeys = Check("Show permanent markers for static key and keycard spawns", s.ShowStaticKeys, "Marks guaranteed single-item key/keycard spawns on every map regardless of Loot finder.");
+        var labHelper = Check("Show Labyrinth start-room escape helper", s.ShowLabyrinthHelper, "Detects your Labyrinth start room from your screenshot, shows its escape steps beside the map, and highlights its puzzle markers.");
+        p.Children.Add(autoSwitch); p.Children.Add(ocr); p.Children.Add(staticKeys); p.Children.Add(labHelper);
         // 1.2.1: map style
         var sat = Check("Default to the satellite map where available", s.PreferSatelliteMap);
         sat.ToolTip = "Satellite + vector: Customs, Woods, Shoreline, Interchange, Reserve, Factory, Ground Zero. Satellite only: The Lab, The Labyrinth, Icebreaker. Vector only: Streets of Tarkov, Lighthouse, Terminal.";
@@ -180,6 +182,7 @@ public sealed class MapSettingsPanel : StackPanel
             bool restart = newGame != s.EftInstallDir || newShots != s.ScreenshotsDir || watchLogs.IsChecked != s.WatchGameLogs || watchShots.IsChecked != s.WatchScreenshots;
             bool any = localChanged || restart || s.UpdateQuestsFromLogs != (questLogs.IsChecked == true) || s.CleanupMode != cleanupMode ||
                        s.AutoSwitchMap != (autoSwitch.IsChecked == true) || s.ReadExitListWithOcr != (ocr.IsChecked == true) ||
+                       s.ShowStaticKeys != (staticKeys.IsChecked == true) || s.ShowLabyrinthHelper != (labHelper.IsChecked == true) ||
                        s.ShowFpsCompass != (showCompass.IsChecked == true) || s.CompassLiveTracking != (liveTrack.IsChecked == true) ||
                        s.CompassAutoCalibrate != (autoCal.IsChecked == true) || s.CompassInvertMouse != (invert.IsChecked == true) || sensTouched ||
                        Math.Abs(s.CompassFadeSeconds - fade.Value) > 0.01;
@@ -188,6 +191,7 @@ public sealed class MapSettingsPanel : StackPanel
             s.WatchGameLogs = watchLogs.IsChecked == true; s.UpdateQuestsFromLogs = questLogs.IsChecked == true;
             s.WatchScreenshots = watchShots.IsChecked == true; s.CleanupMode = cleanupMode;
             s.AutoSwitchMap = autoSwitch.IsChecked == true; s.ReadExitListWithOcr = ocr.IsChecked == true;
+            s.ShowStaticKeys = staticKeys.IsChecked == true; s.ShowLabyrinthHelper = labHelper.IsChecked == true;
             s.ShowFpsCompass = showCompass.IsChecked == true; s.CompassLiveTracking = liveTrack.IsChecked == true;
             s.CompassAutoCalibrate = autoCal.IsChecked == true; s.CompassInvertMouse = invert.IsChecked == true;
             if (sensTouched) { s.CompassDegreesPerCount = SliderToSens(sens.Value); s.CompassMouseCalibrated = true; sensTouched = false; }
@@ -199,7 +203,7 @@ public sealed class MapSettingsPanel : StackPanel
             Services.Log.Write("settings: map settings applied" + (restart ? " (watchers restarted)" : ""));
         }
         ApplyNow = Apply;
-        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr, showCompass, liveTrack, autoCal, invert, preferLocal }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
+        foreach (var c in new[] { watchLogs, questLogs, watchShots, autoSwitch, ocr, staticKeys, labHelper, showCompass, liveTrack, autoCal, invert, preferLocal }) { c.Checked += (_, _) => Apply(); c.Unchecked += (_, _) => Apply(); }
         sens.ValueChanged += (_, _) => { if (loading) return; sensTouched = true; sensLabel.Text = SensText(SliderToSens(sens.Value), true); Apply(); };
         fade.ValueChanged += (_, _) => { fadeLabel.Text = $"Auto-fade: {fade.Value:0} s"; if (!loading) Apply(); };
         cleanup.SelectionChanged += (_, _) => Apply();

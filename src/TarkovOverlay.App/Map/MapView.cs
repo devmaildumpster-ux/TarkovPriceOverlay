@@ -8,6 +8,7 @@ using TarkovOverlay.Maps.Data;
 using TarkovOverlay.Maps.Definitions;
 using TarkovOverlay.Maps.Extracts;
 using TarkovOverlay.Maps.Geometry;
+using TarkovOverlay.Maps.Labyrinth;
 using TarkovOverlay.Maps.Loot;
 using TarkovOverlay.Maps.Squad;
 
@@ -21,6 +22,10 @@ public sealed record DocMarker(TarkovOverlay.Maps.Docs.DocSpawnSpot Spot, Color 
 public sealed record DangerMarker(TarkovOverlay.Maps.Danger.DangerSpot Spot, string Body, string? Floor);
 /// <summary>1.6.3: a locked door / lock from tarkov.dev with its prepared hover title and text.</summary>
 public sealed record LockMarker(TarkovOverlay.Maps.Data.LockSpot Lock, string Title, string Body, string? Floor);
+/// <summary>1.9.1: a permanent static key / keycard spawn marker.</summary>
+public sealed record StaticKeyMarker(StaticKeySpot Spot, string Title, string Body, string? Floor);
+/// <summary>1.9.1: a Labyrinth start-room puzzle marker (key, tool, locked door, burn door, switch, hazard).</summary>
+public sealed record LabyrinthPinMarker(LabyrinthMarker Marker, bool ActiveRoom, string Title, string Body, string? Floor);
 public sealed record PlayerMarker(Vec3 Position, double Yaw, DateTimeOffset At);
 
 /// <summary>
@@ -37,6 +42,8 @@ public sealed class MapView : FrameworkElement
     private IReadOnlyList<DocMarker> _docs = Array.Empty<DocMarker>();
     private IReadOnlyList<DangerMarker> _danger = Array.Empty<DangerMarker>();
     private IReadOnlyList<LockMarker> _locks = Array.Empty<LockMarker>();
+    private IReadOnlyList<StaticKeyMarker> _staticKeys = Array.Empty<StaticKeyMarker>();
+    private IReadOnlyList<LabyrinthPinMarker> _labyrinth = Array.Empty<LabyrinthPinMarker>();
     private PlayerMarker? _player;
     /// <summary>1.8.0: squadmates on this map (squad sharing).</summary>
     private IReadOnlyList<SquadMarker> _squad = Array.Empty<SquadMarker>();
@@ -157,6 +164,32 @@ public sealed class MapView : FrameworkElement
         InvalidateVisual();
     }
 
+    public void SetStaticKeys(IReadOnlyList<StaticKeyMarker> keys)
+    {
+        _staticKeys = keys ?? Array.Empty<StaticKeyMarker>();
+        if (_hover is StaticKeyMarker) { _hover = null; MarkerHovered?.Invoke(null, _mouse); }
+        InvalidateVisual();
+    }
+
+    public void SetLabyrinth(IReadOnlyList<LabyrinthPinMarker> pins)
+    {
+        _labyrinth = pins ?? Array.Empty<LabyrinthPinMarker>();
+        if (_hover is LabyrinthPinMarker) { _hover = null; MarkerHovered?.Invoke(null, _mouse); }
+        InvalidateVisual();
+    }
+
+    public static readonly Color StaticKeyColor = Color.FromRgb(0xF6, 0xC9, 0x45);
+    public static Color LabyrinthColor(LabyrinthMarkerKind k) => k switch
+    {
+        LabyrinthMarkerKind.KeySpawn => Color.FromRgb(0xF6, 0xC9, 0x45),
+        LabyrinthMarkerKind.ToolSpawn => Color.FromRgb(0x4E, 0xD8, 0xE6),
+        LabyrinthMarkerKind.LockedDoor => Color.FromRgb(0xF2, 0x99, 0x4A),
+        LabyrinthMarkerKind.BurnDoor => Color.FromRgb(0xFF, 0x6B, 0x3D),
+        LabyrinthMarkerKind.Switch => Color.FromRgb(0x74, 0xE3, 0x7A),
+        LabyrinthMarkerKind.Hazard => Color.FromRgb(0xE8, 0x4A, 0x4A),
+        _ => Colors.White,
+    };
+
     public static Color DangerColor(TarkovOverlay.Maps.Danger.DangerKind k) => k switch
     {
         TarkovOverlay.Maps.Danger.DangerKind.Boss => BossColor,
@@ -202,6 +235,8 @@ public sealed class MapView : FrameworkElement
         DocMarker d => ToScreen(d.Spot.Position),
         DangerMarker z => ToScreen(z.Spot.Position),
         LockMarker k => ToScreen(k.Lock.Position),
+        StaticKeyMarker sk => ToScreen(sk.Spot.Position),
+        LabyrinthPinMarker lp => ToScreen(lp.Marker.Position),
         PlayerMarker p => ToScreen(p.Position),
         SquadMarker q => ToScreen(q.Position),
         _ => null,
@@ -247,6 +282,10 @@ public sealed class MapView : FrameworkElement
             }
             case LockMarker k:
                 return new HoverTip(k.Title, k.Body, LockColor);
+            case StaticKeyMarker sk:
+                return new HoverTip(sk.Title, sk.Body, StaticKeyColor);
+            case LabyrinthPinMarker lp:
+                return new HoverTip(lp.Title, lp.Body, LabyrinthColor(lp.Marker.Kind));
             case PlayerMarker p:
                 return new HoverTip("You", FormattableString.Invariant($"From your last in-raid screenshot, {MapPanel.Ago(DateTimeOffset.Now - p.At)}\nPosition {p.Position.X:0.#}, {p.Position.Y:0.#}, {p.Position.Z:0.#} · facing {Facing(p.Yaw):0}° (map north = 0)\nPress PrtScn in raid to update."), PlayerColor);
             case SquadMarker q:
@@ -300,6 +339,26 @@ public sealed class MapView : FrameworkElement
         _oy = (ActualHeight - rect.Height * _scale) / 2 - rect.Y * _scale;
         _userMoved = true;
         InvalidateVisual();
+    }
+
+    /// <summary>1.9.1: Centers and zooms the view to frame a set of world positions (e.g. a detected Labyrinth start room).</summary>
+    public void FocusWorldPoints(IReadOnlyList<Vec3> points, double paddingPx = 48)
+    {
+        if (_def == null || points.Count == 0 || ActualWidth < 20 || ActualHeight < 20) return;
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity, maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+        foreach (var v in points)
+        {
+            var mp = _def.Projection.ToMap(v);
+            if (mp.X < minX) minX = mp.X; if (mp.X > maxX) maxX = mp.X;
+            if (mp.Y < minY) minY = mp.Y; if (mp.Y > maxY) maxY = mp.Y;
+        }
+        if (!double.IsFinite(minX)) return;
+        double spanX = Math.Max(maxX - minX, 1e-3), spanY = Math.Max(maxY - minY, 1e-3);
+        double availW = Math.Max(40, ActualWidth - paddingPx * 2), availH = Math.Max(40, ActualHeight - paddingPx * 2);
+        double targetScale = Math.Min(availW / spanX, availH / spanY);
+        double fitScale = ContentRect() is { } cr ? Math.Min(ActualWidth / cr.Width, ActualHeight / cr.Height) * 0.96 : targetScale;
+        targetScale = Math.Clamp(targetScale, Math.Max(MinScale(), fitScale * 1.15), Math.Min(MaxScale(), fitScale * 6.5));
+        CenterOn(new MapPoint((minX + maxX) / 2, (minY + maxY) / 2), targetScale);
     }
 
     /// <summary>Centres a zoom-0 point at the given scale (screen px per zoom-0 px).</summary>
@@ -439,6 +498,8 @@ public sealed class MapView : FrameworkElement
         foreach (var l in _loot) Try(l, ToScreen(l.Position));
         foreach (var d in _docs) Try(d, ToScreen(d.Spot.Position));
         foreach (var z in _danger) Try(z, ToScreen(z.Spot.Position));
+        foreach (var lp in _labyrinth) Try(lp, ToScreen(lp.Marker.Position));
+        foreach (var sk in _staticKeys) Try(sk, ToScreen(sk.Spot.Position));
         foreach (var k in _locks) Try(k, ToScreen(k.Lock.Position));
         foreach (var x in _extracts) Try(x, ToScreen(x.Position));
         return best;
@@ -532,6 +593,8 @@ public sealed class MapView : FrameworkElement
         foreach (var x in _extracts) DrawExtract(dc, x);
         foreach (var z in _danger) DrawDanger(dc, z);
         foreach (var k in _locks) DrawLock(dc, k);
+        foreach (var sk in _staticKeys) DrawStaticKey(dc, sk);
+        foreach (var lp in _labyrinth) DrawLabyrinthPin(dc, lp);
         foreach (var l in _loot) DrawLoot(dc, l);
         foreach (var d in _docs) DrawDoc(dc, d);
         foreach (var q in _quests) DrawQuest(dc, q);
@@ -985,6 +1048,144 @@ public sealed class MapView : FrameworkElement
         dc.DrawRectangle(Theme.Card, new Pen(Theme.CardEdge, 1), new Rect(x0, y0, w, hgt));
         dc.DrawText(tt, new Point(x0 + 8, y0 + 6));
         dc.DrawText(tb, new Point(x0 + 8, y0 + 8 + tt.Height));
+    }
+
+    private void DrawStaticKey(DrawingContext dc, StaticKeyMarker sk)
+    {
+        var s = ToScreen(sk.Spot.Position);
+        if (s.X < -60 || s.Y < -40 || s.X > ActualWidth + 60 || s.Y > ActualHeight + 40) return;
+        // Key glyph: ring on left + shaft & two teeth to the right, with a dark outline for legibility
+        var gold = B(StaticKeyColor);
+        var darkHalo = new Pen(B(Colors.Black, 215), 3.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        var keyPen = new Pen(gold, 1.9) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        var shaft = new StreamGeometry();
+        using (var ctx = shaft.Open())
+        {
+            ctx.BeginFigure(new Point(s.X - 1.5, s.Y), false, false);
+            ctx.LineTo(new Point(s.X + 7.5, s.Y), true, false);
+            ctx.BeginFigure(new Point(s.X + 4.5, s.Y), false, false);
+            ctx.LineTo(new Point(s.X + 4.5, s.Y + 3.2), true, false);
+            ctx.BeginFigure(new Point(s.X + 7.0, s.Y), false, false);
+            ctx.LineTo(new Point(s.X + 7.0, s.Y + 2.6), true, false);
+        }
+        shaft.Freeze();
+        dc.DrawEllipse(null, darkHalo, new Point(s.X - 4.5, s.Y), 3.4, 3.4);
+        dc.DrawGeometry(null, darkHalo, shaft);
+        dc.DrawEllipse(B(Color.FromRgb(0x18, 0x16, 0x12), 210), keyPen, new Point(s.X - 4.5, s.Y), 3.4, 3.4);
+        dc.DrawGeometry(null, keyPen, shaft);
+        if (NoText || !ShowLabels) return;
+        var ft = Text(sk.Spot.ShortName, 10, B(Color.FromRgb(0xFF, 0xEC, 0xA8)), bold: true);
+        var tp = new Point(s.X - ft.Width / 2, s.Y + 6.5);
+        if (Satellite) Pill(dc, ft, tp, 4, 0.5);
+        else dc.DrawGeometry(null, HaloPen, ft.BuildGeometry(tp));
+        dc.DrawText(ft, tp);
+    }
+
+    private void DrawLabyrinthPin(DrawingContext dc, LabyrinthPinMarker lp)
+    {
+        var m = lp.Marker;
+        var col = LabyrinthColor(m.Kind);
+        byte alpha = lp.ActiveRoom ? (byte)255 : (byte)70;
+        var s = ToScreen(m.Position);
+
+        // Hazard outline polygon
+        if (m.Kind == LabyrinthMarkerKind.Hazard && m.Outline is { Count: >= 3 })
+        {
+            var g = new StreamGeometry();
+            using (var ctx = g.Open())
+            {
+                ctx.BeginFigure(ToScreen(m.Outline[0]), true, true);
+                for (int i = 1; i < m.Outline.Count; i++) ctx.LineTo(ToScreen(m.Outline[i]), true, false);
+            }
+            g.Freeze();
+            dc.DrawGeometry(B(col, lp.ActiveRoom ? (byte)65 : (byte)22), new Pen(B(col, lp.ActiveRoom ? (byte)215 : (byte)70), 1.6), g);
+        }
+
+        if (s.X < -60 || s.Y < -40 || s.X > ActualWidth + 60 || s.Y > ActualHeight + 40) return;
+
+        var fill = B(col, alpha);
+        var edge = new Pen(B(Colors.Black, lp.ActiveRoom ? (byte)230 : (byte)85), 1.8) { LineJoin = PenLineJoin.Round };
+
+        switch (m.Kind)
+        {
+            case LabyrinthMarkerKind.KeySpawn:
+            {
+                // Gold diamond
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(s.X, s.Y - 8), true, true);
+                    ctx.LineTo(new Point(s.X + 7.5, s.Y), true, false);
+                    ctx.LineTo(new Point(s.X, s.Y + 8), true, false);
+                    ctx.LineTo(new Point(s.X - 7.5, s.Y), true, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(fill, edge, g);
+                break;
+            }
+            case LabyrinthMarkerKind.ToolSpawn:
+            {
+                // Cyan circle
+                dc.DrawEllipse(fill, edge, s, 7.2, 7.2);
+                break;
+            }
+            case LabyrinthMarkerKind.LockedDoor:
+            case LabyrinthMarkerKind.BurnDoor:
+            {
+                // Rounded square for doors
+                dc.DrawRoundedRectangle(fill, edge, new Rect(s.X - 7, s.Y - 7, 14, 14), 2.5, 2.5);
+                break;
+            }
+            case LabyrinthMarkerKind.Switch:
+            {
+                // Hexagon for buttons / levers / valve pipe
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    for (int i = 0; i < 6; i++)
+                    {
+                        double ang = Math.PI / 3 * i - Math.PI / 6;
+                        var pt = new Point(s.X + Math.Cos(ang) * 7.8, s.Y + Math.Sin(ang) * 7.8);
+                        if (i == 0) ctx.BeginFigure(pt, true, true);
+                        else ctx.LineTo(pt, true, false);
+                    }
+                }
+                g.Freeze();
+                dc.DrawGeometry(fill, edge, g);
+                break;
+            }
+            case LabyrinthMarkerKind.Hazard:
+            {
+                // Warning triangle
+                var g = new StreamGeometry();
+                using (var ctx = g.Open())
+                {
+                    ctx.BeginFigure(new Point(s.X, s.Y - 7.5), true, true);
+                    ctx.LineTo(new Point(s.X + 7.5, s.Y + 6), true, false);
+                    ctx.LineTo(new Point(s.X - 7.5, s.Y + 6), true, false);
+                }
+                g.Freeze();
+                dc.DrawGeometry(fill, edge, g);
+                break;
+            }
+        }
+
+        if (NoText || !lp.ActiveRoom) return;
+
+        // Step number inside the marker
+        if (m.StepNumber is { } stepNum)
+        {
+            var numFt = Text(stepNum.ToString(CultureInfo.InvariantCulture), 10, Brushes.Black, bold: true);
+            dc.DrawText(numFt, new Point(s.X - numFt.Width / 2, s.Y - numFt.Height / 2));
+        }
+
+        if (ShowLabels)
+        {
+            var ft = Text(m.Label, 10, B(Colors.White), bold: true);
+            var tp = new Point(s.X - ft.Width / 2, s.Y + 9);
+            Pill(dc, ft, tp, 4, 0.5);
+            dc.DrawText(ft, tp);
+        }
     }
 }
 

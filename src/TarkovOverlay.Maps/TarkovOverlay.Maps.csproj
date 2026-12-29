@@ -15,5 +15,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Definitions\maps.fallback.json" LogicalName="TarkovOverlay.Maps.maps.fallback.json" />
     <EmbeddedResource Include="Local\Borders\map-borders.json" LogicalName="TarkovOverlay.Maps.map-borders.json" />
+    <EmbeddedResource Include="Labyrinth\labyrinth-puzzles.json" LogicalName="TarkovOverlay.Maps.labyrinth-puzzles.json" />
+    <EmbeddedResource Include="Loot\static-key-overrides.json" LogicalName="TarkovOverlay.Maps.static-key-overrides.json" />
   </ItemGroup>
 </Project>

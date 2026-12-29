@@ -16,6 +16,7 @@ using TarkovOverlay.Maps.Geometry;
 using System.Windows.Media.Imaging;
 using TarkovOverlay.Core;
 using TarkovOverlay.Maps.Wiki;
+using TarkovOverlay.Maps.Labyrinth;
 using TarkovOverlay.Maps.Loot;
 using TarkovOverlay.Maps.Docs;
 
@@ -59,6 +60,14 @@ public sealed class MapPanel : DockPanel
     private readonly DocsMapService _docsSvc;
     private readonly CheckBox _docsCb;
     private readonly CheckBox _bossesCb, _snipersCb, _locksCb;
+    private readonly CheckBox _staticKeysCb, _labyrinthCb;
+    private readonly LabyrinthSession _labyrinth = new();
+    private readonly Border _labyrinthPanel;
+    private readonly TextBlock _labyrinthHeader = Ui.Text("Labyrinth Escape", 12, Theme.AccentLight, FontWeights.SemiBold, wrap: true);
+    private readonly ComboBox _labyrinthPicker = new() { MinWidth = 148, Margin = new Thickness(0, 4, 4, 4) };
+    private readonly StackPanel _labyrinthSteps = new() { Margin = new Thickness(0, 4, 0, 6) };
+    private readonly TextBlock _labyrinthNote = Ui.Text("", 10.5, Theme.Muted, wrap: true);
+    private bool _labyrinthSuppress;
     private readonly Dictionary<string, (DocSpawnSet Set, DateTime At, bool Complete)> _docSets = new();
     private static readonly TimeSpan DocsRetryAfter = TimeSpan.FromMinutes(5);
     private string? _docKeyInFlight;
@@ -162,6 +171,10 @@ public sealed class MapPanel : DockPanel
             "Show AI sniper scav spots on this map. Data: tarkov.dev.");
         _locksCb = Toggle("Locks", () => f.Settings.ShowLocks, v => f.Settings.ShowLocks = v,
             "Show every locked door / lock on this map. Hover one for its key (price, uses, quest key), floor, and the containers and loose spawns tarkov.dev places nearby. Data: tarkov.dev.");
+        _staticKeysCb = Toggle("Static key spawns", () => f.Settings.ShowStaticKeys, v => f.Settings.ShowStaticKeys = v,
+            "Permanent markers for guaranteed single-item key and keycard spawns on every map (independent of Loot finder). Data: tarkov.dev.");
+        _labyrinthCb = Toggle("Labyrinth helper", () => f.Settings.ShowLabyrinthHelper, v => { f.Settings.ShowLabyrinthHelper = v; RefreshLabyrinthPanel(); },
+            "Automatically detect your Labyrinth start room from your screenshot, show its escape steps beside the map, and highlight its keys, tools, doors, switches and hazards.");
         // 1.8.0: squad location sharing (pair / join / leave live in a small window; no hotkey)
         _squadBtn = EftChrome.IconButton(EftChrome.IconSquad, "Squad", (_, _) => SquadWindow.Open(f.Squad, Window.GetWindow(this)), "Squad location sharing: pair with a friend's invite, join, and see squadmates on the map");
         // 1.8.3: the layer toggles live in one "Layers" drop-down so the toolbar stays a single clean line.
@@ -176,6 +189,8 @@ public sealed class MapPanel : DockPanel
         layers.Children.Add(_bossesCb);
         layers.Children.Add(_snipersCb);
         layers.Children.Add(_locksCb);
+        layers.Children.Add(_staticKeysCb);
+        layers.Children.Add(_labyrinthCb);
         layers.Children.Add(Toggle("Me", () => f.Settings.ShowPlayer, v => f.Settings.ShowPlayer = v, "Your position from the last in-raid screenshot (PrtScn)"));
         foreach (var c in layers.Children.OfType<CheckBox>()) c.Margin = new Thickness(2, 4, 8, 4);
         var layersBtn = EftChrome.IconButton(EftChrome.IconLayers, "Layers ▾", (_, _) => { }, "Show or hide map layers: auto-follow, exits, quests, loot finder, docs, bosses, snipers, locks, your position");
@@ -319,6 +334,59 @@ public sealed class MapPanel : DockPanel
         SetDock(_questsBox, Dock.Bottom);
         Children.Add(_questsBox);
 
+        // 1.9.1: compact Labyrinth start-room escape side panel (docked right, shown only on Labyrinth when enabled)
+        _labyrinthPicker.Items.Add("Auto (detect from shot)");
+        foreach (var room in LabyrinthPuzzleCatalog.Default.Rooms) _labyrinthPicker.Items.Add(room.ShortTitle);
+        _labyrinthPicker.SelectedIndex = 0;
+        _labyrinthPicker.SelectionChanged += (_, _) =>
+        {
+            if (_labyrinthSuppress) return;
+            int idx = _labyrinthPicker.SelectedIndex;
+            int? chosen = idx > 0 && idx <= LabyrinthPuzzleCatalog.Default.Rooms.Count ? LabyrinthPuzzleCatalog.Default.Rooms[idx - 1].Chamber : null;
+            _labyrinth.SelectManual(chosen);
+            RefreshLabyrinthPanel();
+            RebuildMarkers();
+            if (chosen is { } ch) FocusLabyrinthRoom(ch);
+        };
+        var labPickerRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 4) };
+        labPickerRow.Children.Add(_labyrinthPicker);
+        labPickerRow.Children.Add(Ui.Button("Focus", (_, _) => { if (_labyrinth.ActiveChamber is { } ch) FocusLabyrinthRoom(ch); }, "Center and zoom the map on your start room"));
+        var labLegend = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+        void AddLabDot(string lbl, LabyrinthMarkerKind k)
+        {
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 8, 1) };
+            sp.Children.Add(new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = new SolidColorBrush(MapView.LabyrinthColor(k)), Margin = new Thickness(0, 0, 3, 0), VerticalAlignment = VerticalAlignment.Center });
+            sp.Children.Add(Ui.Text(lbl, 9.5, Theme.Muted));
+            labLegend.Children.Add(sp);
+        }
+        AddLabDot("Key", LabyrinthMarkerKind.KeySpawn);
+        AddLabDot("Tool", LabyrinthMarkerKind.ToolSpawn);
+        AddLabDot("Lock", LabyrinthMarkerKind.LockedDoor);
+        AddLabDot("Burn", LabyrinthMarkerKind.BurnDoor);
+        AddLabDot("Switch", LabyrinthMarkerKind.Switch);
+        AddLabDot("Hazard", LabyrinthMarkerKind.Hazard);
+        var labInner = new DockPanel();
+        var labTop = new StackPanel();
+        labTop.Children.Add(_labyrinthHeader);
+        labTop.Children.Add(labPickerRow);
+        labTop.Children.Add(_labyrinthNote);
+        SetDock(labTop, Dock.Top);
+        labInner.Children.Add(labTop);
+        var labFoot = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        labFoot.Children.Add(labLegend);
+        labFoot.Children.Add(Ui.Text(LabyrinthPuzzleCatalog.Default.Credit, 9.5, Theme.Dim, wrap: true));
+        SetDock(labFoot, Dock.Bottom);
+        labInner.Children.Add(labFoot);
+        labInner.Children.Add(new ScrollViewer { Content = _labyrinthSteps, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+        _labyrinthPanel = new Border
+        {
+            Child = labInner, Width = 248, Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8),
+            Background = Theme.Card, BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1),
+            Visibility = Visibility.Collapsed,
+        };
+        SetDock(_labyrinthPanel, Dock.Right);
+        Children.Add(_labyrinthPanel);
+
         _surface = new Grid { MinHeight = 120 };
         _surface.Children.Add(new Border { BorderBrush = Theme.CardEdge, BorderThickness = new Thickness(1), Child = _view });
         _overlay.HorizontalAlignment = HorizontalAlignment.Center;
@@ -369,6 +437,7 @@ public sealed class MapPanel : DockPanel
         f.Squad.Changed += RefreshSquad;
         f.ProgressChanged += _ => RebuildMarkers();
         f.FeedsChanged += () => { RefreshChoices(); RebuildMarkers(); };
+        f.SettingsUpdated += () => { _staticKeysCb.IsChecked = f.Settings.ShowStaticKeys; _labyrinthCb.IsChecked = f.Settings.ShowLabyrinthHelper; RefreshLabyrinthPanel(); RebuildMarkers(); };
         f.ExtractListChanged += RebuildMarkers;
         f.MapStyleChanged += () => { UpdateStyleButton(); if (_def != null) _ = LoadImageAsync(keepView: true); };
         UpdateStyleButton();
@@ -512,6 +581,8 @@ public sealed class MapPanel : DockPanel
     public async Task LoadMapAsync(string normalizedName)
     {
         _mapName = normalizedName;
+        _labyrinth.OnMapChanged(normalizedName);
+        RefreshLabyrinthPanel();
         _f.Settings.LastMap = normalizedName;
         _f.SaveSoon();
         RefreshChoices();
@@ -759,6 +830,8 @@ public sealed class MapPanel : DockPanel
         ApplyDocs();
         ApplyDanger();
         ApplyLocks();
+        var activeLab = ApplyLabyrinth();
+        ApplyStaticKeys(activeLab);
         UpdateStatus();
     }
 
@@ -770,6 +843,10 @@ public sealed class MapPanel : DockPanel
         if (!_f.Settings.ShowLocks || info == null || feed == null || _def == null)
         {
             _view.SetLocks(Array.Empty<LockMarker>());
+        _view.SetStaticKeys(Array.Empty<StaticKeyMarker>());
+        _view.SetLabyrinth(Array.Empty<LabyrinthPinMarker>());
+        _labyrinth.Reset();
+        RefreshLabyrinthPanel();
             _locksCb.Content = "Locks";
             return;
         }
@@ -835,6 +912,124 @@ public sealed class MapPanel : DockPanel
         _snipersCb.Content = snipers ? $"Snipers ({sn})" : "Snipers";
         _bossesCb.ToolTip = "Boss, raider and rogue spawn areas (tarkov.dev). No shortcut; toggle here." +
             (roaming.Count > 0 ? "\nNo fixed area on this map: " + string.Join(", ", roaming.Select(r => $"{r.Name} {TarkovOverlay.Maps.Danger.BossAreas.Percent(r.SpawnChance)}")) : "");
+    }
+
+
+    // ---------------- 1.9.1: Labyrinth start-room escape helper ----------------
+    private IReadOnlyList<LabyrinthMarker>? ApplyLabyrinth()
+    {
+        bool onLab = LabyrinthPuzzleCatalog.IsLabyrinth(_mapName);
+        if (!onLab || !_f.Settings.ShowLabyrinthHelper || _def == null)
+        {
+            _view.SetLabyrinth(Array.Empty<LabyrinthPinMarker>());
+            RefreshLabyrinthPanel();
+            return null;
+        }
+        var feed = _f.MapFeed;
+        var info = feed?.ByNormalizedName(_mapName) ?? feed?.ByNormalizedName(_def.Key);
+        var catalog = LabyrinthPuzzleCatalog.Default;
+        var all = catalog.ResolveMarkers(info);
+        int? active = _labyrinth.ActiveChamber;
+        var shown = active is { } ch ? catalog.MarkersForRoom(all, ch) : all;
+        var pins = shown.Select(m =>
+        {
+            var layer = AutoLayer.Match(_def, m.Position);
+            var floor = m.FloorTag ?? (layer != null && !string.Equals(layer.Name, AutoLayer.Main, StringComparison.OrdinalIgnoreCase) ? layer.Name : null);
+            var title = m.StepNumber is { } sn ? $"Step {sn}: {m.Label}" : m.Label;
+            var body = m.Detail + (floor != null ? $"\nFloor: {floor}" : "") +
+                FormattableString.Invariant($"\nChamber {m.Chamber} · height {m.Position.Y:0.#} m\n{catalog.Credit}");
+            return new LabyrinthPinMarker(m, active == null ? false : m.Chamber == active.Value, title, body, floor);
+        }).ToList();
+        _view.SetLabyrinth(pins);
+        RefreshLabyrinthPanel();
+        return active is { } ? shown : null;
+    }
+
+    private void FocusLabyrinthRoom(int chamber)
+    {
+        if (_def == null) return;
+        var feed = _f.MapFeed;
+        var info = feed?.ByNormalizedName(_mapName) ?? feed?.ByNormalizedName(_def.Key);
+        var catalog = LabyrinthPuzzleCatalog.Default;
+        var all = catalog.ResolveMarkers(info);
+        var pts = catalog.FocusPointsForRoom(chamber, all);
+        _view.FocusWorldPoints(pts);
+    }
+
+    private void RefreshLabyrinthPanel()
+    {
+        bool show = LabyrinthPuzzleCatalog.IsLabyrinth(_mapName) && _f.Settings.ShowLabyrinthHelper;
+        _labyrinthPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+
+        var room = _labyrinth.ActiveRoom;
+        _labyrinthSuppress = true;
+        try
+        {
+            _labyrinthPicker.SelectedIndex = room == null ? 0 : room.Chamber;
+        }
+        finally { _labyrinthSuppress = false; }
+
+        _labyrinthSteps.Children.Clear();
+        if (room == null)
+        {
+            _labyrinthHeader.Text = "Labyrinth Escape";
+            _labyrinthNote.Text = "Take a screenshot (PrtScn) in your start room to auto-detect your chamber, or pick it above.";
+            return;
+        }
+
+        _labyrinthHeader.Text = room.DisplayTitle;
+        _labyrinthNote.Text = _labyrinth.IsManual ? "Picked manually · tick off steps as you go." : "Auto-detected from your spawn · locked for this raid.";
+        foreach (var step in room.Steps)
+        {
+            var tb = new TextBlock
+            {
+                Text = $"{step.Number}. {step.Text}",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11,
+                Foreground = _labyrinth.IsStepCompleted(step.Id) ? Theme.Dim : Theme.Text,
+            };
+            var cb = new CheckBox
+            {
+                Content = tb,
+                IsChecked = _labyrinth.IsStepCompleted(step.Id),
+                Margin = new Thickness(0, 3, 0, 3),
+                VerticalContentAlignment = VerticalAlignment.Top,
+            };
+            var sid = step.Id;
+            cb.Checked += (_, _) => { _labyrinth.SetStepCompleted(sid, true); tb.Foreground = Theme.Dim; };
+            cb.Unchecked += (_, _) => { _labyrinth.SetStepCompleted(sid, false); tb.Foreground = Theme.Text; };
+            _labyrinthSteps.Children.Add(cb);
+        }
+    }
+
+    // ---------------- 1.9.1: Permanent static key spawns ----------------
+    private void ApplyStaticKeys(IReadOnlyList<LabyrinthMarker>? activeLabyrinthMarkers)
+    {
+        var feed = _f.MapFeed;
+        var info = _def == null ? null : feed?.ByNormalizedName(_mapName) ?? feed?.ByNormalizedName(_def.Key);
+        if (!_f.Settings.ShowStaticKeys || info == null || feed == null || _def == null)
+        {
+            _view.SetStaticKeys(Array.Empty<StaticKeyMarker>());
+            _staticKeysCb.Content = "Static key spawns";
+            return;
+        }
+        var items = _f.App.Catalog.Context?.Snapshot.Items ?? (IReadOnlyDictionary<string, TarkovOverlay.Core.Catalog.CatalogItem>)new Dictionary<string, TarkovOverlay.Core.Catalog.CatalogItem>();
+        var spots = StaticKeySpawns.Find(info, items, suppressActiveLabyrinthMarkers: activeLabyrinthMarkers);
+        var markers = spots.Select(sk =>
+        {
+            var layer = AutoLayer.Match(_def, sk.Position);
+            var floor = layer != null && !string.Equals(layer.Name, AutoLayer.Main, StringComparison.OrdinalIgnoreCase) ? layer.Name : null;
+            var lines = new List<string> { "Static key spawn (guaranteed spawn location)" };
+            if (!string.IsNullOrWhiteSpace(sk.Note)) lines.Add(sk.Note!);
+            var doors = KeyAccess.Doors(feed, sk.ItemId);
+            if (doors.Count > 0) lines.Add("Opens: " + string.Join(", ", doors));
+            lines.Add(FormattableString.Invariant($"{(floor != null ? "Floor: " + floor + " · " : "")}height {sk.Position.Y:0.#} m"));
+            lines.Add("Data: tarkov.dev");
+            return new StaticKeyMarker(sk, sk.Name, string.Join("\n", lines), floor);
+        }).ToList();
+        _view.SetStaticKeys(markers);
+        _staticKeysCb.Content = markers.Count > 0 ? $"Static key spawns ({markers.Count})" : "Static key spawns";
     }
 
     private void PinBulk(Func<ModeProgress, int> op, string message)
@@ -1000,7 +1195,18 @@ public sealed class MapPanel : DockPanel
         if (p == null && fix != null && note != null) LogPos(fix, note);
         LastPositionNote = note;
         _view.SetPlayer(p);
-        if (p != null) _view.RevealPlayer();
+        bool justDetectedLab = false;
+        if (p != null && _f.Settings.ShowLabyrinthHelper && LabyrinthPuzzleCatalog.IsLabyrinth(_mapName))
+        {
+            justDetectedLab = _labyrinth.OnPosition(_mapName, p.Position);
+            if (justDetectedLab)
+            {
+                RefreshLabyrinthPanel();
+                RebuildMarkers();
+                if (_f.Settings.AutoSwitchMap && _labyrinth.ActiveChamber is { } ch) FocusLabyrinthRoom(ch);
+            }
+        }
+        if (p != null && !justDetectedLab) _view.RevealPlayer();
         UpdateStatus();
     }
 
@@ -1077,6 +1283,7 @@ public sealed class MapPanel : DockPanel
     private void OnRaidChanged()
     {
         var r = _f.Raid;
+        if (_labyrinth.OnRaidKey(CurrentRaidKey())) RefreshLabyrinthPanel();
         if (_f.Settings.AutoSwitchMap && r.Map == null && r.UnknownLocation is { } unknown && r.Phase != RaidPhase.Menu
             && _follow.ShouldFollowRaid(CurrentRaidKey()))
         {

@@ -37,6 +37,9 @@ public sealed record BossSpawnInfo(
 /// <summary>1.6.3: an AI sniper scav spawn point.</summary>
 public sealed record SniperSpot(Vec3 Position, string? Zone, string? MobId = null);
 
+/// <summary>1.9.1: a map hazard volume (toxic pool, steam, fire, trap) from the feed's "hazards" list.</summary>
+public sealed record HazardSpot(Vec3 Position, IReadOnlyList<Vec3> Outline, double? Top, double? Bottom);
+
 public sealed record MapInfo(
     string Id, string Name, string NormalizedName, string? NameId, string? ScenePath,
     IReadOnlyList<ExtractInfo> Extracts, IReadOnlyList<TransitInfo> Transits, IReadOnlyList<SwitchInfo> Switches)
@@ -48,6 +51,8 @@ public sealed record MapInfo(
     public IReadOnlyList<BossSpawnInfo> Bosses { get; init; } = Array.Empty<BossSpawnInfo>();
     /// <summary>1.6.3: AI sniper scav spawn points.</summary>
     public IReadOnlyList<SniperSpot> Snipers { get; init; } = Array.Empty<SniperSpot>();
+    /// <summary>1.9.1: map hazard volumes (empty in caches written before 1.9.1).</summary>
+    public IReadOnlyList<HazardSpot> Hazards { get; init; } = Array.Empty<HazardSpot>();
     /// <summary>Game mode of the feed this map came from.</summary>
     public string? ModeId { get; init; }
 }
@@ -55,8 +60,8 @@ public sealed record MapInfo(
 /// <summary>Trimmed copy of json.tarkov.dev/{mode}/maps (+ maps_en) with extracts, transits, switches, and 1.5.0 loot (loose spawns, container types, locks).</summary>
 public sealed class MapFeed
 {
-    /// <summary>3 = 1.6.3: bosses, sniper spots, lock types and container names.</summary>
-    public const int CurrentSchema = 3;
+    /// <summary>4 = 1.9.1: map hazards (for Labyrinth start-room puzzles).</summary>
+    public const int CurrentSchema = 4;
     public int Schema { get; set; } = CurrentSchema;
     public string ModeId { get; set; } = "";
     public DateTimeOffset FetchedAt { get; set; }
@@ -141,8 +146,15 @@ public sealed class MapFeed
             }
             var bosses = ParseBosses(m, tr);
             var snipers = ParseSnipers(m, bosses);
+            var hazards = new List<HazardSpot>();
+            foreach (var h in J.Arr(m, "hazards"))
+            {
+                var pos = J.Vec(h, "position");
+                if (pos == null) continue;
+                hazards.Add(new HazardSpot(pos.Value, J.Outline(h), J.Num(h, "top"), J.Num(h, "bottom")));
+            }
             var nameKey = J.Str(m, "name");
-            feed.Maps.Add(new MapInfo(id, J.Tr(nameKey, tr, Pretty(nn)), nn, J.Str(m, "nameId"), J.Str(m, "scenePath"), extracts, transits, switches) { LootContainers = containers, LootLoose = loose, Locks = locks, Bosses = bosses, Snipers = snipers, ModeId = modeId });
+            feed.Maps.Add(new MapInfo(id, J.Tr(nameKey, tr, Pretty(nn)), nn, J.Str(m, "nameId"), J.Str(m, "scenePath"), extracts, transits, switches) { LootContainers = containers, LootLoose = loose, Locks = locks, Bosses = bosses, Snipers = snipers, Hazards = hazards, ModeId = modeId });
         }
         if (feed.Maps.Count == 0) throw new FormatException("maps feed contained no maps");
         if (J.Prop(data, "lootContainers") is { } lc)

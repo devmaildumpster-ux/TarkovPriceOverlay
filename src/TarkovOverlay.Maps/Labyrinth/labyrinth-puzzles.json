@@ -1,0 +1,680 @@
+{
+  "credit": "Labyrinth puzzle positions from tarkov.dev.",
+  "rooms": [
+    {
+      "chamber": 1,
+      "id": "chamber-1",
+      "name": "Toxic pool",
+      "zoneId": "b776e3ed-a02d-4141-8eba-35d4746547ca",
+      "spawn": {
+        "x": -37.4425621,
+        "y": 0.5400001,
+        "z": 73.79514
+      },
+      "steps": [
+        {
+          "number": 1,
+          "id": "c1-key",
+          "text": "Search the marked spots for Key 01 (watch the toxic pool along the floor).",
+          "markerTags": [
+            "key"
+          ]
+        },
+        {
+          "number": 2,
+          "id": "c1-door",
+          "text": "Unlock the Chamber 1 exit door with Key 01.",
+          "markerTags": [
+            "lock"
+          ]
+        },
+        {
+          "number": 3,
+          "id": "c1-btn",
+          "text": "Press the exit button right beside the door to open the way out.",
+          "markerTags": [
+            "switch"
+          ]
+        }
+      ],
+      "rules": {
+        "keyItemId": "679baa2c61f588ae2b062a24",
+        "keyLabel": "Key 01",
+        "keyStep": 1,
+        "lockKeyId": "679baa2c61f588ae2b062a24",
+        "lockLabel": "Locked door (Key 01)",
+        "lockStep": 2,
+        "switches": [
+          {
+            "id": "826f3ecfc95273700aec28b1a61eaa470a6ebc90",
+            "nameContains": "Interactive_button_13",
+            "kind": "Switch",
+            "label": "Exit button",
+            "detail": "Press after unlocking the door to open Chamber 1.",
+            "step": 3,
+            "fallbackPosition": {
+              "x": -31.7254715,
+              "y": 2.08068,
+              "z": 58.2143
+            }
+          }
+        ],
+        "hazardLabel": "Toxic pool",
+        "hazardDetail": "Toxic floor hazard — stay out of the pool while searching.",
+        "fallbackHazards": [
+          {
+            "position": {
+              "x": -38.46725,
+              "y": -0.315859318,
+              "z": 51.03258
+            },
+            "outline": [
+              {
+                "x": -40.71725,
+                "y": -0.315859318,
+                "z": 49.5125847
+              },
+              {
+                "x": -36.21725,
+                "y": -0.315859318,
+                "z": 49.5125847
+              },
+              {
+                "x": -36.21725,
+                "y": -0.315859318,
+                "z": 52.552578
+              },
+              {
+                "x": -40.71725,
+                "y": -0.315859318,
+                "z": 52.5525856
+              }
+            ]
+          },
+          {
+            "position": {
+              "x": -38.46725,
+              "y": -0.315856934,
+              "z": 55.59258
+            },
+            "outline": [
+              {
+                "x": -40.71725,
+                "y": -0.315856934,
+                "z": 52.59258
+              },
+              {
+                "x": -36.21725,
+                "y": -0.315856934,
+                "z": 52.59258
+              },
+              {
+                "x": -36.21725,
+                "y": -0.315856934,
+                "z": 58.59258
+              },
+              {
+                "x": -40.71725,
+                "y": -0.315856934,
+                "z": 58.59258
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "chamber": 2,
+      "id": "chamber-2",
+      "name": "Steam hazard",
+      "zoneId": "57254982-c470-440d-911a-e8854f42398a",
+      "spawn": {
+        "x": 5.97543669,
+        "y": 0.567000031,
+        "z": -33.4708557
+      },
+      "steps": [
+        {
+          "number": 1,
+          "id": "c2-wheel",
+          "text": "Climb upstairs and grab the Valve handwheel from one of the upper spots (↑).",
+          "markerTags": [
+            "tool"
+          ]
+        },
+        {
+          "number": 2,
+          "id": "c2-valve",
+          "text": "Attach and turn the handwheel on the steam valve pipe to shut off the steam.",
+          "markerTags": [
+            "switch"
+          ]
+        },
+        {
+          "number": 3,
+          "id": "c2-key",
+          "text": "Pick up Key 02 from the marked floor spots in the room.",
+          "markerTags": [
+            "key"
+          ]
+        },
+        {
+          "number": 4,
+          "id": "c2-door",
+          "text": "Unlock the Chamber 2 exit door with Key 02.",
+          "markerTags": [
+            "lock"
+          ]
+        }
+      ],
+      "rules": {
+        "toolItemId": "678fa929819ddc4c350c0317",
+        "toolLabel": "Valve handwheel",
+        "toolStep": 1,
+        "toolUpstairsY": 3,
+        "keyItemId": "679baa4f59b8961f370dd683",
+        "keyLabel": "Key 02",
+        "keyStep": 3,
+        "lockKeyId": "679baa4f59b8961f370dd683",
+        "lockLabel": "Locked door (Key 02)",
+        "lockStep": 4,
+        "switches": [
+          {
+            "id": "0f6a9ab8c77afe7609feaec4e2053c9e709a632f",
+            "nameContains": "Valve_PlaceHolder",
+            "kind": "Switch",
+            "label": "Steam valve pipe",
+            "detail": "Install the Valve handwheel here to stop the steam hazard.",
+            "step": 2,
+            "fallbackPosition": {
+              "x": 2.659,
+              "y": 2.109861,
+              "z": -31.705
+            }
+          }
+        ],
+        "hazardLabel": "Steam jet",
+        "hazardDetail": "Live steam hazard — shut it off at the valve pipe before crossing.",
+        "fallbackHazards": [
+          {
+            "position": {
+              "x": -5.461,
+              "y": 1.86186087,
+              "z": -31.705
+            },
+            "outline": [
+              {
+                "x": -8.460215,
+                "y": 1.86186087,
+                "z": -32.5436058
+              },
+              {
+                "x": -2.46178484,
+                "y": 1.86186087,
+                "z": -32.5436058
+              },
+              {
+                "x": -2.46178484,
+                "y": 1.86186087,
+                "z": -30.866394
+              },
+              {
+                "x": -8.460215,
+                "y": 1.86186087,
+                "z": -30.866394
+              }
+            ]
+          },
+          {
+            "position": {
+              "x": -5.86,
+              "y": 1.86186087,
+              "z": -31.705
+            },
+            "outline": [
+              {
+                "x": -6.88399458,
+                "y": 1.86186087,
+                "z": -32.5436058
+              },
+              {
+                "x": -4.83600569,
+                "y": 1.86186087,
+                "z": -32.5436058
+              },
+              {
+                "x": -4.83600569,
+                "y": 1.86186087,
+                "z": -30.866394
+              },
+              {
+                "x": -6.88399458,
+                "y": 1.86186087,
+                "z": -30.866394
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "chamber": 3,
+      "id": "chamber-3",
+      "name": "Fire hazard",
+      "zoneId": "867576c4-1152-48ad-80bf-a802d7318379",
+      "spawn": {
+        "x": -50.2755623,
+        "y": 0.594000041,
+        "z": -15.8988571
+      },
+      "steps": [
+        {
+          "number": 1,
+          "id": "c3-btn",
+          "text": "Press the fire-suppression button to clear the flames blocking the room.",
+          "markerTags": [
+            "switch"
+          ]
+        },
+        {
+          "number": 2,
+          "id": "c3-torch",
+          "text": "Grab the BBQ-S43 gas torch from one of the marked Chamber 3 spots.",
+          "markerTags": [
+            "tool"
+          ]
+        },
+        {
+          "number": 3,
+          "id": "c3-burn",
+          "text": "Use the gas torch on the sealed burn door to open the side room.",
+          "markerTags": [
+            "burn"
+          ]
+        },
+        {
+          "number": 4,
+          "id": "c3-key",
+          "text": "Find Key 03 at one of the marked spots, then unlock the Chamber 3 exit door.",
+          "markerTags": [
+            "key",
+            "lock"
+          ]
+        }
+      ],
+      "rules": {
+        "toolItemId": "67ab3d4b83869afd170fdd3f",
+        "toolLabel": "BBQ-S43 gas torch",
+        "toolStep": 2,
+        "toolExplicitRegion": {
+          "minX": -65,
+          "maxX": -15,
+          "minZ": -35,
+          "maxZ": 5
+        },
+        "toolExplicitSpots": [
+          {
+            "x": -29.258,
+            "y": 0.448,
+            "z": -20.054
+          },
+          {
+            "x": -35.041,
+            "y": 0.608,
+            "z": -18.011
+          },
+          {
+            "x": -36.87,
+            "y": 0.687,
+            "z": -16.721
+          },
+          {
+            "x": -41.419,
+            "y": 0.493,
+            "z": -18.222
+          },
+          {
+            "x": -27.836,
+            "y": 1.177,
+            "z": -15.215
+          }
+        ],
+        "keyItemId": "679baa5a59b8961f370dd685",
+        "keyLabel": "Key 03",
+        "keyStep": 4,
+        "lockKeyId": "679baa5a59b8961f370dd685",
+        "lockLabel": "Locked door (Key 03)",
+        "lockStep": 4,
+        "switches": [
+          {
+            "id": "8f955feb9400b5a67957b76d5c853b5431517b0d",
+            "nameContains": "Interactive_button_12",
+            "kind": "Switch",
+            "label": "Fire button",
+            "detail": "Press to shut down the burner flames.",
+            "step": 1,
+            "fallbackPosition": {
+              "x": -43.587,
+              "y": 1.56588888,
+              "z": -10.9208889
+            }
+          },
+          {
+            "id": "a8cb8a737ec186cd836b43128170e854b8bab750",
+            "nameContains": "000033_Gaz_cutter",
+            "kind": "BurnDoor",
+            "label": "Burn door",
+            "detail": "Cut open with the BBQ-S43 gas torch.",
+            "step": 3,
+            "fallbackPosition": {
+              "x": -49.34948,
+              "y": 1.70373631,
+              "z": -11.756073
+            }
+          }
+        ],
+        "hazardLabel": "Fire burner",
+        "hazardDetail": "Flame hazard — turn it off with the fire button before walking through.",
+        "fallbackHazards": [
+          {
+            "position": {
+              "x": -42.104,
+              "y": 1.476,
+              "z": -13.391
+            },
+            "outline": [
+              {
+                "x": -42.604,
+                "y": 1.476,
+                "z": -14.8209
+              },
+              {
+                "x": -41.604,
+                "y": 1.476,
+                "z": -14.8209
+              },
+              {
+                "x": -41.604,
+                "y": 1.476,
+                "z": -11.9611
+              },
+              {
+                "x": -42.604,
+                "y": 1.476,
+                "z": -11.9611
+              }
+            ]
+          },
+          {
+            "position": {
+              "x": -39.11657,
+              "y": 1.97947586,
+              "z": -13.391
+            },
+            "outline": [
+              {
+                "x": -40.45852,
+                "y": 1.97947586,
+                "z": -14.8209
+              },
+              {
+                "x": -37.7746239,
+                "y": 1.97947586,
+                "z": -14.8209
+              },
+              {
+                "x": -37.7746239,
+                "y": 1.97947586,
+                "z": -11.9611
+              },
+              {
+                "x": -40.45852,
+                "y": 1.97947586,
+                "z": -11.9611
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "chamber": 4,
+      "id": "chamber-4",
+      "name": "Shotgun trap",
+      "zoneId": "503cf951-8e80-4ca0-aa2d-993f71a6a4a6",
+      "spawn": {
+        "x": 23.366436,
+        "y": 0.0740000457,
+        "z": 51.8831444
+      },
+      "steps": [
+        {
+          "number": 1,
+          "id": "c4-crawl",
+          "text": "Go prone and crawl through the low hole to bypass the shotgun tripwire.",
+          "markerTags": [
+            "crawl"
+          ],
+          "hasPlaceholderMarker": true
+        },
+        {
+          "number": 2,
+          "id": "c4-switch",
+          "text": "Flip the trap switch inside to disarm the shotgun trap.",
+          "markerTags": [
+            "switch"
+          ]
+        },
+        {
+          "number": 3,
+          "id": "c4-key",
+          "text": "Search the marked spots for Key 04.",
+          "markerTags": [
+            "key"
+          ]
+        },
+        {
+          "number": 4,
+          "id": "c4-door",
+          "text": "Unlock the Chamber 4 exit door with Key 04.",
+          "markerTags": [
+            "lock"
+          ]
+        }
+      ],
+      "rules": {
+        "keyItemId": "679baa9091966fe40408f149",
+        "keyLabel": "Key 04",
+        "keyStep": 3,
+        "lockKeyId": "679baa9091966fe40408f149",
+        "lockLabel": "Locked door (Key 04)",
+        "lockStep": 4,
+        "switches": [
+          {
+            "id": "bcfc84e5f79404bd840676050525ec5e44cfbb76",
+            "nameContains": "disable_traps_01",
+            "kind": "Switch",
+            "label": "Trap switch",
+            "detail": "Flip to disable the shotgun trap.",
+            "step": 2,
+            "fallbackPosition": {
+              "x": 25.4025669,
+              "y": 1.37,
+              "z": 59.453
+            }
+          }
+        ],
+        "placeholders": [
+          {
+            "id": "c4-crawl-hole",
+            "label": "Crawl hole",
+            "step": 1,
+            "position": null,
+            "placeholder": true,
+            "note": "Placeholder: tarkov.dev does not list the Chamber 4 crawl hole position. Fill in { x, y, z } from an in-raid screenshot."
+          }
+        ],
+        "hazardLabel": "Shotgun trap",
+        "hazardDetail": "Lethal shotgun trap — crawl past it and flip the trap switch first.",
+        "fallbackHazards": [
+          {
+            "position": {
+              "x": 28.8755,
+              "y": -0.48149997,
+              "z": 40.758
+            },
+            "outline": [
+              {
+                "x": 26.95477,
+                "y": -0.48149997,
+                "z": 40.0327034
+              },
+              {
+                "x": 30.6839333,
+                "y": -0.48149997,
+                "z": 39.78598
+              },
+              {
+                "x": 30.7962265,
+                "y": -0.48149997,
+                "z": 41.48329
+              },
+              {
+                "x": 27.0670662,
+                "y": -0.48149997,
+                "z": 41.73002
+              }
+            ]
+          },
+          {
+            "position": {
+              "x": 28.9215,
+              "y": 0.3685,
+              "z": 40.737
+            },
+            "outline": [
+              {
+                "x": 28.0839863,
+                "y": 0.3685,
+                "z": 39.4346046
+              },
+              {
+                "x": 29.5801277,
+                "y": 0.3685,
+                "z": 39.3356171
+              },
+              {
+                "x": 29.7590122,
+                "y": 0.3685,
+                "z": 42.03939
+              },
+              {
+                "x": 28.26287,
+                "y": 0.3685,
+                "z": 42.13838
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "chamber": 5,
+      "id": "chamber-5",
+      "name": "Toxic puddle",
+      "zoneId": "adee9078-b5a3-4f9e-b384-e984cbea15fc",
+      "spawn": {
+        "x": 42.8534355,
+        "y": -0.133999944,
+        "z": 31.4581432
+      },
+      "steps": [
+        {
+          "number": 1,
+          "id": "c5-torch",
+          "text": "Find the BBQ-S43 gas torch at one of the marked Chamber 5 spots (north alcove).",
+          "markerTags": [
+            "tool"
+          ]
+        },
+        {
+          "number": 2,
+          "id": "c5-burn",
+          "text": "Use the gas torch on the burn door to reach the exit corridor.",
+          "markerTags": [
+            "burn"
+          ]
+        },
+        {
+          "number": 3,
+          "id": "c5-lever",
+          "text": "Pull the trap/drawbridge lever to clear the path and exit Chamber 5.",
+          "markerTags": [
+            "switch"
+          ]
+        }
+      ],
+      "rules": {
+        "toolItemId": "67ab3d4b83869afd170fdd3f",
+        "toolLabel": "BBQ-S43 gas torch",
+        "toolStep": 1,
+        "toolExplicitRegion": {
+          "minX": 26,
+          "maxX": 46,
+          "minZ": 40,
+          "maxZ": 62
+        },
+        "toolExplicitSpots": [
+          {
+            "x": 37.238007,
+            "y": -0.537,
+            "z": 45.231007
+          },
+          {
+            "x": 33.862106,
+            "y": -0.435,
+            "z": 55.944912
+          },
+          {
+            "x": 38.041008,
+            "y": -0.493,
+            "z": 48.32401
+          },
+          {
+            "x": 31.257957,
+            "y": -0.484,
+            "z": 47.797006
+          }
+        ],
+        "switches": [
+          {
+            "id": "6bfdec06869b8a511144243c319bbe63d18cb888",
+            "nameContains": "00006_Gaz_cutter",
+            "kind": "BurnDoor",
+            "label": "Burn door",
+            "detail": "Cut open with the BBQ-S43 gas torch.",
+            "step": 2,
+            "fallbackPosition": {
+              "x": 40.1832,
+              "y": 0.298618853,
+              "z": 19.1903
+            }
+          },
+          {
+            "id": "a0296ed1d29971b48190ab776b8940c57a56d4cd",
+            "nameContains": "disable_traps_04",
+            "kind": "Switch",
+            "label": "Trap / bridge lever",
+            "detail": "Pull to disarm the trap / lower the path out of Chamber 5.",
+            "step": 3,
+            "fallbackPosition": {
+              "x": 46.42,
+              "y": 1.031,
+              "z": 11.084
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
