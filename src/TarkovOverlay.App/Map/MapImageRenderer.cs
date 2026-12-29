@@ -22,6 +22,10 @@ public sealed record MapImage(BitmapSource Bitmap, MapRect Placement, string Sou
     public LocalTileSource? Tiles { get; init; }
     /// <summary>Map units per registration pixel (local maps), for tile placement.</summary>
     public double Unit { get; init; } = 1;
+    /// <summary>Clockwise display rotation (0, 90, 180, or 270 degrees) for local maps.</summary>
+    public int DisplayRotationCw { get; init; }
+    /// <summary>Unrotated placement in native map space (local maps when <see cref="DisplayRotationCw"/> is non-zero).</summary>
+    public MapRect? NativePlacement { get; init; }
 }
 
 /// <summary>

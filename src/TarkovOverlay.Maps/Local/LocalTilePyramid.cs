@@ -51,6 +51,8 @@ public sealed class LocalTilePyramid
     public required int RegistrationWidth { get; init; }
     public required int RegistrationHeight { get; init; }
     public required IReadOnlyDictionary<string, LocalTileLayer> Layers { get; init; }
+    /// <summary>Generator render_version from the manifest (0 for older manifests without one).</summary>
+    public int RenderVersion { get; init; }
 
     public LocalTileLayer? Layer(string id) => Layers.TryGetValue(id, out var l) ? l : null;
 
@@ -189,8 +191,10 @@ public sealed class LocalTilePyramid
             layers[id] = new LocalTileLayer { Id = id, Transparent = transparent, Ext = ext, Overview = lov, PixelRect = prect, Levels = levels };
         }
         if (!layers.ContainsKey("surface")) throw new FormatException("tiles manifest has no surface layer");
+        int renderVersion = r.TryGetProperty("render_version", out var rv) && rv.ValueKind == JsonValueKind.Number && rv.TryGetInt32(out var rvi) ? rvi : 0;
         return new LocalTilePyramid
         {
+            RenderVersion = renderVersion,
             Directory = dir, TileSize = tile, OverviewFile = Path.Combine(dir, ovFile), OverviewWidth = ovW, OverviewHeight = ovH,
             RegistrationWidth = regW, RegistrationHeight = regH, Layers = layers,
         };
@@ -249,6 +253,23 @@ public static class TileViewportMath
         double x0 = (0 - ox) / scale / unit, y0 = (0 - oy) / scale / unit;
         double x1 = (viewW - ox) / scale / unit, y1 = (viewH - oy) / scale / unit;
         return new MapRect(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// <summary>Visible part of the native registration image when the map is displayed rotated clockwise by <paramref name="displayRotationCw"/>.</summary>
+    public static MapRect VisibleRegistrationRect(double viewW, double viewH, double scale, double ox, double oy, double unit,
+        int displayRotationCw, int regWidth, int regHeight)
+    {
+        var display = VisibleRegistrationRect(viewW, viewH, scale, ox, oy, unit);
+        int rot = LocalMapRegistration.NormalizeQuarterTurn(displayRotationCw);
+        if (rot == 0) return display;
+        double dx0 = display.X, dy0 = display.Y, dx1 = display.Right, dy1 = display.Bottom;
+        return rot switch
+        {
+            90 => new MapRect(dy0, regHeight - dx1, dy1 - dy0, dx1 - dx0),
+            180 => new MapRect(regWidth - dx1, regHeight - dy1, dx1 - dx0, dy1 - dy0),
+            270 => new MapRect(regWidth - dy1, dx0, dy1 - dy0, dx1 - dx0),
+            _ => display,
+        };
     }
 
     /// <summary>Tiles of <paramref name="level"/> that intersect the visible registration rectangle, plus a margin of tiles.</summary>

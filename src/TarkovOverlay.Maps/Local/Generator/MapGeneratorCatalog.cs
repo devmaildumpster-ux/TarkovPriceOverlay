@@ -120,6 +120,54 @@ public static class MapGeneratorCatalog
         _ => "Not generated",
     };
 
+    /// <summary>Current render_map.py manifest render_version (2: indoor ground-floor cutaway, roof/pipe cleanup).</summary>
+    public const int CurrentRenderVersion = 2;
+
+    /// <summary>
+    /// Reads render_version from a generated map's manifest (0 for older renders without the field, null if not generated).
+    /// </summary>
+    public static int? RenderVersion(string? outputRoot, string map)
+    {
+        if (string.IsNullOrWhiteSpace(outputRoot)) return null;
+        string root;
+        try { root = LocalMapDiscovery.NormalizePath(outputRoot); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return null; }
+        int? best = null;
+        try
+        {
+            foreach (var dir in MapDirectories(root, map))
+            {
+                var tilesFile = Path.Combine(dir, $"{map}_tiles.json");
+                var layersFile = Path.Combine(dir, $"{map}_topdown_layers.json");
+                var regFile = Path.Combine(dir, $"{map}_topdown_8192_registration.json");
+                if (!File.Exists(tilesFile) && !File.Exists(regFile)) continue;
+                int ver = 0;
+                foreach (var f in new[] { tilesFile, layersFile })
+                {
+                    if (!File.Exists(f)) continue;
+                    try
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(LocalMapDiscovery.ReadJson(f));
+                        if (doc.RootElement.TryGetProperty("render_version", out var rv) &&
+                            rv.ValueKind == System.Text.Json.JsonValueKind.Number && rv.TryGetInt32(out var v))
+                            ver = Math.Max(ver, v);
+                    }
+                    catch (Exception ex) when (LocalMapDiscovery.IsFileError(ex)) { }
+                }
+                best = best == null ? ver : Math.Max(best.Value, ver);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        return best;
+    }
+
+    /// <summary>
+    /// True when an existing generated map was built by an older generator version and has visual improvements
+    /// (such as removing baked-in out-of-bounds geometry on indoor maps) that only re-generating can apply.
+    /// </summary>
+    public static bool NeedsRegenerateHint(string? outputRoot, string map) =>
+        LocalMapDiscovery.IsIndoorMap(map) && RenderVersion(outputRoot, map) is int v && v < CurrentRenderVersion;
+
     public sealed record OutputDrive(string Root, long FreeSpace);
 
     /// <summary>

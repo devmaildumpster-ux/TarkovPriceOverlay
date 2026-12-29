@@ -31,6 +31,8 @@ public sealed class MapDefinition
     public string? AuthorLink { get; init; }
     /// <summary>A map rendered locally on this PC; null for the standard tarkov.dev drawing.</summary>
     public Local.LocalMap? Local { get; init; }
+    /// <summary>Clockwise display rotation (0, 90, 180, or 270 degrees) applied to local map images to match tarkov.dev.</summary>
+    public int LocalDisplayRotationCw { get; init; }
 
     /// <summary>Credit line as tarkov.dev shows it.</summary>
     public string Attribution => string.IsNullOrWhiteSpace(Author) || Author.Equals("Tarkov.dev", StringComparison.OrdinalIgnoreCase)

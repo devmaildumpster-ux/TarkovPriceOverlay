@@ -446,15 +446,27 @@ public sealed class MapView : FrameworkElement
 
     // ---------------- drawing ----------------
     /// <summary>Draws detail tiles; tile rectangles are in registration pixels, map space is registration pixels × unit.</summary>
-    private void DrawTiles(DrawingContext dc, IReadOnlyList<DetailTile> tiles, double unit)
+    private void DrawTiles(DrawingContext dc, IReadOnlyList<DetailTile> tiles, double unit, bool nativeSpace = false)
     {
         if (!(unit > 0)) return;
         foreach (var t in tiles)
         {
             var r = t.RegistrationRect;
-            dc.DrawImage(t.Bitmap, new Rect(r.X * unit * _scale + _ox, r.Y * unit * _scale + _oy, r.Width * unit * _scale, r.Height * unit * _scale));
+            var rect = nativeSpace
+                ? new Rect(r.X * unit, r.Y * unit, r.Width * unit, r.Height * unit)
+                : new Rect(r.X * unit * _scale + _ox, r.Y * unit * _scale + _oy, r.Width * unit * _scale, r.Height * unit * _scale);
+            dc.DrawImage(t.Bitmap, rect);
         }
     }
+
+    /// <summary>Affine matrix mapping native local-map space to screen space for a clockwise quarter-turn rotation.</summary>
+    private Matrix NativeToScreenMatrix(int rotCw, double nativeW, double nativeH) => rotCw switch
+    {
+        90 => new Matrix(0, _scale, -_scale, 0, nativeH * _scale + _ox, _oy),
+        180 => new Matrix(-_scale, 0, 0, -_scale, nativeW * _scale + _ox, nativeH * _scale + _oy),
+        270 => new Matrix(0, -_scale, _scale, 0, _ox, nativeW * _scale + _oy),
+        _ => new Matrix(_scale, 0, 0, _scale, _ox, _oy),
+    };
 
     private double Dip => VisualTreeHelper.GetDpi(this).PixelsPerDip;
     private static readonly Typeface Face = new(Theme.Font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -478,24 +490,41 @@ public sealed class MapView : FrameworkElement
         if (_def == null) return;
         if (_image != null)
         {
-            var p = _image.Placement;
-            var surfaceRect = new Rect(p.X * _scale + _ox, p.Y * _scale + _oy, p.Width * _scale, p.Height * _scale);
-            dc.DrawImage(_image.Bitmap, surfaceRect);
-            // Tiled local maps: the overview above is always drawn; sharp 512 px detail tiles for the visible area go on top.
-            // GetTiles only schedules background decoding of missing tiles (never blocks); TilesReady redraws when they arrive.
             IReadOnlyList<DetailTile> surfaceTiles = Array.Empty<DetailTile>(), floorTiles = Array.Empty<DetailTile>();
             var tiles = _image.Tiles;
             if (tiles != null && ActualWidth > 0 && ActualHeight > 0)
                 tiles.GetTiles(ActualWidth, ActualHeight, _scale, _ox, _oy, out _, out surfaceTiles, out _, out floorTiles);
-            DrawTiles(dc, surfaceTiles, _image.Unit);
             bool floorActive = _image.Overlay != null || tiles?.FloorLayer != null;
-            if (floorActive)
+            int rotCw = _image.DisplayRotationCw;
+            if (rotCw != 0 && _image.NativePlacement is { } np)
             {
-                // Interior/underground floor: dim the outside first, then the floor picture and its detail tiles.
-                dc.DrawRectangle(ExteriorVeil, null, surfaceRect);
-                if (_image.Overlay is { } overlay && _image.OverlayPlacement is { } op)
-                    dc.DrawImage(overlay, new Rect(op.X * _scale + _ox, op.Y * _scale + _oy, op.Width * _scale, op.Height * _scale));
-                DrawTiles(dc, floorTiles, _image.Unit);
+                dc.PushTransform(new MatrixTransform(NativeToScreenMatrix(rotCw, np.Width, np.Height)));
+                var nativeSurfaceRect = new Rect(np.X, np.Y, np.Width, np.Height);
+                dc.DrawImage(_image.Bitmap, nativeSurfaceRect);
+                DrawTiles(dc, surfaceTiles, _image.Unit, nativeSpace: true);
+                if (floorActive)
+                {
+                    dc.DrawRectangle(ExteriorVeil, null, nativeSurfaceRect);
+                    if (_image.Overlay is { } overlay && _image.OverlayPlacement is { } op)
+                        dc.DrawImage(overlay, new Rect(op.X, op.Y, op.Width, op.Height));
+                    DrawTiles(dc, floorTiles, _image.Unit, nativeSpace: true);
+                }
+                dc.Pop();
+            }
+            else
+            {
+                var p = _image.Placement;
+                var surfaceRect = new Rect(p.X * _scale + _ox, p.Y * _scale + _oy, p.Width * _scale, p.Height * _scale);
+                dc.DrawImage(_image.Bitmap, surfaceRect);
+                DrawTiles(dc, surfaceTiles, _image.Unit);
+                if (floorActive)
+                {
+                    // Interior/underground floor: dim the outside first, then the floor picture and its detail tiles.
+                    dc.DrawRectangle(ExteriorVeil, null, surfaceRect);
+                    if (_image.Overlay is { } overlay && _image.OverlayPlacement is { } op)
+                        dc.DrawImage(overlay, new Rect(op.X * _scale + _ox, op.Y * _scale + _oy, op.Width * _scale, op.Height * _scale));
+                    DrawTiles(dc, floorTiles, _image.Unit);
+                }
             }
         }
         if (ShowBorders && _def.Local != null) DrawBorders(dc);

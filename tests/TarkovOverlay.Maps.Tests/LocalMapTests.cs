@@ -221,9 +221,11 @@ public class LocalMapTests : IDisposable
         Assert.Equal("floor_2", m.Select(new Vec3(0, 4.0, 0)).Id);
         Assert.Equal("floor_3", m.Select(new Vec3(0, 7.0, 0)).Id);
         Assert.Equal("floor_2", m.Select(new Vec3(0, 3.0, 0)).Id); // overlap 2.7..3.2: upper floor
-        Assert.Equal("surface", m.Select(new Vec3(0, 20, 0)).Id);
-        Assert.Equal("surface", m.Select(new Vec3(60, 4.0, 60)).Id);
-        Assert.Equal(new[] { "Auto", "Surface", "1F", "2F", "3F" }, m.Choices().Select(c => c.Name).ToArray());
+        // Indoor maps (Factory) never fall back to the roof surface: above the top floor stays on the highest floor,
+        // outside fragmented footprint boxes still picks the matching floor, and legacy roof Surface is hidden from Choices.
+        Assert.Equal("floor_3", m.Select(new Vec3(0, 20, 0)).Id);
+        Assert.Equal("floor_2", m.Select(new Vec3(60, 4.0, 60)).Id);
+        Assert.Equal(new[] { "Auto", "1F", "2F", "3F" }, m.Choices().Select(c => c.Name).ToArray());
         Assert.Equal("auto", m.Choices()[0].LocalId);
     }
 

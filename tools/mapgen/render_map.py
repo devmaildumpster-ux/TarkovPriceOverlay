@@ -15,6 +15,7 @@ import moderngl
 
 
 PROGRESS_PREFIX = '@@PROGRESS'
+RENDER_VERSION = 2
 
 
 def emit_progress(phase, done, total, detail=''):
@@ -216,11 +217,77 @@ def bake_terrain_height_grid(scene, cache_dir, min_x, max_x, min_z, max_z, grid_
         grid[:] = 0.0
     return grid
 
-def detect_indoor_floors(xforms, mesh_ids, meshes_meta):
-    """Auto-detect dominant horizontal floor Y-elevations for multi-story indoor maps (Factory, Labs, End of the Line)."""
+INDOOR_MAP_MAX_FLOOR_Y = {
+    'factory': 9.5,
+    'labs': 6.5,
+    'the-labyrinth': 6.5,
+}
+
+def canonical_indoor_map(name):
+    key = ''.join(ch for ch in str(name or '').strip().lower() if ch.isalnum())
+    if key in ('factory', 'factoryday', 'factory4day', 'factory4night', 'nightfactory'):
+        return 'factory'
+    if key in ('labs', 'lab', 'thelab', 'laboratory'):
+        return 'labs'
+    if key in ('thelabyrinth', 'labyrinth'):
+        return 'the-labyrinth'
+    return None
+
+def indoor_max_floor_y(map_name):
+    cm = canonical_indoor_map(map_name)
+    return INDOOR_MAP_MAX_FLOOR_Y.get(cm) if cm else None
+
+def is_oob_backdrop_mesh(mesh_name, map_name):
+    """True for known out-of-bounds backdrop props baked far outside a playable indoor building."""
+    ml = str(mesh_name or '').lower()
+    cm = canonical_indoor_map(map_name)
+    if cm == 'factory' and 'collector_tunnel' in ml:
+        return True
+    return False
+
+def pick_indoor_ground_floor(floors):
+    """Choose the main ground-floor Y-slice from detected indoor floors (preferring typical spawn height ~0.5 m)."""
+    if not floors:
+        return (-1.0, 2.5)
+    for lo, hi in floors:
+        if lo <= 0.5 <= hi:
+            return (lo, hi)
+    for lo, hi in floors:
+        if lo <= 0.0 <= hi:
+            return (lo, hi)
+    return min(floors, key=lambda f: abs(0.5 * (f[0] + f[1]) - 0.5))
+
+def make_contiguous_floor_ranges(floors):
+    """
+    Build contiguous (player_y_min, player_y_max) ranges for ordered indoor floor clip slices [(ylo, yhi), ...]
+    so automatic floor selection never hits a vertical gap between floors and falls back to the roof.
+    """
+    n = len(floors)
+    if n == 0:
+        return []
+    ranges = []
+    for i, (ylo, yhi) in enumerate(floors):
+        if i == 0:
+            pymin = round(ylo - 2.0, 2)
+        else:
+            prev_hi = floors[i - 1][1]
+            pymin = round(0.5 * (prev_hi + ylo), 2) if prev_hi < ylo else round(ylo - 0.3, 2)
+        if i == n - 1:
+            pymax = round(yhi + 4.0, 2)
+        else:
+            next_lo = floors[i + 1][0]
+            pymax = round(0.5 * (yhi + next_lo), 2) if yhi < next_lo else round(yhi + 0.2, 2)
+        ranges.append((pymin, pymax))
+    return ranges
+
+def detect_indoor_floors(xforms, mesh_ids, meshes_meta, map_name=None):
+    """Auto-detect dominant horizontal floor Y-elevations for multi-story indoor maps (Factory, Labs, Labyrinth)."""
+    max_y = indoor_max_floor_y(map_name)
     ys, ws = [], []
     for i in range(len(mesh_ids)):
         mm = meshes_meta[int(mesh_ids[i])]
+        if is_oob_backdrop_mesh(mm.get('name', ''), map_name):
+            continue
         W = xforms[i]
         ext = np.abs(W[:3, :3]) @ (np.array(mm['bmax']) - np.array(mm['bmin']))
         area = float(ext[0] * ext[2])
@@ -228,6 +295,8 @@ def detect_indoor_floors(xforms, mesh_ids, meshes_meta):
             continue
         c = W[:3, :3] @ (0.5 * (np.array(mm['bmin']) + np.array(mm['bmax']))) + W[:3, 3]
         y_bot = float(c[1] - 0.5 * ext[1])
+        if max_y is not None and y_bot >= max_y:
+            continue
         ys.append(y_bot)
         ws.append(min(area, 400.0))
     if not ys:
@@ -587,6 +656,7 @@ def build_tiles_manifest(map_name, tile_size, overview_file, overview_px, reg, b
     doc = {
         'format': 'tarkov-overlay-tiles',
         'version': 1,
+        'render_version': RENDER_VERSION,
         'map': map_name,
         'tile_size': int(tile_size),
         'overview': {'file': overview_file, 'width': int(overview_px), 'height': int(overview_px)},
@@ -779,6 +849,7 @@ def main():
 
     emit_progress('load', 1, 1, f"loaded {len(mesh_ids)} instances")
     has_terrain = bool(scene['terrains'])
+    indoor_border_aabb = None
     if has_terrain:
         t_min_x = min(t['pos'][0] for t in scene['terrains'])
         t_max_x = max(t['pos'][0] + t['size'][0] for t in scene['terrains'])
@@ -789,11 +860,27 @@ def main():
         MIN_X, MAX_X = round(cx - span/2, 1), round(cx + span/2, 1)
         MIN_Z, MAX_Z = round(cz - span/2, 1), round(cz + span/2, 1)
     else:
-        xs, zs = xforms[:,0,3], xforms[:,2,3]
-        x0, x1 = float(np.percentile(xs, 1)-15), float(np.percentile(xs, 99)+15)
-        z0, z1 = float(np.percentile(zs, 1)-15), float(np.percentile(zs, 99)+15)
-        span = max(x1 - x0, z1 - z0) + 16.0
-        cx, cz = 0.5*(x0+x1), 0.5*(z0+z1)
+        indoor_border_aabb = None
+        bf = find_border_file(scene.get('map', args.prefix.replace('_topdown', '')), args.borders)
+        if bf:
+            try:
+                bshapes = load_border_shapes(bf)
+                if bshapes:
+                    bxs = [p[0] for sh_ in bshapes for p in sh_]
+                    bzs = [p[1] for sh_ in bshapes for p in sh_]
+                    indoor_border_aabb = (min(bxs), max(bxs), min(bzs), max(bzs))
+            except Exception:
+                indoor_border_aabb = None
+        if indoor_border_aabb is not None:
+            bx0, bx1, bz0, bz1 = indoor_border_aabb
+            span = max(bx1 - bx0, bz1 - bz0) + 24.0
+            cx, cz = 0.5*(bx0+bx1), 0.5*(bz0+bz1)
+        else:
+            xs, zs = xforms[:,0,3], xforms[:,2,3]
+            x0, x1 = float(np.percentile(xs, 1)-15), float(np.percentile(xs, 99)+15)
+            z0, z1 = float(np.percentile(zs, 1)-15), float(np.percentile(zs, 99)+15)
+            span = max(x1 - x0, z1 - z0) + 16.0
+            cx, cz = 0.5*(x0+x1), 0.5*(z0+z1)
         MIN_X, MAX_X = round(cx - span/2, 1), round(cx + span/2, 1)
         MIN_Z, MAX_Z = round(cz - span/2, 1), round(cz + span/2, 1)
         t_min_x, t_max_x, t_min_z, t_max_z = MIN_X, MAX_X, MIN_Z, MAX_Z
@@ -939,10 +1026,14 @@ def main():
         mid = int(mesh_ids[i]); mm = meshes_meta[mid]; W = xforms[i]
         ext = np.abs(W[:3, :3]) @ (np.array(mm['bmax']) - np.array(mm['bmin']))
         ml_n = mm['name'].lower()
+        if is_oob_backdrop_mesh(ml_n, scene.get('map', '')): continue
         max_horiz = 1200.0 if any(k in ml_n for k in ('road', 'water', 'river', 'lake', 'cliff', 'mountain', 'terrain', 'floor', 'ground')) else 220.0
         if max(ext[0], ext[2]) > max_horiz or ext[1] > 140.0: continue
         cw = W[:3,:3] @ (0.5*(np.array(mm['bmin'])+np.array(mm['bmax']))) + W[:3,3]
         if cw[0] < MIN_X-25 or cw[0] > MAX_X+25 or cw[2] < MIN_Z-25 or cw[2] > MAX_Z+25: continue
+        if indoor_border_aabb is not None:
+            bx0, bx1, bz0, bz1 = indoor_border_aabb
+            if cw[0] < bx0 - 8.0 or cw[0] > bx1 + 8.0 or cw[2] < bz0 - 8.0 or cw[2] > bz1 + 8.0: continue
         for si in range(mm['nsub']):
             mat_id = imats[i][si] if si < len(imats[i]) else imats[i][-1]
             if mat_id < 0: continue
@@ -1205,7 +1296,7 @@ def main():
         emit_progress('overview', 1, 1, 'overview ready')
 
         # Layers: surface + the floor layers recorded in <prefix>_layers.json (same clip ranges as the layer PNGs).
-        specs = [('surface', 0, args.clip_y_min, args.clip_y_max, False, [0, 0, R, R], None)]
+        specs = [('surface', 0, surface_clip_min, surface_clip_max, False, [0, 0, R, R], None)]
         lj = os.path.join(args.out, f'{args.prefix}_layers.json')
         # 'reuse' = --tiles-only with an existing _layers.json: tile the floor layers recorded there too.
         if args.layers in ('auto', 'reuse') and os.path.exists(lj):
@@ -1352,7 +1443,7 @@ def main():
                                 bx1 = max(rc[2] + rc[4] for rc in rects)
                                 by1 = max(rc[3] + rc[5] for rc in rects)
                                 block_img = render_window(L, bx0, by0, bx1 - bx0, by1 - by0, cmode, cmin, cmax,
-                                                          interior_mode=1 if transparent else 0,
+                                                          interior_mode=1 if (transparent or surface_is_ground) else 0,
                                                           skip_terrain=transparent, skip_foliage=transparent,
                                                           transparent_bg=transparent, halo=halo)
                                 for col, row, x0, y0, w, h in rects:
@@ -1437,6 +1528,19 @@ def main():
 
     # 1. Surface pass
     R = args.res
+    # For fully indoor maps (no terrain), detect playable floors upfront so the surface pass renders
+    # a cutaway of the main ground floor instead of the roof.
+    indoor_floors = None
+    surface_clip_min, surface_clip_max = args.clip_y_min, args.clip_y_max
+    surface_interior_mode = 0
+    surface_is_ground = False
+    if not has_terrain and args.clip_y_min <= -900.0 and args.clip_y_max >= 900.0:
+        indoor_floors = detect_indoor_floors(xforms, mesh_ids, meshes_meta, scene.get('map', ''))
+        surface_clip_min, surface_clip_max = pick_indoor_ground_floor(indoor_floors)
+        surface_interior_mode = 1
+        surface_is_ground = True
+        print(f"Indoor map surface cutaway: Y {surface_clip_min:.1f}..{surface_clip_max:.1f}m (from {len(indoor_floors)} playable floors)", flush=True)
+
     tiled_output = bool(args.tiles or args.tiles_only)
     ov_size = max(512, min(int(args.overview_size), 4096))
     alternate_surface = None
@@ -1452,7 +1556,7 @@ def main():
             emit_progress('render', 1, 1, "reused existing surface")
         else:
             emit_progress('render', 0, 1, "rendering surface overview")
-            surf_rgb = render_pass(ov_size, 0, args.clip_y_min, args.clip_y_max, interior_mode=0, skip_terrain=False, skip_foliage=False, transparent_bg=False)
+            surf_rgb = render_pass(ov_size, 0, surface_clip_min, surface_clip_max, interior_mode=surface_interior_mode, skip_terrain=False, skip_foliage=surface_is_ground, transparent_bg=False)
             surf_im = Image.fromarray(surf_rgb, 'RGB')
             save_opaque_jpeg(surf_im, ov_path)
             remove_file(alternate_image_path(ov_path))
@@ -1466,7 +1570,7 @@ def main():
         reuse_path = png_path if os.path.exists(png_path) else alternate_surface
         if not (args.skip_surface and os.path.exists(reuse_path)):
             emit_progress('render', 0, 1, "rendering surface")
-            surf_rgb = render_pass(R, 0, args.clip_y_min, args.clip_y_max, interior_mode=0, skip_terrain=False, skip_foliage=False, transparent_bg=False)
+            surf_rgb = render_pass(R, 0, surface_clip_min, surface_clip_max, interior_mode=surface_interior_mode, skip_terrain=False, skip_foliage=surface_is_ground, transparent_bg=False)
             surf_im = Image.fromarray(surf_rgb, 'RGB')
             save_image_file(surf_im, png_path, compress_level=6)
             save_image_file(surf_im.resize((2048, 2048), Image.Resampling.LANCZOS), ov2k_path)
@@ -1489,6 +1593,7 @@ def main():
         'orientation': {'north': '-Z (top, py=0)', 'west': '+X (left, px=0)',
                         'world_to_pixel': {'px': '(max_x - world_x)/(max_x - min_x)*width', 'py': '(world_z - min_z)/(max_z - min_z)*height'}},
         'render_seconds': round(time.time() - t0, 2),
+        'render_version': RENDER_VERSION,
     }
     json.dump(reg, open(os.path.join(args.out, f'{args.prefix}_{R}_registration.json'), 'w'), indent=2)
 
@@ -1515,11 +1620,12 @@ def main():
                 ('floor_3', 'Interior Floor 3', 1, 6.05, 9.25, 5.9, 9.5),
             ]
         else:
-            # Indoor / multi-story maps (Factory, Labs, End of the Line)
-            floors = detect_indoor_floors(xforms, mesh_ids, meshes_meta)
-            print(f"Detected {len(floors)} indoor floor Y-slices: {floors}", flush=True)
-            for idx, (ylo, yhi) in enumerate(floors):
-                layer_specs.append((f'floor_{idx+1}', f'Floor {idx+1} (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, ylo - 0.3, yhi + 0.2))
+            # Indoor / multi-story maps (Factory, Labs, Labyrinth)
+            floors = indoor_floors if indoor_floors is not None else detect_indoor_floors(xforms, mesh_ids, meshes_meta, scene.get('map', ''))
+            py_ranges = make_contiguous_floor_ranges(floors)
+            print(f"Detected {len(floors)} indoor floor Y-slices: {floors} (player ranges: {py_ranges})", flush=True)
+            for idx, ((ylo, yhi), (pymin, pymax)) in enumerate(zip(floors, py_ranges)):
+                layer_specs.append((f'floor_{idx+1}', f'Floor {idx+1} (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
 
         for layer_index, (lid, lname, cmode, cmin, cmax, pymin, pymax) in enumerate(layer_specs):
             tl = time.time()
@@ -1569,6 +1675,8 @@ def main():
         # Save layers JSON (+ contact sheet preview for legacy non-tiled renders only)
         layers_doc = {
             'map': scene.get('map', 'woods'),
+            'render_version': RENDER_VERSION,
+            'surface_is_ground': bool(surface_is_ground),
             'registration': os.path.basename(os.path.join(args.out, f'{args.prefix}_{R}_registration.json')),
             'world_bounds': reg['world_bounds'],
             'width': R, 'height': R,

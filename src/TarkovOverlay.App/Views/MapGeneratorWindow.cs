@@ -23,6 +23,7 @@ public sealed class MapGeneratorWindow : Window
     private readonly TextBlock _eftNote = Ui.Text("", 11, Theme.Muted, wrap: true);
     private readonly TextBox _outBox = Field();
     private readonly TextBlock _diskNote = Ui.Text("", 11, Theme.Muted, wrap: true);
+    private readonly TextBlock _regenHint = Ui.Text("", 10.5, Theme.Dim, wrap: true);
     private readonly ComboBox _quality = new() { Width = 230, Margin = new Thickness(0, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly CheckBox _clean = new()
     {
@@ -131,6 +132,9 @@ public sealed class MapGeneratorWindow : Window
         AddHeader(grid, "", "Map", "Detail", "Status", "Progress");
         foreach (var m in MapGeneratorCatalog.Maps) AddMapRow(grid, m);
         root.Children.Add(new Border { BorderBrush = Theme.Border, BorderThickness = new Thickness(1), Background = Theme.PanelGradient, Padding = new Thickness(6), Child = grid });
+        _regenHint.Margin = new Thickness(0, 4, 0, 0);
+        _regenHint.Visibility = Visibility.Collapsed;
+        root.Children.Add(_regenHint);
 
         // Progress
         root.Children.Add(Heading("Progress"));
@@ -260,12 +264,24 @@ public sealed class MapGeneratorWindow : Window
     {
         var outDir = OutputFolder();
         var q = SelectedQuality;
+        var outdated = new List<string>();
         foreach (var m in MapGeneratorCatalog.Maps)
         {
             var st = MapGeneratorCatalog.Status(outDir, m.Id);
             var cell = _statusCells[m.Id];
             cell.Text = MapGeneratorCatalog.StatusLabel(st);
             cell.Foreground = st switch { MapGenerationStatus.ReadyTiled => Theme.Green, MapGenerationStatus.Legacy8K => Theme.Warn, _ => Theme.Muted };
+            if (MapGeneratorCatalog.NeedsRegenerateHint(outDir, m.Id)) outdated.Add(m.DisplayName);
+        }
+        if (outdated.Count > 0)
+        {
+            _regenHint.Text = $"Re-generate {string.Join(", ", outdated)} for the improved render (cleaner indoor cutaway, out-of-bounds geometry removed). Existing renders still work without re-generating.";
+            _regenHint.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _regenHint.Text = "";
+            _regenHint.Visibility = Visibility.Collapsed;
         }
         foreach (var t in DetailCells())
             if (t.Tag is MapGeneratorMap m)

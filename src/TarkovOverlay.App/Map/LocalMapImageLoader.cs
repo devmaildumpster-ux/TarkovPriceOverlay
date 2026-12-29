@@ -24,6 +24,7 @@ public sealed class LocalTileSource
     private readonly LocalTilePyramid _pyramid;
     private readonly LocalMapRegistration _reg;
     private readonly Dispatcher _ui;
+    private readonly int _displayRotationCw;
     private readonly object _gate = new();
     private readonly LruCache<Key, BitmapSource> _cache = new(MaxCachedTiles);
     private readonly HashSet<Key> _pending = new();
@@ -34,11 +35,12 @@ public sealed class LocalTileSource
     private string _surfaceLayer = "surface";
     private string? _floorLayer;
 
-    public LocalTileSource(LocalTilePyramid pyramid, LocalMapRegistration reg, Dispatcher ui)
+    public LocalTileSource(LocalTilePyramid pyramid, LocalMapRegistration reg, Dispatcher ui, int displayRotationCw = 0)
     {
         _pyramid = pyramid;
         _reg = reg;
         _ui = ui;
+        _displayRotationCw = LocalMapRegistration.NormalizeQuarterTurn(displayRotationCw);
     }
 
     /// <summary>Called on the UI thread when newly decoded tiles are ready to draw.</summary>
@@ -74,7 +76,7 @@ public sealed class LocalTileSource
         surface = sList; floor = fList;
         double unit = _reg.Unit;
         double screenPerReg = scale * unit;
-        var visible = TileViewportMath.VisibleRegistrationRect(viewW, viewH, scale, ox, oy, unit);
+        var visible = TileViewportMath.VisibleRegistrationRect(viewW, viewH, scale, ox, oy, unit, _displayRotationCw, _reg.Width, _reg.Height);
         var wanted = new HashSet<Key>();
         var loads = new List<Key>();
         lock (_gate)
@@ -178,6 +180,7 @@ public sealed class LocalMapImageLoader
     private readonly Dictionary<string, BitmapSource> _floors = new(StringComparer.Ordinal);
     private readonly List<string> _order = new();
     private LocalTileSource? _tiles;
+    private int _displayRotationCw;
     private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
 
     /// <summary>Surface with <paramref name="floor"/> (null = surface only) composited at its pixel_rect.</summary>
@@ -188,13 +191,15 @@ public sealed class LocalMapImageLoader
         BitmapSource? overlay = null;
         LocalTileSource? tiles = null;
         bool tiled = local.Tiles != null;
+        int rotCw = LocalMapRegistration.NormalizeQuarterTurn(def.LocalDisplayRotationCw);
         lock (_gate)
         {
-            if (_mapDir != local.Directory || (tiled && _tiles == null) || (!tiled && _tiles != null))
+            if (_mapDir != local.Directory || _displayRotationCw != rotCw || (tiled && _tiles == null) || (!tiled && _tiles != null))
             {
                 ClearLocked();
                 _mapDir = local.Directory;
-                if (local.Tiles is { } pyr) _tiles = new LocalTileSource(pyr, local.Registration, _ui);
+                _displayRotationCw = rotCw;
+                if (local.Tiles is { } pyr) _tiles = new LocalTileSource(pyr, local.Registration, _ui, rotCw);
             }
             if (tiled)
             {
@@ -217,12 +222,15 @@ public sealed class LocalMapImageLoader
         ct.ThrowIfCancellationRequested();
         var reg = local.Registration;
         MapRect? place = floor is { IsSurface: false } ? reg.Place(floor.PixelRect) : null;
-        return new MapImage(surface, reg.Place(new MapRect(0, 0, reg.Width, reg.Height)), "local", MapStyle.Satellite)
+        var nativePlacement = reg.Place(new MapRect(0, 0, reg.Width, reg.Height));
+        return new MapImage(surface, reg.DisplayPlacement(rotCw), "local", MapStyle.Satellite)
         {
             Overlay = overlay,
             OverlayPlacement = place,
             Tiles = tiles,
             Unit = reg.Unit,
+            DisplayRotationCw = rotCw,
+            NativePlacement = nativePlacement,
         };
     }
 

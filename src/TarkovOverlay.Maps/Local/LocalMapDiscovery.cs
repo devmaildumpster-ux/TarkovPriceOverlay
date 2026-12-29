@@ -47,6 +47,36 @@ public static class LocalMapDiscovery
         var m => m,
     };
 
+    /// <summary>True for fully indoor maps whose unclipped top-down surface pass is a roof.</summary>
+    public static bool IsIndoorMap(string? map) => Canonical(map) is "factory" or "labs" or "the-labyrinth";
+
+    /// <summary>
+    /// Upper bound on playable floor slice starts (world Y in metres) for indoor maps.
+    /// Slices starting at or above this height are roof trusses, roof slabs, or skylights.
+    /// </summary>
+    public static double? IndoorMaxPlayableFloorY(string? map) => Canonical(map) switch
+    {
+        "factory" => 9.5,
+        "labs" => 6.5,
+        "the-labyrinth" => 6.5,
+        _ => null,
+    };
+
+    /// <summary>Picks the main ground-floor layer from playable indoor floors (existing manifests where Surface is the roof).</summary>
+    internal static LocalMapLayer SelectMainGroundFloor(IReadOnlyList<LocalMapLayer> playable)
+    {
+        static double Score(LocalMapLayer l) =>
+            l.CoveragePct ?? (l.PixelRect.Width * l.PixelRect.Height);
+
+        // Prefer a floor containing typical ground-floor spawn height (0.5 m, then 0.0 m).
+        var atHalf = playable.Where(l => l.PlayerYMin <= 0.5 && l.PlayerYMax > 0.5).OrderByDescending(Score).FirstOrDefault();
+        if (atHalf != null) return atHalf;
+        var atZero = playable.Where(l => l.PlayerYMin <= 0.0 && l.PlayerYMax > 0.0).OrderByDescending(Score).FirstOrDefault();
+        if (atZero != null) return atZero;
+        var low = playable.Where(l => l.PlayerYMin <= 2.0).OrderByDescending(Score).FirstOrDefault();
+        return low ?? playable.OrderByDescending(Score).First();
+    }
+
     public static IReadOnlyList<string> DefaultRoots()
     {
         var list = new List<string>();
@@ -146,6 +176,8 @@ public static class LocalMapDiscovery
                 new MapRect(0, 0, reg.Width, reg.Height), -999, 999, Array.Empty<LocalFootprint>());
             var layers = new List<LocalMapLayer> { surface };
             string? warning = null;
+            int renderVersion = tiles?.RenderVersion ?? 0;
+            bool surfaceIsGround = false;
             var layersFile = Path.Combine(dir, $"{map}_topdown_layers.json");
             if (File.Exists(layersFile))
             {
@@ -153,6 +185,10 @@ public static class LocalMapDiscovery
                 {
                     using var doc = JsonDocument.Parse(ReadJson(layersFile));
                     var d = doc.RootElement;
+                    if (d.TryGetProperty("render_version", out var rv) && rv.ValueKind == JsonValueKind.Number && rv.TryGetInt32(out var rvi))
+                        renderVersion = Math.Max(renderVersion, rvi);
+                    if (d.TryGetProperty("surface_is_ground", out var sig) && sig.ValueKind == JsonValueKind.True)
+                        surfaceIsGround = true;
                     if (Canonical(LocalMap.Str(d, "map")) != map || LocalMap.Int(d, "width") != reg.Width || LocalMap.Int(d, "height") != reg.Height)
                         throw new FormatException("floor layers do not match the surface");
                     var b = LocalMap.Obj(d, "world_bounds");
@@ -210,6 +246,7 @@ public static class LocalMapDiscovery
                             {
                                 ClipYMin = Optional(e, "clip_y_min"),
                                 ClipYMax = Optional(e, "clip_y_max"),
+                                CoveragePct = Optional(e, "coverage_pct"),
                             };
                             if (layers.Any(l => l.Label == layer.Label)) layer = layer with { Name = name };
                             layers.Add(layer);
@@ -234,7 +271,35 @@ public static class LocalMapDiscovery
                 }
                 if (terrain == null) warning = "Terrain heights were not found: automatic floors show the surface. Manual floor selection still works.";
             }
-            return new LocalMap { Registration = reg, Directory = Path.GetFullPath(dir), SurfaceFile = surfaceFile, Surface = surface, Layers = layers, Terrain = terrain, Warning = warning, Tiles = tiles };
+            bool isIndoor = IsIndoorMap(map);
+            LocalMapLayer? defaultLayer = null;
+            if (isIndoor)
+            {
+                if (IndoorMaxPlayableFloorY(map) is { } maxY)
+                {
+                    var playable = layers.Where(l => !l.IsSurface && l.Mode == LocalLayerMode.Absolute && (l.ClipYMin ?? l.PlayerYMin) < maxY).ToList();
+                    if (playable.Count > 0)
+                        layers.RemoveAll(l => !l.IsSurface && l.Mode == LocalLayerMode.Absolute && (l.ClipYMin ?? l.PlayerYMin) >= maxY);
+                }
+                var remainingIndoor = layers.Where(l => !l.IsSurface && l.Mode == LocalLayerMode.Absolute).ToList();
+                if (!surfaceIsGround && remainingIndoor.Count > 0)
+                    defaultLayer = SelectMainGroundFloor(remainingIndoor);
+            }
+            return new LocalMap
+            {
+                Registration = reg,
+                Directory = Path.GetFullPath(dir),
+                SurfaceFile = surfaceFile,
+                Surface = surface,
+                Layers = layers,
+                Terrain = terrain,
+                Warning = warning,
+                Tiles = tiles,
+                IsIndoor = isIndoor,
+                SurfaceIsGround = surfaceIsGround || !isIndoor,
+                RenderVersion = renderVersion,
+                DefaultLayer = defaultLayer,
+            };
         }
         catch (Exception ex) when (IsFileError(ex)) { return null; }
     }
