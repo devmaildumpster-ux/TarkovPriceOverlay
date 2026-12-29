@@ -1,15 +1,29 @@
-Tarkov Price Overlay 1.9.1-beta.1 BETA (applies over 1.0.0 – 1.9.0, self-contained build)
+Tarkov Price Overlay 1.9.1-beta.2 BETA (applies over 1.0.0 – 1.9.1-beta.1, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.1.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.2.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.1.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.1-beta.2 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Map generation is many times faster, especially on large indoor maps such as Interchange.
+  Big maps should now take minutes instead of hours.
+- Shading now runs on the graphics card, each area only draws the objects inside it, and
+  zoomed-out map levels are made by shrinking the detailed tiles instead of rendering them again.
+- If map generation is stopped or crashes, start the same map again with the same output folder
+  and settings and the generator picks up where it left off. This also works for unfinished maps
+  started with the previous versions.
+- The generator saves each map tile completely before keeping it, so an interruption doesn't leave
+  a half-written tile behind.
+- The HD Map Generator now shows how many tiles it makes per second and about how much time is left.
+- Maps you already generated still load. You don't need to generate them again.
 
 NEW IN 1.9.1-beta.1 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
