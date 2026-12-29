@@ -293,6 +293,18 @@ public class MapGeneratorTests : IDisposable
     }
 
     [Fact]
+    public void Eta_ExtractsFromDetailAndComputesFallback()
+    {
+        Assert.Equal("84.5 tiles/s, ~1m 20s left", MapGeneratorRunner.ExtractEta("floor 1 z4: 1200 / 7682 tiles (84.5 tiles/s, ~1m 20s left)"));
+        Assert.Null(MapGeneratorRunner.ExtractEta("surface: 10 / 100 tiles"));
+        Assert.Equal("50.0 tiles/s, ~2m 00s left", MapGeneratorRunner.ComputeFallbackEta(500, 6000, 10.0));
+        Assert.Null(MapGeneratorRunner.ComputeFallbackEta(3, 100, 1.0));
+        var prog = MapGeneratorProgressParser.Parse("@@PROGRESS|tiles|1200|7682|floor 1 z4: 1200 / 7682 tiles (84.5 tiles/s, ~1m 20s left)")!;
+        var eta = MapGeneratorRunner.ExtractEta(prog.Detail);
+        Assert.Contains("84.5 tiles/s, ~1m 20s left", MapGeneratorRunner.StepText(prog, "Interchange", eta));
+    }
+
+    [Fact]
     public void FailureSummary_NamesFailedMapsAndReasons()
     {
         var states = new Dictionary<string, MapRunState> { ["customs"] = MapRunState.Done, ["groundzero"] = MapRunState.Failed, ["factory"] = MapRunState.Failed };

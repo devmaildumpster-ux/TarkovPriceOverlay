@@ -60,6 +60,7 @@ public sealed class MapGeneratorWindow : Window
     private bool _closeWhenDone;
     private int _mapIndex, _mapCount;
     private double _mapFraction;
+    private string? _lastEta;
 
     public static void Open(MapFeature f, Window? owner)
     {
@@ -344,7 +345,8 @@ public sealed class MapGeneratorWindow : Window
     private void UpdateElapsed()
     {
         var t = _clock.Elapsed;
-        _elapsed.Text = t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes:00}:{t.Seconds:00}";
+        var el = t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{t.Minutes:00}:{t.Seconds:00}";
+        _elapsed.Text = _running && !string.IsNullOrEmpty(_lastEta) ? $"{el}  •  {_lastEta}" : el;
     }
 
     private void AppendLog(string line)
@@ -384,7 +386,7 @@ public sealed class MapGeneratorWindow : Window
         _runner = new MapGeneratorRunner(options);
         _cts = new CancellationTokenSource();
         _running = true;
-        _mapCount = selected.Count; _mapIndex = 0; _mapFraction = 0;
+        _mapCount = selected.Count; _mapIndex = 0; _mapFraction = 0; _lastEta = null;
         SetBusy(true);
         _log.Clear();
         _logExpander.IsExpanded = true;
@@ -411,6 +413,8 @@ public sealed class MapGeneratorWindow : Window
         _timer.Stop();
         UpdateElapsed();
         _running = false;
+        _lastEta = null;
+        UpdateElapsed();
         SetBusy(false);
         RefreshStatuses();
         UpdateDisk();
@@ -443,6 +447,8 @@ public sealed class MapGeneratorWindow : Window
         }
         else _stepLabel.Text = u.StepText;
         if (u.MapId.Length > 0) _stepLabel.Text = u.StepText;
+        _lastEta = u.EtaText;
+        UpdateElapsed();
         _step.Value = u.StepFraction * 100;
         _overall.Value = _mapCount == 0 ? 0 : (_mapIndex + _mapFraction) * 100.0 / _mapCount;
         if (u.MapId.Length > 0 && _runStates.TryGetValue(u.MapId, out var st))

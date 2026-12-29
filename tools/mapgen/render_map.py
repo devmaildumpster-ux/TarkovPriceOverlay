@@ -6,7 +6,7 @@ Supports full surface maps AND automatic interior floor / underground slicing (-
 Outputs cropped transparent RGBA layer PNGs + <prefix>_layers.json (Y ranges, pixel_rect, XZ footprints)
 + 2K overview + layers contact-sheet preview.
 """
-import os, sys, json, time, math, argparse, collections, platform
+import os, sys, json, time, math, argparse, collections, platform, threading
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import numpy as np
 from PIL import Image, ImageDraw
@@ -147,6 +147,127 @@ void main() {
     lit = lit / (lit + vec3(0.85)) * 1.66;
     float ao_ = (u_use_alpha == 1) ? clamp(alb.a, 0.0, 1.0) : 1.0;
     f_color = vec4(pow(clamp(lit, 0.0, 1.0), vec3(1.0 / 2.2)), ao_);
+}
+"""
+
+
+AO_QUAD_VS = """
+#version 330
+in vec2 in_pos;
+out vec2 v_uv;
+void main() {
+    v_uv = in_pos * 0.5 + 0.5;
+    gl_Position = vec4(in_pos, 0.0, 1.0);
+}
+"""
+
+AO_EXTRACT_FS = """
+#version 330
+uniform sampler2D u_depth;
+uniform ivec2 u_src_size;
+uniform int u_step;
+uniform float u_y_min;
+uniform float u_y_max;
+out vec4 f_out;
+void main() {
+    ivec2 base = ivec2(gl_FragCoord.xy) * u_step;
+    float h_sum = 0.0;
+    float v_sum = 0.0;
+    float cnt = float(u_step * u_step);
+    float y_span = u_y_max - u_y_min;
+    for (int dy = 0; dy < u_step; ++dy) {
+        int sy = min(base.y + dy, u_src_size.y - 1);
+        for (int dx = 0; dx < u_step; ++dx) {
+            int sx = min(base.x + dx, u_src_size.x - 1);
+            float d = texelFetch(u_depth, ivec2(sx, sy), 0).r;
+            if (d < 0.9999) {
+                h_sum += (u_y_max - d * y_span);
+                v_sum += 1.0;
+            }
+        }
+    }
+    f_out = vec4(h_sum / cnt, v_sum / cnt, 0.0, 1.0);
+}
+"""
+
+AO_DOWN_FS = """
+#version 330
+uniform sampler2D u_src;
+uniform ivec2 u_src_size;
+uniform int u_step;
+out vec4 f_out;
+void main() {
+    ivec2 base = ivec2(gl_FragCoord.xy) * u_step;
+    vec2 acc = vec2(0.0);
+    float cnt = float(u_step * u_step);
+    for (int dy = 0; dy < u_step; ++dy) {
+        int sy = min(base.y + dy, u_src_size.y - 1);
+        for (int dx = 0; dx < u_step; ++dx) {
+            int sx = min(base.x + dx, u_src_size.x - 1);
+            acc += texelFetch(u_src, ivec2(sx, sy), 0).rg;
+        }
+    }
+    f_out = vec4(acc / cnt, 0.0, 1.0);
+}
+"""
+
+AO_BLUR_FS = """
+#version 330
+in vec2 v_uv;
+uniform sampler2D u_src;
+uniform vec2 u_dir;
+uniform float u_sigma;
+uniform int u_radius;
+out vec4 f_out;
+void main() {
+    float inv2s2 = -0.5 / max(u_sigma * u_sigma, 1e-6);
+    vec2 acc = texture(u_src, v_uv).rg;
+    float wsum = 1.0;
+    for (int i = 1; i <= u_radius; ++i) {
+        float w = exp(float(i * i) * inv2s2);
+        vec2 off = float(i) * u_dir;
+        acc += w * (texture(u_src, clamp(v_uv + off, vec2(0.0), vec2(1.0))).rg
+                  + texture(u_src, clamp(v_uv - off, vec2(0.0), vec2(1.0))).rg);
+        wsum += 2.0 * w;
+    }
+    f_out = vec4(acc / wsum, 0.0, 1.0);
+}
+"""
+
+AO_COMP_FS = """
+#version 330
+uniform sampler2D u_color;
+uniform sampler2D u_depth;
+uniform sampler2D u_tight;
+uniform sampler2D u_med;
+uniform ivec2 u_src_size;
+uniform ivec2 u_crop_off;
+uniform vec2 u_tight_span;
+uniform vec2 u_med_span;
+uniform float u_y_min;
+uniform float u_y_max;
+uniform int u_interior_mode;
+uniform int u_transparent_bg;
+out vec4 f_color;
+void main() {
+    ivec2 oc = ivec2(gl_FragCoord.xy);
+    int x_gl = u_crop_off.x + oc.x;
+    int y_gl = (u_src_size.y - 1) - (u_crop_off.y + oc.y);
+    vec4 col = texelFetch(u_color, ivec2(x_gl, y_gl), 0);
+    float dep = texelFetch(u_depth, ivec2(x_gl, y_gl), 0).r;
+    bool valid = dep < 0.9999;
+    float wy = u_y_max - dep * (u_y_max - u_y_min);
+    vec2 pos = vec2(float(x_gl) + 0.5, float(y_gl) + 0.5);
+    vec2 t_hv = texture(u_tight, clamp(pos / u_tight_span, vec2(0.0), vec2(1.0))).rg;
+    vec2 m_hv = texture(u_med, clamp(pos / u_med_span, vec2(0.0), vec2(1.0))).rg;
+    float tight = t_hv.r / max(t_hv.g, 1e-4);
+    float med = m_hv.r / max(m_hv.g, 1e-4);
+    float a1 = clamp(tight - wy, 0.0, 1.5) / 1.5 * ((u_interior_mode == 1) ? 0.54 : 0.46);
+    float a2 = clamp(med - wy, 0.0, 4.0) / 4.0 * ((u_interior_mode == 1) ? 0.28 : 0.24);
+    float ao = valid ? (1.0 - a1) * (1.0 - a2) : 1.0;
+    vec3 rgb = clamp(col.rgb * ao, 0.0, 1.0);
+    float alpha = (u_transparent_bg == 1) ? (valid ? 1.0 : 0.0) : 1.0;
+    f_color = vec4(rgb, alpha);
 }
 """
 
@@ -593,17 +714,49 @@ def alternate_image_path(path):
     return base + ('.png' if ext.lower() == '.jpg' else '.jpg')
 
 
+RESUME_FILE = '.tiles_resume.json'
+
+
+def _atomic_tmp_path(path):
+    return f"{path}.tmp.{os.getpid()}.{threading.get_ident()}"
+
+
+def save_json_atomic(doc, path, indent=2):
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+    tmp = _atomic_tmp_path(path)
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(doc, f, indent=indent)
+        os.replace(tmp, path)
+    except Exception:
+        remove_file(tmp)
+        raise
+
+
 def save_opaque_jpeg(im, path):
-    (im if im.mode == 'RGB' else im.convert('RGB')).save(path, format='JPEG', quality=92, subsampling=0)
+    tmp = _atomic_tmp_path(path)
+    try:
+        (im if im.mode == 'RGB' else im.convert('RGB')).save(tmp, format='JPEG', quality=92, subsampling=0)
+        os.replace(tmp, path)
+    except Exception:
+        remove_file(tmp)
+        raise
 
 
 def save_image_file(im, path, compress_level=None):
     if path.lower().endswith('.jpg'):
         save_opaque_jpeg(im, path)
-    elif compress_level is not None:
-        im.save(path, compress_level=compress_level)
     else:
-        im.save(path, optimize=True)
+        tmp = _atomic_tmp_path(path)
+        try:
+            if compress_level is not None:
+                im.save(tmp, format='PNG', compress_level=compress_level)
+            else:
+                im.save(tmp, format='PNG', optimize=True)
+            os.replace(tmp, path)
+        except Exception:
+            remove_file(tmp)
+            raise
 
 
 def save_tile_image(arr, path, transparent):
@@ -611,13 +764,224 @@ def save_tile_image(arr, path, transparent):
     if not transparent or path.lower().endswith('.jpg'):
         save_opaque_jpeg(im, path)
     else:
-        im.save(path, compress_level=4)
+        tmp = _atomic_tmp_path(path)
+        try:
+            im.save(tmp, format='PNG', compress_level=4)
+            os.replace(tmp, path)
+        except Exception:
+            remove_file(tmp)
+            raise
     remove_file(alternate_image_path(path))
 
 
 def remove_tile_files(path):
     remove_file(path)
     remove_file(alternate_image_path(path))
+
+
+def is_valid_tile_file(path):
+    """Fast completeness check for a JPEG or PNG tile (non-empty + valid header & end-of-file marker)."""
+    try:
+        st = os.stat(path)
+        if st.st_size < 16:
+            return False
+        low = path.lower()
+        with open(path, 'rb') as f:
+            head = f.read(16)
+            f.seek(max(0, st.st_size - 16))
+            tail = f.read(16)
+        if low.endswith('.jpg') or low.endswith('.jpeg'):
+            return head.startswith(b'\xff\xd8') and tail.rstrip(b'\x00').endswith(b'\xff\xd9')
+        if low.endswith('.png'):
+            return head.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in tail
+        return False
+    except OSError:
+        return False
+
+
+def find_existing_tile(out_dir, lid, level, col, row, transparent):
+    """Returns (ext, full_path) if a complete tile already exists on disk for (col, row), else None."""
+    exts = ('png', 'jpg') if transparent else ('jpg', 'png')
+    for ext in exts:
+        p = os.path.join(out_dir, tile_rel_path(lid, level, col, row, ext))
+        if is_valid_tile_file(p):
+            return ext, p
+    return None
+
+
+def downsample_tile_quad(out_dir, lid, child_level, child_size, parent_size, col, row, tile_size,
+                         transparent, child_written, child_jpg, bg=(17, 19, 23)):
+    """Builds one parent tile (col, row) at parent_size by 2x2 box-downsampling its up to 4 child tiles.
+    Returns RGBA uint8 array (h, w, 4), or None when all children are empty / missing."""
+    px0, py0, pw, ph = tile_pixel_rect(col, row, parent_size, tile_size)
+    cx0, cy0 = px0 * 2, py0 * 2
+    cw = min(child_size - cx0, pw * 2)
+    ch = min(child_size - cy0, ph * 2)
+    if cw <= 0 or ch <= 0:
+        return None
+    present = []
+    for dy in (0, 1):
+        crow = row * 2 + dy
+        for dx in (0, 1):
+            ccol = col * 2 + dx
+            cid = f'{ccol}_{crow}'
+            if cid in child_written:
+                cext = 'jpg' if (not transparent or cid in child_jpg) else 'png'
+                cpath = os.path.join(out_dir, tile_rel_path(lid, child_level, ccol, crow, cext))
+                if os.path.exists(cpath):
+                    present.append((dx, dy, cpath))
+    if not present:
+        return None
+    if transparent:
+        canvas = np.zeros((ch, cw, 4), dtype=np.uint8)
+    else:
+        canvas = np.empty((ch, cw, 4), dtype=np.uint8)
+        canvas[:, :, 0] = bg[0]
+        canvas[:, :, 1] = bg[1]
+        canvas[:, :, 2] = bg[2]
+        canvas[:, :, 3] = 255
+    for dx, dy, cpath in present:
+        ox, oy = dx * tile_size, dy * tile_size
+        if ox >= cw or oy >= ch:
+            continue
+        with Image.open(cpath) as cim:
+            if transparent:
+                carr = np.asarray(cim.convert('RGBA'), dtype=np.uint8)
+                rh = min(carr.shape[0], ch - oy)
+                rw = min(carr.shape[1], cw - ox)
+                canvas[oy:oy + rh, ox:ox + rw] = carr[:rh, :rw]
+            else:
+                carr = np.asarray(cim.convert('RGB'), dtype=np.uint8)
+                rh = min(carr.shape[0], ch - oy)
+                rw = min(carr.shape[1], cw - ox)
+                canvas[oy:oy + rh, ox:ox + rw, :3] = carr[:rh, :rw]
+                canvas[oy:oy + rh, ox:ox + rw, 3] = 255
+    if not transparent and cw == pw * 2 and ch == ph * 2:
+        rgb = canvas[:, :, :3].astype(np.uint16)
+        down_rgb = ((rgb[0::2, 0::2] + rgb[0::2, 1::2] + rgb[1::2, 0::2] + rgb[1::2, 1::2] + 2) >> 2).astype(np.uint8)
+        out = np.empty((ph, pw, 4), dtype=np.uint8)
+        out[:, :, :3] = down_rgb
+        out[:, :, 3] = 255
+    else:
+        out = np.asarray(Image.fromarray(canvas, 'RGBA').resize((pw, ph), Image.Resampling.BOX), dtype=np.uint8)
+    if tile_is_empty(out, transparent, bg=bg):
+        return None
+    return out
+
+
+def format_eta(seconds):
+    """Short human ETA string like '42s', '3m 15s', or '1h 12m'."""
+    s = max(0, int(round(float(seconds))))
+    if s < 60:
+        return f"{s}s"
+    m, sec = divmod(s, 60)
+    if m < 60:
+        return f"{m}m {sec:02d}s"
+    h, m = divmod(m, 60)
+    return f"{h}h {m:02d}m"
+
+
+def batch_world_aabb(pos, xf):
+    """Computes world-space (min_x, max_x, min_y, max_y, min_z, max_z) for a mesh with N 4x4 instance transforms."""
+    pmin = pos.min(axis=0)
+    pmax = pos.max(axis=0)
+    corners = np.array(
+        [[x, y, z] for x in (pmin[0], pmax[0]) for y in (pmin[1], pmax[1]) for z in (pmin[2], pmax[2])],
+        dtype=np.float32,
+    )
+    wc = np.einsum('nij,kj->nki', xf[:, :3, :3], corners) + xf[:, None, :3, 3]
+    bmin = wc.min(axis=(0, 1))
+    bmax = wc.max(axis=(0, 1))
+    return (float(bmin[0]), float(bmax[0]), float(bmin[1]), float(bmax[1]), float(bmin[2]), float(bmax[2]))
+
+
+def make_resume_key(map_name, tile_size, detail_ppm, surf_ppm, sizes, surf_levels, bounds):
+    return {
+        'version': 1,
+        'render_version': RENDER_VERSION,
+        'map': str(map_name),
+        'tile_size': int(tile_size),
+        'detail_ppm': round(float(detail_ppm), 4),
+        'surface_ppm': round(float(surf_ppm), 4),
+        'sizes': [int(v) for v in sizes],
+        'surf_levels': int(surf_levels),
+        'world_bounds': [round(float(v), 2) for v in bounds],
+    }
+
+
+def load_resume_state(out_dir, expected_key):
+    path = os.path.join(out_dir, RESUME_FILE)
+    if not os.path.exists(path):
+        return None
+    try:
+        doc = json.load(open(path, 'r', encoding='utf-8'))
+        for k, v in expected_key.items():
+            if doc.get(k) != v:
+                return None
+        if not isinstance(doc.get('layers'), dict):
+            return None
+        return doc
+    except Exception:
+        return None
+
+
+def can_resume_prejournal(out_dir, prefix, reg_res, map_name, bounds):
+    """True when an interrupted pre-journal render in out_dir has no final manifest yet, matching bounds, and compatible render_version."""
+    if os.path.exists(os.path.join(out_dir, f'{map_name}_tiles.json')):
+        return False
+    reg_path = os.path.join(out_dir, f'{prefix}_{reg_res}_registration.json')
+    if not os.path.exists(reg_path):
+        return False
+    try:
+        reg = json.load(open(reg_path, 'r', encoding='utf-8'))
+        wb = reg.get('world_bounds') or {}
+        old_b = [round(float(wb.get(k, 1e9)), 2) for k in ('min_x', 'max_x', 'min_z', 'max_z')]
+        cur_b = [round(float(v), 2) for v in bounds]
+        if old_b != cur_b:
+            return False
+        # Indoor maps (Factory, Labs, Labyrinth) changed surface/floor rendering in RENDER_VERSION 2.
+        if canonical_indoor_map(map_name) is not None and int(reg.get('render_version', 1)) != RENDER_VERSION:
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def find_prejournal_done_blocks(out_dir, lid, finest_level, blocks, block_tiles, transparent, later_layer_has_tiles):
+    """Infers completed finest-level blocks from an interrupted pre-journal run (which rendered blocks in row-major order).
+    Returns a set of (c_block, r_block) keys strictly before the last written frontier block (or all blocks if a later layer started)."""
+    level_dir = os.path.join(out_dir, 'tiles', lid, f'z{finest_level}')
+    if not os.path.isdir(level_dir):
+        return set()
+    # Single os.scandir pass (avoids 20,000+ file opens); validate only candidate frontier tiles.
+    candidates = {}
+    with os.scandir(level_dir) as it:
+        for ent in it:
+            name = ent.name
+            stem, suffix = os.path.splitext(name)
+            if suffix not in ('.jpg', '.png'):
+                continue
+            parts = stem.split('_')
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                try:
+                    if ent.stat().st_size >= 16:
+                        candidates[(int(parts[0]), int(parts[1]))] = ent.path
+                except OSError:
+                    pass
+    if not candidates:
+        return set()
+    if later_layer_has_tiles:
+        return {(cb, rb) for cb, rb, _ in blocks}
+    # Reverse-scan blocks to find the last block in row-major order that has a valid tile on disk.
+    last_idx = -1
+    for idx in range(len(blocks) - 1, -1, -1):
+        _, _, keep = blocks[idx]
+        if any(coord in candidates and is_valid_tile_file(candidates[coord]) for coord in keep):
+            last_idx = idx
+            break
+    if last_idx <= 0:
+        return set()
+    return {(blocks[i][0], blocks[i][1]) for i in range(last_idx)}
 
 
 def slice_image_to_tiles(img, out_dir, layer_id, level, tile_size, transparent, region=None, bounds=None, level_px=None):
@@ -838,6 +1202,9 @@ def main():
     ap.add_argument('--no-border-cull', action='store_true', help='Render detail tiles outside the playable border too')
     ap.add_argument('--msaa', type=int, default=4, help='Hardware MSAA samples for anti-aliased edges (default 4; 0 or 1 disables)')
     ap.add_argument('--anisotropy', type=float, default=8.0, help='Texture anisotropic filtering level (default 8; 1 disables)')
+    ap.add_argument('--no-resume', action='store_true', help='Re-render all tiles from scratch instead of resuming a partial run')
+    ap.add_argument('--cpu-ao', action='store_true', help='Use legacy CPU scipy height AO instead of GPU AO')
+    ap.add_argument('--profile-blocks', type=int, default=0, help='Stop after N finest-level GPU blocks and print timing breakdown')
     args = ap.parse_args()
 
     t0 = time.time()
@@ -943,6 +1310,135 @@ def main():
         # depth readback used for AO and interior alpha stays a normal per-pixel depth.
         if draw is not resolve:
             ctx.copy_framebuffer(resolve, draw)
+
+    # GPU-accelerated height AO pipeline (eliminates CPU scipy gaussian_filter + depth/halo readback).
+    ao_quad_vbo = ctx.buffer(np.array([-1.0, -1.0, 3.0, -1.0, -1.0, 3.0], dtype=np.float32).tobytes())
+    ao_extract_prog = ctx.program(vertex_shader=AO_QUAD_VS, fragment_shader=AO_EXTRACT_FS)
+    ao_down_prog = ctx.program(vertex_shader=AO_QUAD_VS, fragment_shader=AO_DOWN_FS)
+    ao_blur_prog = ctx.program(vertex_shader=AO_QUAD_VS, fragment_shader=AO_BLUR_FS)
+    ao_comp_prog = ctx.program(vertex_shader=AO_QUAD_VS, fragment_shader=AO_COMP_FS)
+    ao_extract_vao = ctx.vertex_array(ao_extract_prog, [(ao_quad_vbo, '2f', 'in_pos')])
+    ao_down_vao = ctx.vertex_array(ao_down_prog, [(ao_quad_vbo, '2f', 'in_pos')])
+    ao_blur_vao = ctx.vertex_array(ao_blur_prog, [(ao_quad_vbo, '2f', 'in_pos')])
+    ao_comp_vao = ctx.vertex_array(ao_comp_prog, [(ao_quad_vbo, '2f', 'in_pos')])
+    ao_cache = {}  # key -> (tex, fbo)
+
+    def get_ao_buf(slot, w, h, components=2, dtype='f4'):
+        key = (slot, w, h, components, dtype)
+        cur = ao_cache.get(slot)
+        if cur is not None and cur[0] == key:
+            return cur[1], cur[2]
+        if cur is not None:
+            for obj in (cur[2], cur[1]):
+                try:
+                    obj.release()
+                except Exception:
+                    pass
+        tex = ctx.texture((w, h), components, dtype=dtype)
+        tex.filter = (moderngl.LINEAR, moderngl.LINEAR)
+        tex.repeat_x = False
+        tex.repeat_y = False
+        fbo = ctx.framebuffer(color_attachments=[tex])
+        ao_cache[slot] = (key, tex, fbo)
+        return tex, fbo
+
+    def release_ao_cache():
+        for _, tex, fbo in list(ao_cache.values()):
+            for obj in (fbo, tex):
+                try:
+                    obj.release()
+                except Exception:
+                    pass
+        ao_cache.clear()
+
+    def run_ao_blur(src_tex, w, h, sigma_eff, slot_tmp, slot_out):
+        radius = max(1, min(32, int(math.ceil(3.5 * sigma_eff))))
+        tmp_tex, tmp_fbo = get_ao_buf(slot_tmp, w, h, 2, 'f4')
+        out_tex, out_fbo = get_ao_buf(slot_out, w, h, 2, 'f4')
+        ao_blur_prog['u_src'].value = 0
+        ao_blur_prog['u_sigma'].value = float(sigma_eff)
+        ao_blur_prog['u_radius'].value = int(radius)
+        # Horizontal pass
+        tmp_fbo.use(); ctx.viewport = (0, 0, w, h)
+        src_tex.use(location=0)
+        ao_blur_prog['u_dir'].value = (1.0 / float(w), 0.0)
+        ao_blur_vao.render(moderngl.TRIANGLES, vertices=3)
+        # Vertical pass
+        out_fbo.use(); ctx.viewport = (0, 0, w, h)
+        tmp_tex.use(location=0)
+        ao_blur_prog['u_dir'].value = (0.0, 1.0 / float(h))
+        ao_blur_vao.render(moderngl.TRIANGLES, vertices=3)
+        return out_tex
+
+    def gpu_height_ao_crop(ctex, dtex, fw, fh, ox, oy, w, h, ppm, interior_mode, transparent_bg):
+        sigma_t = max(0.8, ppm * 0.35)
+        sigma_m = max(1.5, ppm * 1.5)
+        k1 = max(1, int(sigma_t // 3.5))
+        tw1 = max(1, (fw + k1 - 1) // k1)
+        th1 = max(1, (fh + k1 - 1) // k1)
+        k2_target = max(1, int(sigma_m // 3.5))
+        k2_rel = max(1, k2_target // k1)
+        k2 = k1 * k2_rel
+        tw2 = max(1, (tw1 + k2_rel - 1) // k2_rel)
+        th2 = max(1, (th1 + k2_rel - 1) // k2_rel)
+
+        ctx.disable(moderngl.DEPTH_TEST)
+        ctx.disable(moderngl.BLEND)
+        try:
+            # 1. Extract (h, vf) from depth into (tw1, th1)
+            t_src, t_src_fbo = get_ao_buf('t_src', tw1, th1, 2, 'f4')
+            t_src_fbo.use(); ctx.viewport = (0, 0, tw1, th1)
+            dtex.use(location=0)
+            ao_extract_prog['u_depth'].value = 0
+            ao_extract_prog['u_src_size'].value = (fw, fh)
+            ao_extract_prog['u_step'].value = k1
+            ao_extract_prog['u_y_min'].value = float(Y_MIN)
+            ao_extract_prog['u_y_max'].value = float(Y_MAX)
+            ao_extract_vao.render(moderngl.TRIANGLES, vertices=3)
+
+            # 2. Downsample to (tw2, th2) for medium blur
+            if k2_rel > 1:
+                m_src, m_src_fbo = get_ao_buf('m_src', tw2, th2, 2, 'f4')
+                m_src_fbo.use(); ctx.viewport = (0, 0, tw2, th2)
+                t_src.use(location=0)
+                ao_down_prog['u_src'].value = 0
+                ao_down_prog['u_src_size'].value = (tw1, th1)
+                ao_down_prog['u_step'].value = k2_rel
+                ao_down_vao.render(moderngl.TRIANGLES, vertices=3)
+            else:
+                m_src = t_src
+
+            # 3. Separable Gaussian blurs
+            t_blur = run_ao_blur(t_src, tw1, th1, sigma_t / float(k1), 't_tmp', 't_out')
+            m_blur = run_ao_blur(m_src, tw2, th2, sigma_m / float(k2), 'm_tmp', 'm_out')
+
+            # 4. Composite + crop + vertical flip into (w, h) RGBA8
+            out_tex, out_fbo = get_ao_buf('comp_out', w, h, 4, 'f1')
+            out_fbo.use(); ctx.viewport = (0, 0, w, h)
+            ctex.use(location=0)
+            dtex.use(location=1)
+            t_blur.use(location=2)
+            m_blur.use(location=3)
+            ao_comp_prog['u_color'].value = 0
+            ao_comp_prog['u_depth'].value = 1
+            ao_comp_prog['u_tight'].value = 2
+            ao_comp_prog['u_med'].value = 3
+            ao_comp_prog['u_src_size'].value = (fw, fh)
+            ao_comp_prog['u_crop_off'].value = (ox, oy)
+            ao_comp_prog['u_tight_span'].value = (float(tw1 * k1), float(th1 * k1))
+            ao_comp_prog['u_med_span'].value = (float(tw2 * k2), float(th2 * k2))
+            ao_comp_prog['u_y_min'].value = float(Y_MIN)
+            ao_comp_prog['u_y_max'].value = float(Y_MAX)
+            ao_comp_prog['u_interior_mode'].value = int(interior_mode)
+            ao_comp_prog['u_transparent_bg'].value = 1 if transparent_bg else 0
+            ao_comp_vao.render(moderngl.TRIANGLES, vertices=3)
+
+            # Rebind shadow & terrain textures on units 1 & 2 for subsequent mesh draws
+            sh.use(location=1)
+            terr_h_tex.use(location=2)
+            return np.frombuffer(out_tex.read(), dtype=np.uint8).reshape(h, w, 4).copy()
+        finally:
+            ctx.enable(moderngl.DEPTH_TEST)
     prog = ctx.program(vertex_shader=MESH_VS, fragment_shader=MESH_FS)
     sprog = ctx.program(vertex_shader=SHADOW_VS, fragment_shader=SHADOW_FS)
 
@@ -1049,14 +1545,32 @@ def main():
         for (mid, si, mat_id), il in src.items():
             if mid not in mgl:
                 npz = np.load(os.path.join(args.cache, 'meshes', f'm_{mid}.npz'))
-                v = np.concatenate([npz['pos'], npz['nrm'], npz['uv']], axis=1).astype(np.float32)
-                mgl[mid] = (ctx.buffer(v.tobytes()), ctx.buffer(npz['indices'].astype(np.uint32).tobytes()), npz['submeshes'])
-            vbo, ibo, sms = mgl[mid]
-            ivbo = ctx.buffer(np.ascontiguousarray(xforms[il].transpose(0,2,1)).tobytes())
+                pos = npz['pos']
+                v = np.concatenate([pos, npz['nrm'], npz['uv']], axis=1).astype(np.float32)
+                mgl[mid] = (ctx.buffer(v.tobytes()), ctx.buffer(npz['indices'].astype(np.uint32).tobytes()), npz['submeshes'], pos)
+            vbo, ibo, sms, pos = mgl[mid]
+            xf = xforms[il]
+            aabb = batch_world_aabb(pos, xf)
+            ivbo = ctx.buffer(np.ascontiguousarray(xf.transpose(0,2,1)).tobytes())
+            mat = mats[mat_id]
+            tex = get_tex(mat['tex'])
+            col = list(mat['color'])
+            use_ta = uses_texture_alpha(mat)
+            col_decal = tuple(col if use_ta else (col[0], col[1], col[2], 1.0))
             dst.append((
                 ctx.vertex_array(prog, [(vbo,'3f 3f 2f','in_pos','in_nrm','in_uv'), (ivbo,'16f/i','in_model')], ibo),
                 ctx.vertex_array(sprog, [(vbo,'3f 20x','in_pos'), (ivbo,'16f/i','in_model')], ibo),
-                int(sms[si,0]), int(sms[si,1]), len(il), mats[mat_id], get_tex(mats[mat_id]['tex'])
+                int(sms[si,0]), int(sms[si,1]), len(il), mat, tex, aabb,
+                1 if mat['water'] else 0,
+                1 if mat['foliage'] else 0,
+                float(mat['cutoff']) if mat['cutout'] else 0.0,
+                tuple(mat['color']),
+                col_decal,
+                tuple(mat['uv_scale']),
+                tuple(mat['uv_off']),
+                tex or white,
+                1 if tex else 0,
+                use_ta,
             ))
     build_draws(batches, draws)
     build_draws(decal_batches, decal_draws)
@@ -1087,42 +1601,47 @@ def main():
         terr_h_tex.use(location=2)
         if not skip_terrain:
             for _, svao, _ in terrain_draws: svao.render(moderngl.TRIANGLES, instances=1)
-        for _, svao, fi, ic, ni, mat, _ in draws:
-            if mat['water']: continue
-            if skip_foliage and mat['foliage']: continue
-            svao.render(moderngl.TRIANGLES, vertices=ic, first=fi, instances=ni)
+        for d in draws:
+            if d[8]: continue
+            if skip_foliage and d[9]: continue
+            if clip_mode == 0 and (d[7][3] < clip_min or d[7][2] > clip_max): continue
+            d[1].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
         ctx.finish()
         sh.use(location=1)
         shadow_state['key'] = key
 
     build_shadow_map(0, args.clip_y_min, args.clip_y_max)
 
-    def draw_decals(skip_foliage=False):
+    def draw_decals(skip_foliage=False, xz_bounds=None, clip_mode=1, clip_min=-999.0, clip_max=999.0):
         if not decal_draws:
             return
         prog['u_flip_v'].value = 1
         prog['u_is_water'].value = 0
+        wmin_x = wmax_x = wmin_z = wmax_z = 0.0
+        if xz_bounds is not None:
+            wmin_x, wmax_x, wmin_z, wmax_z = xz_bounds
 
-        def draw_one(vao, fi, ic, ni, mat, tex):
-            prog['u_is_foliage'].value = 1 if mat['foliage'] else 0
-            prog['u_cutoff'].value = mat['cutoff'] if mat['cutout'] else 0.0
-            col = list(mat['color'])
-            if not uses_texture_alpha(mat):
-                col[3] = 1.0
-            prog['u_color'].value = tuple(col)
-            prog['u_uv_scale'].value = tuple(mat['uv_scale']); prog['u_uv_off'].value = tuple(mat['uv_off'])
-            (tex or white).use(location=0); prog['u_has_tex'].value = 1 if tex else 0
-            vao.render(moderngl.TRIANGLES, vertices=ic, first=fi, instances=ni)
+        def draw_one(d):
+            prog['u_is_foliage'].value = d[9]
+            prog['u_cutoff'].value = d[10]
+            prog['u_color'].value = d[12]
+            prog['u_uv_scale'].value = d[13]; prog['u_uv_off'].value = d[14]
+            d[15].use(location=0); prog['u_has_tex'].value = d[16]
+            d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
 
         # Opaque / cutout decals and plastic sheets: full opacity, depth write on, slight bias.
         ctx.disable(moderngl.BLEND)
         ctx.depth_mask = True
         prog['u_depth_bias'].value = 2e-4
         prog['u_use_alpha'].value = 0
-        for vao, _, fi, ic, ni, mat, tex in decal_draws:
-            if skip_foliage and mat['foliage']: continue
-            if uses_texture_alpha(mat): continue
-            draw_one(vao, fi, ic, ni, mat, tex)
+        for d in decal_draws:
+            if d[17]: continue
+            if skip_foliage and d[9]: continue
+            if xz_bounds is not None:
+                ab = d[7]
+                if ab[1] < wmin_x or ab[0] > wmax_x or ab[5] < wmin_z or ab[4] > wmax_z: continue
+            if clip_mode == 0 and (d[7][3] < clip_min or d[7][2] > clip_max): continue
+            draw_one(d)
 
         # Genuine alpha-blended decals only.
         ctx.enable(moderngl.BLEND)
@@ -1130,10 +1649,14 @@ def main():
         ctx.depth_mask = False
         prog['u_depth_bias'].value = 2e-4
         prog['u_use_alpha'].value = 1
-        for vao, _, fi, ic, ni, mat, tex in decal_draws:
-            if skip_foliage and mat['foliage']: continue
-            if not uses_texture_alpha(mat): continue
-            draw_one(vao, fi, ic, ni, mat, tex)
+        for d in decal_draws:
+            if not d[17]: continue
+            if skip_foliage and d[9]: continue
+            if xz_bounds is not None:
+                ab = d[7]
+                if ab[1] < wmin_x or ab[0] > wmax_x or ab[5] < wmin_z or ab[4] > wmax_z: continue
+            if clip_mode == 0 and (d[7][3] < clip_min or d[7][2] > clip_max): continue
+            draw_one(d)
         prog['u_depth_bias'].value = 0.0
         prog['u_use_alpha'].value = 0
         ctx.depth_mask = True
@@ -1188,16 +1711,19 @@ def main():
                     if has_terrain and not any(d[5]['water'] for d in draws):
                         prog['u_is_water'].value = 1; prog['u_has_tex'].value = 0; white.use(location=0); wvao.render(moderngl.TRIANGLES, instances=1)
                 prog['u_flip_v'].value = 1
-                for vao, _, fi, ic, ni, mat, tex in draws:
-                    if skip_foliage and mat['foliage']: continue
-                    if transparent_bg and mat['water']: continue
-                    prog['u_is_water'].value = 1 if mat['water'] else 0
-                    prog['u_is_foliage'].value = 1 if mat['foliage'] else 0
-                    prog['u_cutoff'].value = mat['cutoff'] if mat['cutout'] else 0.0
-                    prog['u_color'].value = tuple(mat['color']); prog['u_uv_scale'].value = tuple(mat['uv_scale']); prog['u_uv_off'].value = tuple(mat['uv_off'])
-                    (tex or white).use(location=0); prog['u_has_tex'].value = 1 if tex else 0
-                    vao.render(moderngl.TRIANGLES, vertices=ic, first=fi, instances=ni)
-                draw_decals(skip_foliage)
+                for d in draws:
+                    ab = d[7]
+                    if ab[1] < tmin_x or ab[0] > tmax_x or ab[5] < tmin_z or ab[4] > tmax_z: continue
+                    if clip_mode == 0 and (ab[3] < clip_min or ab[2] > clip_max): continue
+                    if skip_foliage and d[9]: continue
+                    if transparent_bg and d[8]: continue
+                    prog['u_is_water'].value = d[8]
+                    prog['u_is_foliage'].value = d[9]
+                    prog['u_cutoff'].value = d[10]
+                    prog['u_color'].value = d[11]; prog['u_uv_scale'].value = d[13]; prog['u_uv_off'].value = d[14]
+                    d[15].use(location=0); prog['u_has_tex'].value = d[16]
+                    d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
+                draw_decals(skip_foliage, (tmin_x, tmax_x, tmin_z, tmax_z), clip_mode, clip_min, clip_max)
                 resolve_target(draw_fbo, fbo)
                 full_rgba[ty*T:(ty+1)*T, tx*T:(tx+1)*T] = np.frombuffer(ctex.read(), dtype=np.uint8).reshape(T,T,4)[::-1,:,:]
                 full_dep[ty*T:(ty+1)*T, tx*T:(tx+1)*T] = np.frombuffer(dtex.read(), dtype=np.float32).reshape(T,T)[::-1,:]
@@ -1210,6 +1736,8 @@ def main():
             alpha = np.where(valid, 255, 0).astype(np.uint8)
             return np.dstack([rgb, alpha])
         return rgb
+
+    rw_stats = {'blocks': 0, 'draw_s': 0.0, 'ao_read_s': 0.0, 'batches_drawn': 0, 'batches_total': 0}
 
     def render_window(level_px, px0, py0, w, h, clip_mode, clip_min, clip_max, interior_mode=0,
                       skip_terrain=False, skip_foliage=False, transparent_bg=False, halo=0):
@@ -1241,33 +1769,50 @@ def main():
                 vao.render(moderngl.TRIANGLES, instances=1)
             if has_terrain and not any(d[5]['water'] for d in draws):
                 prog['u_is_water'].value = 1; prog['u_has_tex'].value = 0; white.use(location=0); wvao.render(moderngl.TRIANGLES, instances=1)
+        tw_draw0 = time.perf_counter()
         prog['u_flip_v'].value = 1
-        for vao, _, fi, ic, ni, mat, tex in draws:
-            if skip_foliage and mat['foliage']: continue
-            if transparent_bg and mat['water']: continue
-            prog['u_is_water'].value = 1 if mat['water'] else 0
-            prog['u_is_foliage'].value = 1 if mat['foliage'] else 0
-            prog['u_cutoff'].value = mat['cutoff'] if mat['cutout'] else 0.0
-            prog['u_color'].value = tuple(mat['color']); prog['u_uv_scale'].value = tuple(mat['uv_scale']); prog['u_uv_off'].value = tuple(mat['uv_off'])
-            (tex or white).use(location=0); prog['u_has_tex'].value = 1 if tex else 0
-            vao.render(moderngl.TRIANGLES, vertices=ic, first=fi, instances=ni)
-        draw_decals(skip_foliage)
+        drawn_batches = 0
+        for d in draws:
+            ab = d[7]
+            if ab[1] < t_min_x or ab[0] > t_max_x or ab[5] < t_min_z or ab[4] > t_max_z: continue
+            if clip_mode == 0 and (ab[3] < clip_min or ab[2] > clip_max): continue
+            if skip_foliage and d[9]: continue
+            if transparent_bg and d[8]: continue
+            prog['u_is_water'].value = d[8]
+            prog['u_is_foliage'].value = d[9]
+            prog['u_cutoff'].value = d[10]
+            prog['u_color'].value = d[11]; prog['u_uv_scale'].value = d[13]; prog['u_uv_off'].value = d[14]
+            d[15].use(location=0); prog['u_has_tex'].value = d[16]
+            d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
+            drawn_batches += 1
+        draw_decals(skip_foliage, (t_min_x, t_max_x, t_min_z, t_max_z), clip_mode, clip_min, clip_max)
         resolve_target(draw_fbo, fbo)
-        rgba = np.frombuffer(ctex.read(), dtype=np.uint8).reshape(fh, fw, 4)[::-1, :, :].copy()
-        dep = np.frombuffer(dtex.read(), dtype=np.float32).reshape(fh, fw)[::-1, :].copy()
-
-        valid = dep < 0.9999
-        wy_map = Y_MAX - dep * (Y_MAX - Y_MIN)
+        tw_draw1 = time.perf_counter()
         ppm = level_px / span_x
-        ao = height_ao(wy_map, valid, ppm, interior_mode)
-        rgb = np.clip(rgba[:, :, :3].astype(np.float32) * ao[:, :, None], 0, 255).astype(np.uint8)
-        if transparent_bg:
-            alpha = np.where(valid, 255, 0).astype(np.uint8)
-        else:
-            alpha = np.full(valid.shape, 255, dtype=np.uint8)
-        out = np.dstack([rgb, alpha])
         oy, ox = py0 - hy0, px0 - hx0
-        return out[oy:oy + h, ox:ox + w]
+        if not args.cpu_ao:
+            result = gpu_height_ao_crop(ctex, dtex, fw, fh, ox, oy, w, h, ppm, interior_mode, transparent_bg)
+            tw_ao1 = time.perf_counter()
+        else:
+            rgba = np.frombuffer(ctex.read(), dtype=np.uint8).reshape(fh, fw, 4)[::-1, :, :].copy()
+            dep = np.frombuffer(dtex.read(), dtype=np.float32).reshape(fh, fw)[::-1, :].copy()
+            valid = dep < 0.9999
+            wy_map = Y_MAX - dep * (Y_MAX - Y_MIN)
+            ao = height_ao(wy_map, valid, ppm, interior_mode)
+            rgb = np.clip(rgba[:, :, :3].astype(np.float32) * ao[:, :, None], 0, 255).astype(np.uint8)
+            if transparent_bg:
+                alpha = np.where(valid, 255, 0).astype(np.uint8)
+            else:
+                alpha = np.full(valid.shape, 255, dtype=np.uint8)
+            out = np.dstack([rgb, alpha])
+            result = out[oy:oy + h, ox:ox + w]
+            tw_ao1 = time.perf_counter()
+        rw_stats['blocks'] += 1
+        rw_stats['draw_s'] += (tw_draw1 - tw_draw0)
+        rw_stats['ao_read_s'] += (tw_ao1 - tw_draw1)
+        rw_stats['batches_drawn'] += drawn_batches
+        rw_stats['batches_total'] += len(draws)
+        return result
 
     def render_tile_pyramid():
         tt0 = time.time()
@@ -1280,8 +1825,10 @@ def main():
         map_name = scene.get('map', args.prefix.replace('_topdown', ''))
         surf_ppm = resolve_surface_ppm(getattr(args, 'surface_ppm', None), args.detail_ppm, span, map_name)
         surf_levels = surface_level_count(sizes, span, surf_ppm) if surf_ppm < float(args.detail_ppm) else len(sizes)
+        resume_enabled = (not args.no_resume) and (region is None) and (args.profile_blocks <= 0)
         print(f"Tile pyramid: tile {tile_size}px, overview {ov}px, levels {sizes} "
-              f"(finest {sizes[-1] / span:.2f} px/m)" + (f", region {region}" if region else ""), flush=True)
+              f"(finest {sizes[-1] / span:.2f} px/m)" + (f", region {region}" if region else "")
+              + (" [GPU AO]" if not args.cpu_ao else " [CPU AO]"), flush=True)
         if surf_levels < len(sizes):
             print(f"Surface detail: {surf_ppm:g} px/m requested -> surface stops at z{surf_levels - 1} "
                   f"({sizes[surf_levels - 1] / span:.2f} px/m); floor layers keep all {len(sizes)} levels "
@@ -1298,7 +1845,6 @@ def main():
         # Layers: surface + the floor layers recorded in <prefix>_layers.json (same clip ranges as the layer PNGs).
         specs = [('surface', 0, surface_clip_min, surface_clip_max, False, [0, 0, R, R], None)]
         lj = os.path.join(args.out, f'{args.prefix}_layers.json')
-        # 'reuse' = --tiles-only with an existing _layers.json: tile the floor layers recorded there too.
         if args.layers in ('auto', 'reuse') and os.path.exists(lj):
             for e in json.load(open(lj)).get('layers', []):
                 if e.get('id') == 'surface':
@@ -1307,6 +1853,7 @@ def main():
                 specs.append((e['id'], cmode, float(e.get('clip_y_min', -999)), float(e.get('clip_y_max', 999)), True,
                               e.get('pixel_rect', [0, 0, R, R]), e.get('file')))
         want = None if not args.tile_layers else {s.strip() for s in args.tile_layers.split(',') if s.strip()}
+        active_specs = [sp for sp in specs if want is None or sp[0] in want]
         cull = make_border_cull(map_name, args.borders, args.border_margin, not args.no_border_cull,
                                 log=lambda m: print(m, flush=True))
         culled_total = 0
@@ -1318,8 +1865,22 @@ def main():
                 old = json.load(open(manifest_path))
             except Exception:
                 old = None
-        layers_doc = {}
-        halo_base = None
+
+        resume_key = make_resume_key(map_name, tile_size, args.detail_ppm, surf_ppm, sizes, surf_levels, bounds)
+        resume_state = load_resume_state(args.out, resume_key) if resume_enabled else None
+        prejournal_ok = False
+        if resume_enabled and resume_state is None:
+            prejournal_ok = can_resume_prejournal(args.out, args.prefix, R, map_name, bounds)
+            resume_state = dict(resume_key, layers={})
+            if prejournal_ok:
+                print("Resume: found compatible partial output folder (pre-journal); skipping completed blocks.", flush=True)
+        elif resume_state is not None:
+            print("Resume: loaded .tiles_resume.json; skipping completed blocks/levels.", flush=True)
+
+        def save_resume():
+            if resume_enabled and resume_state is not None:
+                save_json_atomic(resume_state, os.path.join(args.out, RESUME_FILE), indent=1)
+
         def layer_sizes(lid):
             return sizes[:surf_levels] if lid == 'surface' else sizes
 
@@ -1331,19 +1892,60 @@ def main():
                     total += (rng_[1] - rng_[0] + 1) * (rng_[3] - rng_[2] + 1)
             return total
 
-        for lid, cmode, cmin, cmax, transparent, prect, lfile in specs:
-            if want is not None and lid not in want:
-                continue
+        map_tile_total = sum(layer_tile_total(sp[0]) for sp in active_specs)
+        map_tile_done = 0
+        work_done = 0       # non-skipped tiles processed in this run (for accurate ETA)
+        work_skipped = 0
+        work_t0 = time.time()
+        last_progress_t = 0.0
+
+        def report_tiles(layer_label, level_tag, layer_done, layer_total, force=False):
+            nonlocal last_progress_t
+            now = time.time()
+            if not force and (now - last_progress_t) < 0.4:
+                return
+            last_progress_t = now
+            elapsed = max(0.1, now - work_t0)
+            rem = max(0, map_tile_total - map_tile_done)
+            rate_note = ""
+            if work_done >= 8 and elapsed >= 0.5:
+                rate = work_done / elapsed
+                eta_str = format_eta(rem / max(rate, 1e-3))
+                rate_note = f" ({rate:.1f} tiles/s, ~{eta_str} left)"
+            emit_progress('tiles', map_tile_done, map_tile_total,
+                          f"{layer_label} {level_tag}: {layer_done} / {layer_total} tiles{rate_note}")
+
+        # Helper to check if a later layer already has tiles on disk (for pre-journal partial resume).
+        def any_later_layer_has_tiles(spec_idx):
+            for j in range(spec_idx + 1, len(active_specs)):
+                jlid = active_specs[j][0]
+                jfinest = len(layer_sizes(jlid)) - 1
+                jdir = os.path.join(args.out, 'tiles', jlid, f'z{jfinest}')
+                if os.path.isdir(jdir) and any(f.endswith(('.jpg', '.png')) for f in os.listdir(jdir)):
+                    return True
+            return False
+
+        layers_doc = {}
+        profile_limit = int(args.profile_blocks or 0)
+        profile_hit = False
+        downsample_s_total = 0.0
+        encode_wait_s_total = 0.0
+        max_workers = min(12, os.cpu_count() or 8)
+
+        for spec_idx, (lid, cmode, cmin, cmax, transparent, prect, lfile) in enumerate(active_specs):
+            if profile_hit:
+                break
+            lsizes = layer_sizes(lid)
+            finest_idx = len(lsizes) - 1
             layer_total = layer_tile_total(lid)
             layer_done = 0
-            emit_progress._last = -8
             layer_label = 'surface' if lid == 'surface' else lid.replace('_', ' ')
-            emit_progress('tiles', 0, layer_total, f"{layer_label}: 0 / {layer_total} tiles")
+            report_tiles(layer_label, f"z{finest_idx}", 0, layer_total, force=True)
+
             ext = tile_ext(transparent)
             entry = {'transparent': transparent, 'ext': ext, 'pixel_rect': prect, 'levels': []}
             occ_mask = None
             if transparent:
-                # Small floor overview for the zoomed-out interior view (cropped like the layer PNG).
                 fo_rel = f'tiles/{lid}/overview.png'
                 fo_path = os.path.join(args.out, fo_rel)
                 if os.path.exists(fo_path):
@@ -1354,19 +1956,19 @@ def main():
                     k = min(1.0, 2048.0 / max(lim.size))
                     if k < 1.0:
                         lim = lim.resize((max(1, round(lim.size[0] * k)), max(1, round(lim.size[1] * k))), Image.Resampling.LANCZOS)
-                    lim.save(fo_path, optimize=True)
+                    save_image_file(lim, fo_path)
                     entry['overview'] = fo_rel
                 occ_mask = floor_alpha_masks.get(lid)
                 if occ_mask is None and 'overview' in entry:
                     occ_mask = load_occupancy_mask_from_overview(os.path.join(args.out, entry['overview']), prect, R)
-            for level, L in enumerate(layer_sizes(lid)):
-                tl = time.time()
-                n = tile_grid(L, tile_size)
-                rng = region_tile_range(region, L, tile_size, bounds)
-                written = set()
-                jpg_written = set()
+
+            layer_rstate = None
+            if resume_enabled and resume_state is not None:
+                layer_rstate = resume_state['layers'].setdefault(lid, {'finest_blocks': [], 'done_levels': []})
+
+            def load_prev_outside_region(level, L, rng):
+                w_set, j_set = set(), set()
                 if region is not None and old is not None:
-                    # Keep tiles from earlier runs outside this test region.
                     try:
                         prev = next(l for l in old['layers'][lid]['levels'] if int(l['size']) == L)
                         prev_jpg = set(prev.get('jpg_tiles', []))
@@ -1384,100 +1986,20 @@ def main():
                                         with Image.open(prev_path) as previous_tile:
                                             converted = np.asarray(previous_tile.convert('RGBA'))
                                         save_tile_image(converted, keep_path, keep_ext == 'png')
-                                    written.add(t)
+                                    w_set.add(t)
                                     if transparent and keep_ext == 'jpg':
-                                        jpg_written.add(t)
+                                        j_set.add(t)
                     except Exception:
                         pass
-                count = 0
-                culled = 0
-                occ_skipped = 0
-                if rng is not None:
-                    ppm = L / span
-                    halo = int(math.ceil(4.0 * max(1.5, ppm * 1.5))) + 2
-                    c0, c1, r0, r1 = rng
-                    # Super-tile batching: render a block of tiles in one GPU pass (one shared AO halo)
-                    # and save the sliced tiles on worker threads.
-                    block_tiles = max(1, (4096 - 2 * min(halo, 512)) // tile_size)
-                    pool = ThreadPoolExecutor(max_workers=min(12, os.cpu_count() or 8))
-                    futures = []
+                return w_set, j_set
 
-                    save_tile = save_tile_image
-
-                    def drain(limit):
-                        nonlocal futures
-                        while len(futures) > limit:
-                            done, pending = wait(futures, return_when=FIRST_COMPLETED)
-                            for f in done:
-                                f.result()
-                            futures = list(pending)
-
-                    try:
-                        for r_block in range(r0, r1 + 1, block_tiles):
-                            for c_block in range(c0, c1 + 1, block_tiles):
-                                keep = []
-                                for row in range(r_block, min(r1, r_block + block_tiles - 1) + 1):
-                                    for col in range(c_block, min(c1, c_block + block_tiles - 1) + 1):
-                                        outside = cull is not None and cull.tile_outside(tile_world_rect(col, row, L, tile_size, bounds))
-                                        empty_mask = not outside and occ_mask is not None and not tile_mask_occupied(occ_mask, col, row, L, tile_size)
-                                        if outside or empty_mask:
-                                            if outside:
-                                                culled += 1
-                                            else:
-                                                occ_skipped += 1
-                                            p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row, ext))
-                                            remove_tile_files(p_old)
-                                            tid = f'{col}_{row}'
-                                            written.discard(tid)
-                                            jpg_written.discard(tid)
-                                            layer_done += 1
-                                            continue
-                                        keep.append((col, row))
-                                if not keep:
-                                    emit_progress._last = layer_done
-                                    emit_progress('tiles', layer_done, layer_total, f"{layer_label}: {layer_done} / {layer_total} tiles")
-                                    continue
-                                rects = [(col, row) + tuple(tile_pixel_rect(col, row, L, tile_size)) for col, row in keep]
-                                bx0 = min(rc[2] for rc in rects)
-                                by0 = min(rc[3] for rc in rects)
-                                bx1 = max(rc[2] + rc[4] for rc in rects)
-                                by1 = max(rc[3] + rc[5] for rc in rects)
-                                block_img = render_window(L, bx0, by0, bx1 - bx0, by1 - by0, cmode, cmin, cmax,
-                                                          interior_mode=1 if (transparent or surface_is_ground) else 0,
-                                                          skip_terrain=transparent, skip_foliage=transparent,
-                                                          transparent_bg=transparent, halo=halo)
-                                for col, row, x0, y0, w, h in rects:
-                                    t = block_img[y0 - by0:y0 - by0 + h, x0 - bx0:x0 - bx0 + w].copy()
-                                    tid = f'{col}_{row}'
-                                    if tile_is_empty(t, transparent):
-                                        p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row, ext))
-                                        remove_tile_files(p_old)
-                                        written.discard(tid)
-                                        jpg_written.discard(tid)
-                                        layer_done += 1
-                                        continue
-                                    t_ext = tile_save_ext(t, transparent)
-                                    rel = tile_rel_path(lid, level, col, row, t_ext)
-                                    p = os.path.join(args.out, rel)
-                                    os.makedirs(os.path.dirname(p), exist_ok=True)
-                                    futures.append(pool.submit(save_tile, t, p, t_ext == 'png'))
-                                    written.add(tid)
-                                    if transparent and t_ext == 'jpg':
-                                        jpg_written.add(tid)
-                                    else:
-                                        jpg_written.discard(tid)
-                                    count += 1
-                                    layer_done += 1
-                                    drain(128)
-                                emit_progress._last = layer_done
-                                emit_progress('tiles', layer_done, layer_total, f"{layer_label}: {layer_done} / {layer_total} tiles")
-                        drain(0)
-                    finally:
-                        pool.shutdown(wait=True)
-                # Remove leftover tiles in the other format (or removed tiles on full renders) from earlier runs.
+            def cleanup_level_dir(level, written, jpg_written):
                 level_dir = os.path.join(args.out, 'tiles', lid, f'z{level}')
                 if os.path.isdir(level_dir):
                     for name in os.listdir(level_dir):
+                        if '.tmp.' in name:
+                            remove_file(os.path.join(level_dir, name))
+                            continue
                         stem, suffix = os.path.splitext(name)
                         parts = stem.split('_')
                         if suffix in ('.png', '.jpg') and len(parts) == 2 and all(part.isdigit() for part in parts):
@@ -1487,30 +2009,320 @@ def main():
                                     remove_file(os.path.join(level_dir, name))
                             elif region is None:
                                 remove_file(os.path.join(level_dir, name))
-                lvl_doc = {
-                    'level': level, 'size': L, 'cols': n, 'rows': n,
-                    'pixels_per_meter': round(L / span, 4),
-                    'tiles': sorted(written, key=lambda s: tuple(int(v) for v in s.split('_'))),
+
+            # ---- Step A: Render FINEST level on GPU (with resume + thread-pool encoding) ----
+            level_results = {}  # level -> (lvl_doc, written, jpg_written)
+            L = lsizes[finest_idx]
+            tl = time.time()
+            n = tile_grid(L, tile_size)
+            rng = region_tile_range(region, L, tile_size, bounds)
+            written, jpg_written = load_prev_outside_region(finest_idx, L, rng)
+            count = 0
+            resumed_tiles = 0
+            culled = 0
+            occ_skipped = 0
+
+            if rng is not None:
+                ppm = L / span
+                halo = int(math.ceil(4.0 * max(1.5, ppm * 1.5))) + 2
+                c0, c1, r0, r1 = rng
+                block_tiles = max(1, (4096 - 2 * min(halo, 512)) // tile_size)
+
+                # Build block list and filter culled/empty-mask tiles upfront.
+                blocks = []
+                for r_block in range(r0, r1 + 1, block_tiles):
+                    for c_block in range(c0, c1 + 1, block_tiles):
+                        keep = []
+                        for row in range(r_block, min(r1, r_block + block_tiles - 1) + 1):
+                            for col in range(c_block, min(c1, c_block + block_tiles - 1) + 1):
+                                outside = cull is not None and cull.tile_outside(tile_world_rect(col, row, L, tile_size, bounds))
+                                empty_mask = not outside and occ_mask is not None and not tile_mask_occupied(occ_mask, col, row, L, tile_size)
+                                if outside or empty_mask:
+                                    if outside:
+                                        culled += 1
+                                    else:
+                                        occ_skipped += 1
+                                    p_old = os.path.join(args.out, tile_rel_path(lid, finest_idx, col, row, ext))
+                                    remove_tile_files(p_old)
+                                    tid = f'{col}_{row}'
+                                    written.discard(tid)
+                                    jpg_written.discard(tid)
+                                    layer_done += 1
+                                    map_tile_done += 1
+                                    work_skipped += 1
+                                    continue
+                                keep.append((col, row))
+                        if keep:
+                            blocks.append((c_block, r_block, keep))
+
+                done_blocks = set()
+                if layer_rstate is not None:
+                    if layer_rstate.get('finest_blocks'):
+                        done_blocks = {(int(b[0]), int(b[1])) for b in layer_rstate['finest_blocks']}
+                    elif prejournal_ok:
+                        done_blocks = find_prejournal_done_blocks(
+                            args.out, lid, finest_idx, blocks, block_tiles, transparent,
+                            any_later_layer_has_tiles(spec_idx))
+                        if done_blocks:
+                            layer_rstate['finest_blocks'] = [[cb, rb] for cb, rb in sorted(done_blocks)]
+                            save_resume()
+
+                pool = ThreadPoolExecutor(max_workers=max_workers)
+                futures = []
+                blocks_since_save = 0
+
+                def drain(limit):
+                    nonlocal futures, encode_wait_s_total
+                    if len(futures) <= limit:
+                        return
+                    tw = time.perf_counter()
+                    while len(futures) > limit:
+                        done, pending = wait(futures, return_when=FIRST_COMPLETED)
+                        for f in done:
+                            f.result()
+                        futures = list(pending)
+                    encode_wait_s_total += (time.perf_counter() - tw)
+
+                try:
+                    for c_block, r_block, keep in blocks:
+                        if (c_block, r_block) in done_blocks:
+                            for col, row in keep:
+                                found = find_existing_tile(args.out, lid, finest_idx, col, row, transparent)
+                                tid = f'{col}_{row}'
+                                if found is not None:
+                                    fext, _ = found
+                                    written.add(tid)
+                                    if transparent and fext == 'jpg':
+                                        jpg_written.add(tid)
+                                    else:
+                                        jpg_written.discard(tid)
+                                    resumed_tiles += 1
+                                layer_done += 1
+                                map_tile_done += 1
+                                work_skipped += 1
+                            report_tiles(layer_label, f"z{finest_idx}", layer_done, layer_total)
+                            continue
+
+                        rects = [(col, row) + tuple(tile_pixel_rect(col, row, L, tile_size)) for col, row in keep]
+                        bx0 = min(rc[2] for rc in rects)
+                        by0 = min(rc[3] for rc in rects)
+                        bx1 = max(rc[2] + rc[4] for rc in rects)
+                        by1 = max(rc[3] + rc[5] for rc in rects)
+                        block_img = render_window(L, bx0, by0, bx1 - bx0, by1 - by0, cmode, cmin, cmax,
+                                                  interior_mode=1 if (transparent or surface_is_ground) else 0,
+                                                  skip_terrain=transparent, skip_foliage=transparent,
+                                                  transparent_bg=transparent, halo=halo)
+                        for col, row, x0, y0, w, h in rects:
+                            t = block_img[y0 - by0:y0 - by0 + h, x0 - bx0:x0 - bx0 + w].copy()
+                            tid = f'{col}_{row}'
+                            if tile_is_empty(t, transparent):
+                                p_old = os.path.join(args.out, tile_rel_path(lid, finest_idx, col, row, ext))
+                                remove_tile_files(p_old)
+                                written.discard(tid)
+                                jpg_written.discard(tid)
+                                layer_done += 1
+                                map_tile_done += 1
+                                work_done += 1
+                                continue
+                            t_ext = tile_save_ext(t, transparent)
+                            rel = tile_rel_path(lid, finest_idx, col, row, t_ext)
+                            p = os.path.join(args.out, rel)
+                            os.makedirs(os.path.dirname(p), exist_ok=True)
+                            futures.append(pool.submit(save_tile_image, t, p, t_ext == 'png'))
+                            written.add(tid)
+                            if transparent and t_ext == 'jpg':
+                                jpg_written.add(tid)
+                            else:
+                                jpg_written.discard(tid)
+                            count += 1
+                            layer_done += 1
+                            map_tile_done += 1
+                            work_done += 1
+                            drain(96)
+
+                        if layer_rstate is not None:
+                            done_blocks.add((c_block, r_block))
+                            layer_rstate['finest_blocks'].append([c_block, r_block])
+                            blocks_since_save += 1
+                            if blocks_since_save >= 16:
+                                drain(0)
+                                save_resume()
+                                blocks_since_save = 0
+
+                        report_tiles(layer_label, f"z{finest_idx}", layer_done, layer_total)
+                        if profile_limit > 0 and rw_stats['blocks'] >= profile_limit:
+                            profile_hit = True
+                            break
+                    drain(0)
+                finally:
+                    pool.shutdown(wait=True)
+
+            if profile_hit:
+                break
+
+            cleanup_level_dir(finest_idx, written, jpg_written)
+            if layer_rstate is not None:
+                if finest_idx not in layer_rstate['done_levels']:
+                    layer_rstate['done_levels'].append(finest_idx)
+                save_resume()
+
+            lvl_doc = {
+                'level': finest_idx, 'size': L, 'cols': n, 'rows': n,
+                'pixels_per_meter': round(L / span, 4),
+                'tiles': sorted(written, key=lambda s: tuple(int(v) for v in s.split('_'))),
+            }
+            if transparent and jpg_written:
+                lvl_doc['jpg_tiles'] = sorted(jpg_written, key=lambda s: tuple(int(v) for v in s.split('_')))
+            level_results[finest_idx] = (lvl_doc, written, jpg_written)
+            culled_total += culled
+            notes = []
+            if resumed_tiles:
+                notes.append(f"{resumed_tiles} resumed")
+            if cull is not None:
+                notes.append(f"{culled} outside border")
+            if occ_skipped:
+                notes.append(f"{occ_skipped} empty by mask")
+            if transparent and jpg_written:
+                notes.append(f"{len(jpg_written)} opaque JPG")
+            skip_note = f" ({', '.join(notes)})" if notes else ""
+            print(f"  {lid} z{finest_idx} ({L}px, {L / span:.2f} px/m): {count} tiles written, {len(written)} listed{skip_note}, {time.time() - tl:.1f}s", flush=True)
+
+            # ---- Step B: Build COARSER levels (finest-1 down to 0) by 2x2 downsampling ----
+            for level in range(finest_idx - 1, -1, -1):
+                tl_c = time.time()
+                L_c = lsizes[level]
+                L_child = lsizes[level + 1]
+                n_c = tile_grid(L_c, tile_size)
+                rng_c = region_tile_range(region, L_c, tile_size, bounds)
+                w_c, j_c = load_prev_outside_region(level, L_c, rng_c)
+                _, child_w, child_j = level_results[level + 1]
+                c_written_now = 0
+                c_resumed = 0
+
+                if rng_c is not None:
+                    c0, c1, r0, r1 = rng_c
+                    level_already_done = (layer_rstate is not None and level in layer_rstate.get('done_levels', []))
+                    if level_already_done:
+                        for row in range(r0, r1 + 1):
+                            for col in range(c0, c1 + 1):
+                                found = find_existing_tile(args.out, lid, level, col, row, transparent)
+                                tid = f'{col}_{row}'
+                                if found is not None:
+                                    fext, _ = found
+                                    w_c.add(tid)
+                                    if transparent and fext == 'jpg':
+                                        j_c.add(tid)
+                                    c_resumed += 1
+                                layer_done += 1
+                                map_tile_done += 1
+                                work_skipped += 1
+                        report_tiles(layer_label, f"z{level}", layer_done, layer_total)
+                    else:
+                        level_dir = os.path.join(args.out, 'tiles', lid, f'z{level}')
+                        os.makedirs(level_dir, exist_ok=True)
+                        # Only submit parent tiles that have at least one child tile present.
+                        tasks = []
+                        for row in range(r0, r1 + 1):
+                            for col in range(c0, c1 + 1):
+                                has_child = (
+                                    f'{col * 2}_{row * 2}' in child_w
+                                    or f'{col * 2 + 1}_{row * 2}' in child_w
+                                    or f'{col * 2}_{row * 2 + 1}' in child_w
+                                    or f'{col * 2 + 1}_{row * 2 + 1}' in child_w
+                                )
+                                if not has_child:
+                                    p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row, ext))
+                                    remove_tile_files(p_old)
+                                    layer_done += 1
+                                    map_tile_done += 1
+                                    work_done += 1
+                                else:
+                                    tasks.append((col, row))
+
+                        def do_downsample_one(col, row):
+                            arr = downsample_tile_quad(
+                                args.out, lid, level + 1, L_child, L_c, col, row, tile_size,
+                                transparent, child_w, child_j
+                            )
+                            tid = f'{col}_{row}'
+                            if arr is None:
+                                p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row, ext))
+                                remove_tile_files(p_old)
+                                return (tid, None)
+                            t_ext = tile_save_ext(arr, transparent)
+                            p = os.path.join(args.out, tile_rel_path(lid, level, col, row, t_ext))
+                            save_tile_image(arr, p, t_ext == 'png')
+                            return (tid, t_ext)
+
+                        with ThreadPoolExecutor(max_workers=max_workers) as dpool:
+                            pending = []
+                            for col, row in tasks:
+                                pending.append(dpool.submit(do_downsample_one, col, row))
+                                if len(pending) >= 128:
+                                    done, still = wait(pending, return_when=FIRST_COMPLETED)
+                                    for f in done:
+                                        tid, t_ext = f.result()
+                                        if t_ext is not None:
+                                            w_c.add(tid)
+                                            if transparent and t_ext == 'jpg':
+                                                j_c.add(tid)
+                                            c_written_now += 1
+                                        layer_done += 1
+                                        map_tile_done += 1
+                                        work_done += 1
+                                    pending = list(still)
+                                    report_tiles(layer_label, f"z{level}", layer_done, layer_total)
+                            for f in pending:
+                                tid, t_ext = f.result()
+                                if t_ext is not None:
+                                    w_c.add(tid)
+                                    if transparent and t_ext == 'jpg':
+                                        j_c.add(tid)
+                                    c_written_now += 1
+                                layer_done += 1
+                                map_tile_done += 1
+                                work_done += 1
+                        report_tiles(layer_label, f"z{level}", layer_done, layer_total)
+
+                cleanup_level_dir(level, w_c, j_c)
+                if layer_rstate is not None:
+                    if level not in layer_rstate['done_levels']:
+                        layer_rstate['done_levels'].append(level)
+                    save_resume()
+
+                lvl_doc_c = {
+                    'level': level, 'size': L_c, 'cols': n_c, 'rows': n_c,
+                    'pixels_per_meter': round(L_c / span, 4),
+                    'tiles': sorted(w_c, key=lambda s: tuple(int(v) for v in s.split('_'))),
                 }
-                if transparent and jpg_written:
-                    lvl_doc['jpg_tiles'] = sorted(jpg_written, key=lambda s: tuple(int(v) for v in s.split('_')))
-                entry['levels'].append(lvl_doc)
-                culled_total += culled
-                notes = []
-                if cull is not None:
-                    notes.append(f"{culled} outside border")
-                if occ_skipped:
-                    notes.append(f"{occ_skipped} empty by mask")
-                if transparent and jpg_written:
-                    notes.append(f"{len(jpg_written)} opaque JPG")
-                skip_note = f" ({', '.join(notes)})" if notes else ""
-                print(f"  {lid} z{level} ({L}px, {L / span:.2f} px/m): {count} tiles written, {len(written)} listed{skip_note}, {time.time() - tl:.1f}s", flush=True)
-            emit_progress('tiles', layer_total, layer_total, f"{layer_label}: {layer_total} / {layer_total} tiles")
+                if transparent and j_c:
+                    lvl_doc_c['jpg_tiles'] = sorted(j_c, key=lambda s: tuple(int(v) for v in s.split('_')))
+                level_results[level] = (lvl_doc_c, w_c, j_c)
+                dt_c = time.time() - tl_c
+                downsample_s_total += dt_c
+                tag = f"{c_resumed} resumed" if c_resumed else f"{c_written_now} downsampled"
+                print(f"  {lid} z{level} ({L_c}px, {L_c / span:.2f} px/m): {tag}, {len(w_c)} listed, {dt_c:.1f}s", flush=True)
+
+            # Store levels coarsest-to-finest (z0..zN) in manifest
+            for level in range(len(lsizes)):
+                entry['levels'].append(level_results[level][0])
+
+            report_tiles(layer_label, "done", layer_total, layer_total, force=True)
             if lid == 'surface':
                 stale = remove_deeper_level_dirs(args.out, 'surface', len(entry['levels']))
                 if stale:
                     print(f"  surface: removed stale deeper zoom folders {', '.join(stale)}", flush=True)
             layers_doc[lid] = entry
+
+        if rw_stats['blocks'] > 0:
+            avg_cull = 100.0 * (1.0 - rw_stats['batches_drawn'] / max(1, rw_stats['batches_total']))
+            print(f"Render stats: {rw_stats['blocks']} GPU blocks | draw={rw_stats['draw_s']:.2f}s "
+                  f"| ao+read={rw_stats['ao_read_s']:.2f}s | encode_wait={encode_wait_s_total:.2f}s "
+                  f"| downsample={downsample_s_total:.2f}s | frustum_culled={avg_cull:.1f}%", flush=True)
+        if profile_hit:
+            print(f"Profile stop reached after {rw_stats['blocks']} blocks ({time.time() - tt0:.2f}s).", flush=True)
+            return
+
         if old is not None:
             for lid, e in old.get('layers', {}).items():
                 layers_doc.setdefault(lid, e)
@@ -1521,8 +2333,10 @@ def main():
             doc['surface_pixels_per_meter'] = layers_doc['surface']['levels'][-1].get('pixels_per_meter')
         if old is not None and region is not None:
             doc.pop('partial_region', None)
-        json.dump(doc, open(manifest_path, 'w'), indent=1)
+        save_json_atomic(doc, manifest_path, indent=1)
         remove_file(alternate_image_path(ov_path))
+        if resume_enabled:
+            remove_file(os.path.join(args.out, RESUME_FILE))
         print(f"Saved tile manifest {manifest_path} ({time.time() - tt0:.1f}s)", flush=True)
         emit_progress('done', 1, 1, "tile pyramid saved")
 
@@ -1550,7 +2364,17 @@ def main():
         ov_file = f'{args.prefix}_overview{ov_size}.jpg' if ov_size != 2048 else f'{args.prefix}_overview2k.jpg'
         ov_path = os.path.join(args.out, ov_file)
         surface_meta_file = ov_file
-        if (args.tiles_only or args.skip_surface) and os.path.exists(ov_path):
+        resume_can_reuse_base = (
+            not args.no_resume
+            and not args.tile_region
+            and not args.test_bbox
+            and args.profile_blocks <= 0
+            and os.path.exists(ov_path)
+            and is_valid_tile_file(ov_path)
+            and os.path.exists(os.path.join(args.out, f'{args.prefix}_layers.json'))
+            and (os.path.exists(os.path.join(args.out, RESUME_FILE)) or can_resume_prejournal(args.out, args.prefix, R, scene.get('map', args.prefix.replace('_topdown', '')), (MIN_X, MAX_X, MIN_Z, MAX_Z)))
+        )
+        if (args.tiles_only or args.skip_surface or resume_can_reuse_base) and os.path.exists(ov_path):
             with Image.open(ov_path) as existing_ov:
                 surf_im = existing_ov.convert('RGB')
             print(f"Reused existing overview {ov_path}", flush=True)
@@ -1596,10 +2420,10 @@ def main():
         'render_seconds': round(time.time() - t0, 2),
         'render_version': RENDER_VERSION,
     }
-    json.dump(reg, open(os.path.join(args.out, f'{args.prefix}_{R}_registration.json'), 'w'), indent=2)
+    save_json_atomic(reg, os.path.join(args.out, f'{args.prefix}_{R}_registration.json'), indent=2)
 
     # 2. Automatic Interior / Floor / Underground layers
-    if args.tiles_only and os.path.exists(os.path.join(args.out, f'{args.prefix}_layers.json')):
+    if (args.tiles_only or (tiled_output and resume_can_reuse_base)) and os.path.exists(os.path.join(args.out, f'{args.prefix}_layers.json')):
         args.layers = 'reuse'
     layers_meta = [{
         'id': 'surface', 'name': 'Surface', 'file': surface_meta_file,
@@ -1684,7 +2508,7 @@ def main():
             'layers': layers_meta,
         }
         layers_json_path = os.path.join(args.out, f'{args.prefix}_layers.json')
-        json.dump(layers_doc, open(layers_json_path, 'w'), indent=2)
+        save_json_atomic(layers_doc, layers_json_path, indent=2)
 
         if not tiled_output:
             cols = min(3, len(preview_tiles))
@@ -1708,6 +2532,7 @@ def main():
         if alternate_surface:
             remove_file(alternate_surface)
     finally:
+        release_ao_cache()
         release_cached_target()
         ctx.release()
 

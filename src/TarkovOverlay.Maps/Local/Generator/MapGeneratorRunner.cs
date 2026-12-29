@@ -8,7 +8,7 @@ public enum MapRunState { Queued, Extracting, Rendering, Done, Failed, Canceled 
 
 /// <summary>Progress snapshot for the generator window.</summary>
 public sealed record MapGeneratorUpdate(
-    string Phase, string MapId, int MapIndex, int MapCount, double StepFraction, string StepText, string OverallText);
+    string Phase, string MapId, int MapIndex, int MapCount, double StepFraction, string StepText, string OverallText, string? EtaText = null);
 
 public sealed record MapGeneratorResult(bool Completed, bool Canceled, IReadOnlyDictionary<string, MapRunState> Maps, string? Error);
 
@@ -312,12 +312,12 @@ public sealed class MapGeneratorRunner
         }
     }
 
-    private void Report(string phase, string map, int index, int count, double step, string text)
+    private void Report(string phase, string map, int index, int count, double step, string text, string? etaText = null)
     {
         var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
         var overall = count == 0 ? 0 : (index + Math.Clamp(step, 0, 1)) / count;
         var label = map.Length == 0 ? text : $"Map {index + 1} of {count} — {name} ({overall * 100:0}%)";
-        Progress?.Invoke(new MapGeneratorUpdate(phase, map, index, count, Math.Clamp(step, 0, 1), text, label));
+        Progress?.Invoke(new MapGeneratorUpdate(phase, map, index, count, Math.Clamp(step, 0, 1), text, label, etaText));
     }
 
     // Weight of each phase inside one map, used for the per-map step fraction shown overall.
@@ -368,14 +368,30 @@ public sealed class MapGeneratorRunner
         using var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
         var name = MapGeneratorCatalog.Find(map)?.DisplayName ?? map;
         var stderr = new List<string>();
+        var tileClock = new Stopwatch();
+        int tileBaseDone = -1;
         void OnLine(string? line)
         {
             if (line == null) return;
             var prog = MapGeneratorProgressParser.Parse(line);
             if (prog != null)
             {
-                var text = StepText(prog, name);
-                Report(prog.Phase, map, index, count, MapFraction(prog.Phase, prog.Fraction), text);
+                string? eta = ExtractEta(prog.Detail);
+                if (prog.Phase == "tiles")
+                {
+                    if (!tileClock.IsRunning) { tileClock.Start(); tileBaseDone = prog.Done; }
+                    else if (eta == null && prog.Total > prog.Done)
+                    {
+                        eta = ComputeFallbackEta(prog.Done - tileBaseDone, prog.Total - prog.Done, tileClock.Elapsed.TotalSeconds);
+                    }
+                }
+                else if (tileClock.IsRunning)
+                {
+                    tileClock.Reset();
+                    tileBaseDone = -1;
+                }
+                var text = StepText(prog, name, eta);
+                Report(prog.Phase, map, index, count, MapFraction(prog.Phase, prog.Fraction), text, eta);
                 return;
             }
             Log?.Invoke(line);
@@ -400,11 +416,34 @@ public sealed class MapGeneratorRunner
         }
     }
 
-    private static string StepText(MapGeneratorProgress p, string mapName) => p.Phase switch
+    internal static string? ExtractEta(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail)) return null;
+        var open = detail.LastIndexOf('(');
+        var close = detail.LastIndexOf(')');
+        if (open < 0 || close <= open) return null;
+        var inside = detail.Substring(open + 1, close - open - 1).Trim();
+        return inside.Contains("left", StringComparison.OrdinalIgnoreCase) || inside.Contains("tiles/s", StringComparison.OrdinalIgnoreCase)
+            ? inside : null;
+    }
+
+    internal static string? ComputeFallbackEta(int processed, int remaining, double elapsedSeconds)
+    {
+        if (processed < 8 || remaining <= 0 || elapsedSeconds < 1.0) return null;
+        var rate = processed / elapsedSeconds;
+        if (rate <= 0.01) return null;
+        var sec = (int)Math.Round(remaining / rate);
+        string eta = sec < 60 ? $"{sec}s"
+            : sec < 3600 ? $"{sec / 60}m {sec % 60:00}s"
+            : $"{sec / 3600}h {(sec % 3600) / 60:00}m";
+        return $"{rate:0.0} tiles/s, ~{eta} left";
+    }
+
+    internal static string StepText(MapGeneratorProgress p, string mapName, string? eta = null) => p.Phase switch
     {
         "extract" => $"Extracting scenes: {p.Done} / {p.Total}",
         "save" => $"Saving extracted cache: {p.Done} / {p.Total}",
-        "tiles" => $"Rendering {(p.Detail.Contains(':') ? PrettyLayer(p.Detail.Split(':')[0]) : "tiles")} tiles: {p.Done} / {p.Total}",
+        "tiles" => $"Rendering {(p.Detail.Contains(':') ? PrettyLayer(p.Detail.Split(':')[0]) : "tiles")} tiles: {p.Done:N0} / {p.Total:N0}" + (string.IsNullOrEmpty(eta) ? "" : $" ({eta})"),
         "floors" => p.Detail.Length > 0 ? Capitalize(p.Detail) + $" ({p.Done} / {p.Total})" : $"Rendering floor layers: {p.Done} / {p.Total}",
         _ => p.Detail.Length > 0 ? Capitalize(p.Detail) : MapGeneratorProgressParser.PhaseLabel(p.Phase),
     };
