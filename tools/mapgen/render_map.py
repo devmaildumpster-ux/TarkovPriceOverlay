@@ -1528,13 +1528,14 @@ def main():
 
     # 1. Surface pass
     R = args.res
-    # For fully indoor maps (no terrain), detect playable floors upfront so the surface pass renders
+    # For fully indoor maps (Factory, Labs, The Labyrinth), detect playable floors upfront so the surface pass renders
     # a cutaway of the main ground floor instead of the roof.
     indoor_floors = None
     surface_clip_min, surface_clip_max = args.clip_y_min, args.clip_y_max
     surface_interior_mode = 0
     surface_is_ground = False
-    if not has_terrain and args.clip_y_min <= -900.0 and args.clip_y_max >= 900.0:
+    # Some outdoor maps (such as Ground Zero) also have no Unity terrain; keep their full surface view.
+    if not has_terrain and canonical_indoor_map(scene.get('map', '')) is not None and args.clip_y_min <= -900.0 and args.clip_y_max >= 900.0:
         indoor_floors = detect_indoor_floors(xforms, mesh_ids, meshes_meta, scene.get('map', ''))
         surface_clip_min, surface_clip_max = pick_indoor_ground_floor(indoor_floors)
         surface_interior_mode = 1
