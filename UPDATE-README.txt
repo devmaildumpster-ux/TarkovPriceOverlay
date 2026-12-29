@@ -1,15 +1,31 @@
-Tarkov Price Overlay 1.9.0 (applies over 1.0.0 – 1.9.0-beta.10, self-contained build)
+Tarkov Price Overlay 1.9.1-beta.1 BETA (applies over 1.0.0 – 1.9.0, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.0.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.1.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
-3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.0.0).
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.1.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.1-beta.1 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Local maps of Factory, Labs and The Labyrinth now face the same way as the standard maps on
+  tarkov.dev instead of appearing sideways.
+- Factory, Labs and The Labyrinth open on the ground floor and hide roof-only layers, so you see
+  the inside of the map instead of the roof.
+- Automatic floor switching no longer falls back to the roof view when you are between floors.
+- These display fixes apply automatically to maps you already generated. You don't need to
+  generate them again.
+- Ground Zero generates successfully now. The generator opens each game file only once, fixing
+  the "Too many open files" error that stopped Ground Zero from generating.
+- When a map fails to generate, the HD Map Generator shows the actual error.
+- Optional: generate Factory again for a cleaner indoor render. A new render shows the ground
+  floor in the base image, removes the tunnel outside the playable area and adds a separate layer
+  for the upper catwalks. The generator shows a hint for older indoor maps that would benefit.
 
 NEW IN 1.9.0 (SINCE 1.8.4)
 7-DAY PRICE SPARKLINE ON THE HOVER CARD
