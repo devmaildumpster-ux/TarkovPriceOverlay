@@ -1,0 +1,14 @@
+Tarkov Price Overlay 1.9.1-beta.3 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.9.0.
+
+MAPS
+- The map generator no longer needs Python installed on your PC. The first time you generate a map,
+  it downloads a ready-to-use runtime (about 64 MB), checks the download and reuses it after that.
+- This fixes the "Failed to build installable wheels" error some people got while the generator
+  was setting up its Python packages, because everything it needs now comes ready to run.
+- The generator log shows symbols and other characters correctly instead of garbled text.
+  Download errors now explain what went wrong and what to do.
+- Maps you already generated still load. You don't need to generate them again.
+- Includes everything from 1.9.1-beta.2 and 1.9.0.

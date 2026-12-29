@@ -1,15 +1,25 @@
-Tarkov Price Overlay 1.9.1-beta.2 BETA (applies over 1.0.0 – 1.9.1-beta.1, self-contained build)
+Tarkov Price Overlay 1.9.1-beta.3 BETA (applies over 1.0.0 – 1.9.1-beta.2, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.2.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.3.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.1.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.1-beta.3 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- The map generator no longer needs Python installed on your PC. The first time you generate a map,
+  it downloads a ready-to-use runtime (about 64 MB), checks the download and reuses it after that.
+- This fixes the "Failed to build installable wheels" error some people got while the generator
+  was setting up its Python packages, because everything it needs now comes ready to run.
+- The generator log shows symbols and other characters correctly instead of garbled text.
+  Download errors now explain what went wrong and what to do.
+- Maps you already generated still load. You don't need to generate them again.
 
 NEW IN 1.9.1-beta.2 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
