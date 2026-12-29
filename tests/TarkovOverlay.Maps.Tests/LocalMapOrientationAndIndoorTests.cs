@@ -367,9 +367,9 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
     }
 
     [Fact]
-    public void Render_version_2_indoor_factory_keeps_cutaway_surface_and_clears_regenerate_hint()
+    public void Render_version_3_indoor_factory_keeps_cutaway_surface_and_clears_regenerate_hint()
     {
-        var root = Path.Combine(_root, "v2_factory");
+        var root = Path.Combine(_root, "v3_factory");
         var dir = Path.Combine(root, "factory");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "factory_topdown_8192_registration.json"), Reg("factory"));
@@ -378,7 +378,7 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         WritePng(Path.Combine(dir, "tiles", "floor_2", "overview.png"), 1024, 1024);
         File.WriteAllText(Path.Combine(dir, "factory_tiles.json"), """
         {
-          "format": "tarkov-overlay-tiles", "version": 1, "render_version": 2, "map": "factory", "tile_size": 512,
+          "format": "tarkov-overlay-tiles", "version": 1, "render_version": 3, "map": "factory", "tile_size": 512,
           "overview": { "file": "factory_topdown_overview2k.jpg", "width": 2048, "height": 2048 },
           "world_bounds": { "min_x": -72.2, "max_x": 98.2, "min_z": -81.3, "max_z": 89.1 },
           "layers": {
@@ -390,7 +390,7 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         """);
         File.WriteAllText(Path.Combine(dir, "factory_topdown_layers.json"), """
         {
-          "map": "factory", "render_version": 2, "surface_is_ground": true, "width": 8192, "height": 8192,
+          "map": "factory", "render_version": 3, "surface_is_ground": true, "width": 8192, "height": 8192,
           "world_bounds": { "min_x": -72.2, "max_x": 98.2, "min_z": -81.3, "max_z": 89.1 },
           "layers": [
             { "id": "surface", "name": "Surface", "file": "factory_topdown_overview2k.jpg", "mode": "surface", "pixel_rect": [0, 0, 8192, 8192], "player_y_min": -999, "player_y_max": 999, "footprints": [] },
@@ -403,11 +403,27 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         var m = LocalMapDiscovery.TryLoad(dir, "factory")!;
         Assert.True(m.SurfaceIsGround);
         Assert.False(m.HideRoofSurface);
-        Assert.Equal(2, m.RenderVersion);
+        Assert.Equal(3, m.RenderVersion);
         Assert.Equal("surface", m.EffectiveDefault.Id);
         Assert.Equal(new[] { "Auto", "Surface", "1F", "2F" }, m.Choices().Select(c => c.Name).ToArray());
-        Assert.Equal(2, MapGeneratorCatalog.RenderVersion(root, "factory"));
+        Assert.Equal(3, MapGeneratorCatalog.RenderVersion(root, "factory"));
         Assert.False(MapGeneratorCatalog.NeedsRegenerateHint(root, "factory"));
+    }
+
+    [Theory]
+    [InlineData("factory")]
+    [InlineData("labs")]
+    [InlineData("the-labyrinth")]
+    public void Render_version_2_indoor_maps_prompt_regenerate_for_version_3(string map)
+    {
+        var root = Path.Combine(_root, "v2_prompt_" + map);
+        var dir = Path.Combine(root, map);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, $"{map}_topdown_8192_registration.json"), Reg(map));
+        File.WriteAllText(Path.Combine(dir, $"{map}_tiles.json"),
+            $@"{{""format"":""tarkov-overlay-tiles"",""version"":1,""render_version"":2,""map"":""{map}"",""tile_size"":512,""layers"":{{}}}}");
+        Assert.Equal(2, MapGeneratorCatalog.RenderVersion(root, map));
+        Assert.True(MapGeneratorCatalog.NeedsRegenerateHint(root, map));
     }
 
     private static void AssertPoint(MapPoint expected, MapPoint actual)

@@ -37,6 +37,7 @@ SKIP_NAME_SUBS = (
     # only shadow-blob decals, puddles and splat masks stay excluded.
     'decal_shdw', 'carshadow', 'splat_', 'puddle', 'impostor', 'billboard',
     '_background', 'background_', 'terrain_base', 'granit_ograda', 'sandbox', '_bg_',
+    'corpse_', 'zombie_', 'dead_body', 'bevel_decal',
 )
 TREE_SKIP_EXACT = {'cylinder', 'cube', 'capsule', 'sphere', 'shadow', 'collider'}
 

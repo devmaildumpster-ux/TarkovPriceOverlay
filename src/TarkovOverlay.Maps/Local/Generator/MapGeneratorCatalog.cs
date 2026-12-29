@@ -120,8 +120,8 @@ public static class MapGeneratorCatalog
         _ => "Not generated",
     };
 
-    /// <summary>Current render_map.py manifest render_version (2: indoor ground-floor cutaway, roof/pipe cleanup).</summary>
-    public const int CurrentRenderVersion = 2;
+    /// <summary>Current render_map.py manifest render_version (3: indoor ceiling/tunnel cutaway, bevel/shadow decal cleanup).</summary>
+    public const int CurrentRenderVersion = 3;
 
     /// <summary>
     /// Reads render_version from a generated map's manifest (0 for older renders without the field, null if not generated).

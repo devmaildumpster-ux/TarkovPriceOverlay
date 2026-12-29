@@ -15,7 +15,7 @@ import moderngl
 
 
 PROGRESS_PREFIX = '@@PROGRESS'
-RENDER_VERSION = 2
+RENDER_VERSION = 3
 
 
 def emit_progress(phase, done, total, detail=''):
@@ -125,6 +125,7 @@ void main() {
         return;
     }
     vec3 N = normalize(v_world_nrm);
+    if (u_interior_mode == 1 && N.y < -0.35) discard;
     if (N.y < 0.0) N = -N;
     float ndl = max(dot(N, u_sun_dir), 0.0);
     vec3 lin = pow(clamp(alb.rgb, 0.0, 1.0), vec3(2.2));
@@ -265,7 +266,8 @@ void main() {
     float a1 = clamp(tight - wy, 0.0, 1.5) / 1.5 * ((u_interior_mode == 1) ? 0.54 : 0.46);
     float a2 = clamp(med - wy, 0.0, 4.0) / 4.0 * ((u_interior_mode == 1) ? 0.28 : 0.24);
     float ao = valid ? (1.0 - a1) * (1.0 - a2) : 1.0;
-    vec3 rgb = clamp(col.rgb * ao, 0.0, 1.0);
+    float wall_edge = (u_interior_mode == 1 && valid) ? clamp((wy - tight - 0.25) / 0.65, 0.0, 1.0) * 0.22 : 0.0;
+    vec3 rgb = clamp(col.rgb * ao * (1.0 - wall_edge), 0.0, 1.0);
     float alpha = (u_transparent_bg == 1) ? (valid ? 1.0 : 0.0) : 1.0;
     f_color = vec4(rgb, alpha);
 }
@@ -442,12 +444,22 @@ def detect_indoor_floors(xforms, mesh_ids, meshes_meta, map_name=None):
         if len(peaks) >= 6:
             break
     peaks.sort()
+    cm = canonical_indoor_map(map_name)
+    # Keep geometry from just below the floor to ~2.1m above it so ceilings, arched tunnel roofs
+    # and overhead pipes are cut away. On Labyrinth, arched collector tunnels curve down to ~1.85m.
+    headroom = 1.65 if cm == 'the-labyrinth' else 2.10
     specs = []
     for i, py in enumerate(peaks):
         y_lo = py - 0.45
-        y_hi = min(py + 2.75, peaks[i+1] - 0.35) if i + 1 < len(peaks) else py + 2.85
+        if i == 0:
+            # Include stepped sub-floors (e.g. Labyrinth collector rooms ~0.8m below main corridors).
+            sub_ys = ys[(ys < py - 0.35) & (ys >= py - 1.5)]
+            if len(sub_ys):
+                sub_lo = float(np.percentile(sub_ys, 5))
+                y_lo = min(y_lo, max(py - 1.5, sub_lo - 0.30))
+        y_hi = min(py + headroom, peaks[i+1] - 0.35) if i + 1 < len(peaks) else py + headroom
         if y_hi - y_lo < 1.2:
-            y_hi = y_lo + 2.2
+            y_hi = y_lo + 1.8
         specs.append((round(y_lo, 2), round(y_hi, 2)))
     return specs
 
@@ -1491,14 +1503,24 @@ def main():
             m['color'] = [0.40,0.33,0.25,1.0] if any(k in m['name'].lower() for k in ('log','wood','bark')) else [0.44,0.43,0.41,1.0]
 
     FX_WORDS = ('fog', 'shaft', 'godray', 'god_ray', 'volume', 'smoke', 'glass', 'steklo', 'puddle',
-                'blood', 'splat', 'shadow', 'particle', 'flare', 'glow', 'light_', '_light', 'dust',
-                'haze', 'beam', 'water', 'reflect')
+                'blood', 'splat', 'shadow', 'shdw', 'bevel', 'decal_light', 'light_round',
+                'particle', 'flare', 'glow', 'light_', '_light', 'dust',
+                'haze', 'beam', 'water', 'reflect', 'gizmo', 'navmesh', 'trigger', 'collider')
 
     def is_fx_material(mat):
         n = str(mat.get('name', '')).lower()
         if mat.get('water'):
             return bool(mat.get('decal'))
-        return any(w in n for w in FX_WORDS)
+        if any(w in n for w in FX_WORDS):
+            return True
+        avg = mat.get('avg')
+        if avg and len(avg) >= 3 and 0.35 <= avg[0] <= 0.65 and 0.35 <= avg[1] <= 0.65 and avg[2] >= 0.80:
+            # Tangent-space normal-map-only decal (e.g. City_Bevel_Decal)
+            return True
+        col = mat.get('color')
+        if mat.get('decal') and col and len(col) >= 4 and col[3] <= 0.02:
+            return True
+        return False
 
     def is_decal_material(mat):
         if mat.get('water'):
@@ -1507,14 +1529,40 @@ def main():
             return True
         return bool(mat.get('transparent')) and not mat.get('cutout')
 
+    _tex_alpha_cache = {}
+    def tex_has_real_alpha(png):
+        if not png:
+            return False
+        if png in _tex_alpha_cache:
+            return _tex_alpha_cache[png]
+        p = os.path.join(args.cache, 'tex', png)
+        ans = False
+        if os.path.exists(p):
+            try:
+                with Image.open(p) as im:
+                    if 'A' in im.getbands():
+                        a = np.asarray(im.getchannel('A'), dtype=np.uint8)
+                        ans = bool(int(a.min()) <= 8 and int(a.max()) >= 240 and float((a < 16).mean()) >= 0.15)
+            except Exception:
+                ans = False
+        _tex_alpha_cache[png] = ans
+        return ans
+
     def uses_texture_alpha(mat):
         # Opaque Unity materials store smoothness in _MainTex.a, so a decal flag alone
-        # must not turn that channel into opacity. Only alpha-blended materials do.
+        # must not turn that channel into opacity. Alpha-blended materials and deferred decals
+        # whose texture carries a genuine transparent mask (min~0, max~255) use texture alpha.
         # lab_cloths_mat is the Labs plastic sheeting; blending it turns the sheets into gray ghosts.
         n = str(mat.get('name', '')).lower()
         if n == 'lab_cloths_mat':
             return False
-        return bool(mat.get('transparent')) and not mat.get('cutout')
+        if bool(mat.get('cutout')):
+            return False
+        if bool(mat.get('transparent')):
+            return True
+        if bool(mat.get('decal')) and tex_has_real_alpha(mat.get('tex')):
+            return True
+        return False
 
     batches = collections.defaultdict(list)
     decal_batches = collections.defaultdict(list)
@@ -1523,6 +1571,7 @@ def main():
         ext = np.abs(W[:3, :3]) @ (np.array(mm['bmax']) - np.array(mm['bmin']))
         ml_n = mm['name'].lower()
         if is_oob_backdrop_mesh(ml_n, scene.get('map', '')): continue
+        if any(k in ml_n for k in ('corpse_', 'zombie_', 'dead_body')): continue
         max_horiz = 1200.0 if any(k in ml_n for k in ('road', 'water', 'river', 'lake', 'cliff', 'mountain', 'terrain', 'floor', 'ground')) else 220.0
         if max(ext[0], ext[2]) > max_horiz or ext[1] > 140.0: continue
         cw = W[:3,:3] @ (0.5*(np.array(mm['bmin'])+np.array(mm['bmax']))) + W[:3,3]
