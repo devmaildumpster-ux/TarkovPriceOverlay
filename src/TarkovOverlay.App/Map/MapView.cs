@@ -197,6 +197,9 @@ public sealed class MapView : FrameworkElement
         _ => SniperColor,
     };
 
+    private bool IsLabyrinthView => _def != null &&
+        (LabyrinthPuzzleCatalog.IsLabyrinth(_def.Key) || LabyrinthPuzzleCatalog.IsLabyrinth(_def.Local?.Registration.Map));
+
     /// <summary>Zones like "kill anywhere on Factory" cover most of the map; drawing them hides everything else.</summary>
     private bool CoversMap(ObjectiveSpot s)
     {
@@ -709,7 +712,7 @@ public sealed class MapView : FrameworkElement
         byte a = notListed ? (byte)90 : (byte)255;
         var fill = B(c, a);
         // outline polygon (extract zone) when zoomed in enough to be useful
-        if (x.Outline.Count >= 3 && _scale > 2 && !notListed) // 1.2.7: no zone box for exits not on your list
+        if (!IsLabyrinthView && x.Outline.Count >= 3 && _scale > 2 && !notListed) // 1.2.7: no zone box for exits not on your list
         {
             var g = new StreamGeometry();
             using (var ctx = g.Open())
@@ -891,7 +894,7 @@ public sealed class MapView : FrameworkElement
     {
         var s = ToScreen(q.Spot.Position);
         if (s.X < -40 || s.Y < -40 || s.X > ActualWidth + 40 || s.Y > ActualHeight + 40) return;
-        if (q.Spot.Outline.Count >= 3)
+        if (!IsLabyrinthView && q.Spot.Outline.Count >= 3)
         {
             var g = new StreamGeometry();
             using (var ctx = g.Open())
@@ -1089,19 +1092,7 @@ public sealed class MapView : FrameworkElement
         byte alpha = lp.ActiveRoom ? (byte)255 : (byte)70;
         var s = ToScreen(m.Position);
 
-        // Hazard outline polygon
-        if (m.Kind == LabyrinthMarkerKind.Hazard && m.Outline is { Count: >= 3 })
-        {
-            var g = new StreamGeometry();
-            using (var ctx = g.Open())
-            {
-                ctx.BeginFigure(ToScreen(m.Outline[0]), true, true);
-                for (int i = 1; i < m.Outline.Count; i++) ctx.LineTo(ToScreen(m.Outline[i]), true, false);
-            }
-            g.Freeze();
-            dc.DrawGeometry(B(col, lp.ActiveRoom ? (byte)65 : (byte)22), new Pen(B(col, lp.ActiveRoom ? (byte)215 : (byte)70), 1.6), g);
-        }
-
+        // Labyrinth hazards are shown only as small pins and labels.
         if (s.X < -60 || s.Y < -40 || s.X > ActualWidth + 60 || s.Y > ActualHeight + 40) return;
 
         var fill = B(col, alpha);
