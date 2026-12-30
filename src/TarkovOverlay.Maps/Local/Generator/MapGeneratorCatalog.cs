@@ -120,8 +120,8 @@ public static class MapGeneratorCatalog
         _ => "Not generated",
     };
 
-    /// <summary>Current render_map.py manifest render_version (5: Ground Zero roads/underground, Interchange absolute floor slicing + OLI/IDEA shells, universal clear cut walls on all interior layers).</summary>
-    public const int CurrentRenderVersion = 5;
+    /// <summary>Current render_map.py manifest render_version (6: Factory basement fake-room shells blacked out; 5: Ground Zero roads/underground, Interchange absolute floor slicing + OLI/IDEA shells, universal clear cut walls on all interior layers).</summary>
+    public const int CurrentRenderVersion = 6;
 
     /// <summary>
     /// Reads render_version from a generated map's manifest (0 for older renders without the field, null if not generated).

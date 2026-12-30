@@ -15,7 +15,7 @@ import moderngl
 
 
 PROGRESS_PREFIX = '@@PROGRESS'
-RENDER_VERSION = 5
+RENDER_VERSION = 6
 
 
 def emit_progress(phase, done, total, detail=''):
@@ -83,6 +83,7 @@ uniform vec4 u_water_clip;
 uniform int u_use_alpha; uniform int u_shadows_on;
 uniform int u_clip_mode; // 0 = abs world Y, 1 = terrain-relative Y
 uniform int u_interior_mode; // 0 = outdoor sunlit, 1 = interior/underground cut (no roof shadow, brighter fill)
+uniform int u_hide_up_faces; // 1 = drop upward faces of sealed fake-room shells so their footprint stays empty
 uniform float u_clip_y_min; uniform float u_clip_y_max;
 uniform vec4 u_terr_bounds; // (min_x, max_x, min_z, max_z)
 out vec4 f_color;
@@ -133,6 +134,7 @@ void main() {
     }
     vec3 N = normalize(v_world_nrm);
     if (u_interior_mode == 1 && N.y < -0.35) discard;
+    if (u_hide_up_faces == 1 && normalize(v_world_nrm).y > 0.5) discard;
     if (N.y < 0.0) N = -N;
     float ndl = max(dot(N, u_sun_dir), 0.0);
     vec3 lin = pow(clamp(alb.rgb, 0.0, 1.0), vec3(2.2));
@@ -540,6 +542,13 @@ def indoor_max_floor_y(map_name):
         return INDOOR_MAP_MAX_FLOOR_Y.get(cm)
     key = ''.join(ch for ch in str(map_name or '').strip().lower() if ch.isalnum())
     return OUTDOOR_ABS_FLOOR_MAX_Y.get(key)
+
+def is_sealed_fake_room_mesh(mesh_name, map_name):
+    """True for Factory basement 'fake room' shells: sealed, inaccessible volumes whose rubble floor sits at the
+    same height and uses the same texture as the walkable basement corridors. Their upward floor faces are
+    dropped so the footprint renders empty (black), while their walls still draw the outline."""
+    ml = str(mesh_name or '').lower()
+    return canonical_indoor_map(map_name) == 'factory' and 'fake_rooms' in ml
 
 def is_oob_backdrop_mesh(mesh_name, map_name):
     """True for known out-of-bounds backdrop props baked far outside a playable indoor building."""
@@ -1945,6 +1954,7 @@ def main():
             batches[(mid, si, mat_id)].append(i)
 
     mgl = {}; draws = []; decal_draws = []; wall_cut_draws = []
+    fake_room_vaos = set()
     def build_draws(src, dst):
         for (mid, si, mat_id), il in src.items():
             if mid not in mgl:
@@ -1976,6 +1986,8 @@ def main():
                 1 if tex else 0,
                 use_ta,
             ))
+            if is_sealed_fake_room_mesh(meshes_meta[mid]['name'], scene.get('map', '')):
+                fake_room_vaos.add(id(dst[-1][0]))
             if dst is draws and not mat['water'] and not mat['foliage'] and not mat['cutout'] and not mat['transparent']:
                 m_nm = meshes_meta[mid]['name']
                 mat_nm = mat.get('name', '')
@@ -2037,6 +2049,7 @@ def main():
             prog['u_color'].value = d[12]
             prog['u_uv_scale'].value = d[13]; prog['u_uv_off'].value = d[14]
             d[15].use(location=0); prog['u_has_tex'].value = d[16]
+            prog['u_hide_up_faces'].value = 1 if id(d[0]) in fake_room_vaos else 0
             d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
 
         # Opaque / cutout decals and plastic sheets: full opacity, depth write on, slight bias.
@@ -2187,6 +2200,7 @@ def main():
                     prog['u_cutoff'].value = d[10]
                     prog['u_color'].value = d[11]; prog['u_uv_scale'].value = d[13]; prog['u_uv_off'].value = d[14]
                     d[15].use(location=0); prog['u_has_tex'].value = d[16]
+                    prog['u_hide_up_faces'].value = 1 if id(d[0]) in fake_room_vaos else 0
                     d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
                 draw_decals(skip_foliage, (tmin_x, tmax_x, tmin_z, tmax_z), clip_mode, clip_min, clip_max)
                 if interior_mode == 1:
@@ -2263,6 +2277,7 @@ def main():
             prog['u_cutoff'].value = d[10]
             prog['u_color'].value = d[11]; prog['u_uv_scale'].value = d[13]; prog['u_uv_off'].value = d[14]
             d[15].use(location=0); prog['u_has_tex'].value = d[16]
+            prog['u_hide_up_faces'].value = 1 if id(d[0]) in fake_room_vaos else 0
             d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
             drawn_batches += 1
         draw_decals(skip_foliage, (t_min_x, t_max_x, t_min_z, t_max_z), clip_mode, clip_min, clip_max)
