@@ -1,0 +1,57 @@
+Tarkov Price Overlay 1.9.1
+
+This stable release includes everything since 1.9.0, previously tested in 1.9.1-beta.1 through
+1.9.1-beta.6.
+
+CLEARER INTERIOR AND UNDERGROUND MAPS
+- Local maps of Factory, Labs and The Labyrinth now face the same way as the standard maps on
+  tarkov.dev instead of appearing sideways.
+- Factory, Labs and The Labyrinth open on the ground floor and hide roof-only layers. Automatic
+  floor switching no longer falls back to the roof view when you are between floors.
+  These display fixes also apply to maps you already generated.
+- Indoor maps show walkable floors, walls and doorways more clearly. Interior and underground
+  floors on every map show cut walls as dark outlines, like a floor plan, while doorways stay open.
+- Interchange shows separate mall floors and the underground garage, and the previously missing
+  OLI, IDEA and Goshan building sections are restored.
+- Factory basement fake rooms, which cannot be entered, appear as empty dark areas with their
+  wall outlines, making the walkable basement corridors easier to tell apart.
+- Ground Zero shows its roads, sidewalks and courtyards, and has a separate underground layer
+  showing the tunnels and parking.
+- Removed black streaks, dark rectangles and black blobs caused by decals and shadow effects.
+  Road markings remain. Reserve tarmac and other vertex-painted ground surfaces show their proper
+  texture instead of large pebbles.
+
+MAP EDGES AND SURROUNDING TERRAIN
+- Areas outside the playable border are included at a lower resolution, while the playable area
+  keeps full detail. Shoreline and other outdoor maps include previously missing surrounding land,
+  and sea water is shown only at the actual coast.
+- Fixed dark rectangular blocks that appeared along the edges of the playable area at some zoom
+  levels on Lighthouse, Shoreline, Customs, Interchange, Reserve, Woods, Streets and Ground Zero.
+  This fix also applies to maps generated in 1.9.1-beta.5.
+
+MAP HELPERS AND MARKERS
+- The Labyrinth has an escape helper for the start room. Choose where you started to see the
+  levers, valves and doors in the order you need to use them, with matching markers on the map.
+  Labyrinth puzzle positions from tarkov.dev.
+- Permanent markers show where keys can spawn in fixed locations on each map.
+- The large colored zone overlays have been removed from the Labyrinth view.
+
+FASTER, SIMPLER MAP GENERATION
+- Map generation is many times faster, especially on large indoor maps such as Interchange.
+  Big maps should now take minutes instead of hours.
+- The generator no longer needs Python installed on your PC. The first time you generate a map,
+  it downloads a ready-to-use runtime (about 64 MB), checks the download and reuses it after that.
+- If map generation is stopped or crashes, start the same map again with the same output folder
+  and settings to pick up where it left off. Tiles are saved completely, so an interruption doesn't
+  leave a half-written tile behind.
+- The generator shows how many tiles it makes per second and about how much time is left.
+- Ground Zero no longer fails with the "Too many open files" error. The generator shows the actual
+  error when a map fails to generate, and its logs and download errors are easier to read.
+
+RE-GENERATING MAPS
+- All 14 maps generated with an older version will prompt you to re-generate them to get these
+  visual fixes. Existing maps still work until you redo them, so you can re-generate maps whenever
+  you want. Close Escape from Tarkov before generating maps.
+
+CREDITS
+- Playable map border outlines from TarkovLootDesk, used with permission.
