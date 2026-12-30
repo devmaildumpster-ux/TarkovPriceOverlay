@@ -1677,10 +1677,16 @@ def main():
         ml_n = mm['name'].lower()
         if is_oob_backdrop_mesh(ml_n, scene.get('map', '')): continue
         if any(k in ml_n for k in ('corpse_', 'zombie_', 'dead_body')): continue
-        max_horiz = 1200.0 if any(k in ml_n for k in ('road', 'water', 'river', 'lake', 'cliff', 'mountain', 'terrain', 'floor', 'ground')) else 260.0
+        if any(k in ml_n for k in ('water', 'sea', 'ocean', 'river', 'lake')):
+            max_horiz = 5000.0
+        elif any(k in ml_n for k in ('road', 'cliff', 'mountain', 'terrain', 'floor', 'ground', 'courtyard', 'sidewalk', 'plaza', 'pavement', 'asphalt')):
+            max_horiz = 1200.0
+        else:
+            max_horiz = 260.0
         if max(ext[0], ext[2]) > max_horiz or ext[1] > 140.0: continue
         cw = W[:3,:3] @ (0.5*(np.array(mm['bmin'])+np.array(mm['bmax']))) + W[:3,3]
-        if cw[0] < MIN_X-25 or cw[0] > MAX_X+25 or cw[2] < MIN_Z-25 or cw[2] > MAX_Z+25: continue
+        hx, hz = 0.5 * ext[0], 0.5 * ext[2]
+        if cw[0] + hx < MIN_X-25 or cw[0] - hx > MAX_X+25 or cw[2] + hz < MIN_Z-25 or cw[2] - hz > MAX_Z+25: continue
         if indoor_border_aabb is not None:
             bx0, bx1, bz0, bz1 = indoor_border_aabb
             if cw[0] < bx0 - 8.0 or cw[0] > bx1 + 8.0 or cw[2] < bz0 - 8.0 or cw[2] > bz1 + 8.0: continue
@@ -2370,6 +2376,13 @@ def main():
             print(f"  {lid} z{finest_idx} ({L}px, {L / span:.2f} px/m): {count} tiles written, {len(written)} listed{skip_note}, {time.time() - tl:.1f}s", flush=True)
 
             # ---- Step B: Build COARSER levels (finest-1 down to 0) by 2x2 downsampling ----
+            # For surface layers with border culling, render a coarse full-map outer pass (<= 9000 px, ~3-6 px/m)
+            # for tiles outside/straddling the playable border so coasts and outer terrain stay visible without
+            # chunky black border cutouts, at minimal extra disk/time cost.
+            outer_level = None
+            if not transparent and cull is not None and finest_idx > 0 and region is None:
+                cands = [lv for lv in range(finest_idx) if lsizes[lv] <= 9000]
+                outer_level = max(cands) if cands else 0
             for level in range(finest_idx - 1, -1, -1):
                 tl_c = time.time()
                 L_c = lsizes[level]
@@ -2402,17 +2415,19 @@ def main():
                     else:
                         level_dir = os.path.join(args.out, 'tiles', lid, f'z{level}')
                         os.makedirs(level_dir, exist_ok=True)
-                        # Only submit parent tiles that have at least one child tile present.
+                        # Only submit parent tiles that have at least one child tile present,
+                        # except at outer_level where missing/partial outer surface tiles are rendered directly at coarse px/m.
                         tasks = []
+                        outer_render = []
                         for row in range(r0, r1 + 1):
                             for col in range(c0, c1 + 1):
-                                has_child = (
-                                    f'{col * 2}_{row * 2}' in child_w
-                                    or f'{col * 2 + 1}_{row * 2}' in child_w
-                                    or f'{col * 2}_{row * 2 + 1}' in child_w
-                                    or f'{col * 2 + 1}_{row * 2 + 1}' in child_w
+                                c_cnt = sum(
+                                    1 for dc in (0, 1) for dr in (0, 1)
+                                    if f'{col * 2 + dc}_{row * 2 + dr}' in child_w
                                 )
-                                if not has_child:
+                                if level == outer_level and c_cnt < 4:
+                                    outer_render.append((col, row))
+                                elif c_cnt == 0:
                                     p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row, ext))
                                     remove_tile_files(p_old)
                                     layer_done += 1
@@ -2420,6 +2435,48 @@ def main():
                                     work_done += 1
                                 else:
                                     tasks.append((col, row))
+
+                        if outer_render:
+                            ppm_c = L_c / span
+                            halo_c = int(math.ceil(4.0 * max(1.5, ppm_c * 1.5))) + 2
+                            bt_c = max(1, (4096 - 2 * min(halo_c, 512)) // tile_size)
+                            outer_set = set(outer_render)
+                            oblocks = []
+                            for rb in range(r0, r1 + 1, bt_c):
+                                for cb in range(c0, c1 + 1, bt_c):
+                                    kp = [(c, r) for r in range(rb, min(r1, rb + bt_c - 1) + 1)
+                                          for c in range(cb, min(c1, cb + bt_c - 1) + 1) if (c, r) in outer_set]
+                                    if kp:
+                                        oblocks.append(kp)
+                            with ThreadPoolExecutor(max_workers=max_workers) as opool:
+                                ofuts = []
+                                for kp in oblocks:
+                                    rects = [(c, r) + tuple(tile_pixel_rect(c, r, L_c, tile_size)) for c, r in kp]
+                                    bx0 = min(rc[2] for rc in rects); by0 = min(rc[3] for rc in rects)
+                                    bx1 = max(rc[2] + rc[4] for rc in rects); by1 = max(rc[3] + rc[5] for rc in rects)
+                                    bimg = render_window(L_c, bx0, by0, bx1 - bx0, by1 - by0, cmode, cmin, cmax,
+                                                         interior_mode=1 if surface_is_ground else 0,
+                                                         skip_terrain=False, skip_foliage=False,
+                                                         transparent_bg=False, halo=halo_c)
+                                    for c, r, x0, y0, w, h in rects:
+                                        t = bimg[y0 - by0:y0 - by0 + h, x0 - bx0:x0 - bx0 + w].copy()
+                                        tid = f'{c}_{r}'
+                                        if tile_is_empty(t, False):
+                                            p_old = os.path.join(args.out, tile_rel_path(lid, level, c, r, ext))
+                                            remove_tile_files(p_old)
+                                        else:
+                                            t_ext = tile_save_ext(t, False)
+                                            p = os.path.join(args.out, tile_rel_path(lid, level, c, r, t_ext))
+                                            os.makedirs(os.path.dirname(p), exist_ok=True)
+                                            ofuts.append(opool.submit(save_tile_image, t, p, t_ext == 'png'))
+                                            w_c.add(tid)
+                                            c_written_now += 1
+                                        layer_done += 1
+                                        map_tile_done += 1
+                                        work_done += 1
+                                for f in ofuts:
+                                    f.result()
+                            print(f"    {lid} z{level} outer fill ({L_c}px, {ppm_c:.2f} px/m): {len(outer_render)} coarse outer tiles rendered", flush=True)
 
                         def do_downsample_one(col, row):
                             arr = downsample_tile_quad(

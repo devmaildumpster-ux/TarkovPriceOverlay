@@ -106,10 +106,40 @@ public sealed class LocalTileSource
         var range = TileViewportMath.VisibleTiles(visible, level, _pyramid.RegistrationWidth, _pyramid.RegistrationHeight, _pyramid.TileSize);
         if (range.IsEmpty) return;
         // Centre-out order so the middle of the view sharpens first.
+        // For surface tiles outside the playable border that only exist at a coarser outer level,
+        // emit the covering coarser ancestor tile underneath so outer terrain/coasts stay seamless.
         var cells = new List<(int C, int R)>();
+        var fallbackKeys = new HashSet<(int Level, int C, int R)>();
+        var fallbacks = new List<(LocalTileLevel Lvl, int C, int R)>();
         for (int r = range.Row0; r <= range.Row1; r++)
             for (int c = range.Col0; c <= range.Col1; c++)
-                if (level.Has(c, r)) cells.Add((c, r));
+            {
+                if (level.Has(c, r)) { cells.Add((c, r)); continue; }
+                if (layerId == _surfaceLayer)
+                {
+                    for (int lv = level.Level - 1; lv >= 0; lv--)
+                    {
+                        var anc = layer.Levels.FirstOrDefault(l => l.Level == lv);
+                        if (anc == null) continue;
+                        int shift = level.Level - lv;
+                        int ac = c >> shift, ar = r >> shift;
+                        if (anc.Has(ac, ar))
+                        {
+                            if (fallbackKeys.Add((lv, ac, ar))) fallbacks.Add((anc, ac, ar));
+                            break;
+                        }
+                    }
+                }
+            }
+        foreach (var (anc, ac, ar) in fallbacks)
+        {
+            var key = new Key(layerId, anc.Level, ac, ar);
+            wanted.Add(key);
+            if (_cache.TryGet(key, out var bmp))
+                outTiles.Add(new DetailTile(bmp, TileViewportMath.TileRegistrationRect(anc, ac, ar, _pyramid.RegistrationWidth, _pyramid.RegistrationHeight, _pyramid.TileSize)));
+            else if (!_pending.Contains(key) && !_failed.Contains(key))
+                loads.Add(key);
+        }
         double mc = (range.Col0 + range.Col1) / 2.0, mr = (range.Row0 + range.Row1) / 2.0;
         cells.Sort((a, b) => ((a.C - mc) * (a.C - mc) + (a.R - mr) * (a.R - mr)).CompareTo((b.C - mc) * (b.C - mc) + (b.R - mr) * (b.R - mr)));
         foreach (var (c, r) in cells)
