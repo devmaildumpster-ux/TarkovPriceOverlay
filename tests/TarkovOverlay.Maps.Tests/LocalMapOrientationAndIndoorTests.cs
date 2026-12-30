@@ -442,7 +442,7 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         var dir = Path.Combine(root, map);
         Directory.CreateDirectory(dir);
         var manifest = Path.Combine(dir, $"{map}_tiles.json");
-        foreach (var version in new[] { 1, 2, 3, MapGeneratorCatalog.CurrentRenderVersion })
+        foreach (var version in new[] { 1, 2, 3, 4, MapGeneratorCatalog.CurrentRenderVersion })
         {
             File.WriteAllText(manifest, System.Text.Json.JsonSerializer.Serialize(new
             {

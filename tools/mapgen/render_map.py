@@ -15,7 +15,7 @@ import moderngl
 
 
 PROGRESS_PREFIX = '@@PROGRESS'
-RENDER_VERSION = 4
+RENDER_VERSION = 5
 
 
 def emit_progress(phase, done, total, detail=''):
@@ -249,6 +249,7 @@ uniform float u_y_min;
 uniform float u_y_max;
 uniform int u_interior_mode;
 uniform int u_transparent_bg;
+uniform int u_wall_radius;
 out vec4 f_color;
 void main() {
     ivec2 oc = ivec2(gl_FragCoord.xy);
@@ -257,7 +258,8 @@ void main() {
     vec4 col = texelFetch(u_color, ivec2(x_gl, y_gl), 0);
     float dep = texelFetch(u_depth, ivec2(x_gl, y_gl), 0).r;
     bool valid = dep < 0.9999;
-    float wy = u_y_max - dep * (u_y_max - u_y_min);
+    float y_span = u_y_max - u_y_min;
+    float wy = u_y_max - dep * y_span;
     vec2 pos = vec2(float(x_gl) + 0.5, float(y_gl) + 0.5);
     vec2 t_hv = texture(u_tight, clamp(pos / u_tight_span, vec2(0.0), vec2(1.0))).rg;
     vec2 m_hv = texture(u_med, clamp(pos / u_med_span, vec2(0.0), vec2(1.0))).rg;
@@ -266,9 +268,50 @@ void main() {
     float a1 = clamp(tight - wy, 0.0, 1.5) / 1.5 * ((u_interior_mode == 1) ? 0.54 : 0.46);
     float a2 = clamp(med - wy, 0.0, 4.0) / 4.0 * ((u_interior_mode == 1) ? 0.28 : 0.24);
     float ao = valid ? (1.0 - a1) * (1.0 - a2) : 1.0;
-    float wall_edge = (u_interior_mode == 1 && valid) ? clamp((wy - tight - 0.25) / 0.65, 0.0, 1.0) * 0.22 : 0.0;
-    vec3 rgb = clamp(col.rgb * ao * (1.0 - wall_edge), 0.0, 1.0);
-    float alpha = (u_transparent_bg == 1) ? (valid ? 1.0 : 0.0) : 1.0;
+    vec3 rgb = clamp(col.rgb * ao, 0.0, 1.0);
+    float wall_fill = 0.0;
+    if (u_interior_mode == 1 && m_hv.g > 0.02) {
+        int wr = clamp(u_wall_radius, 1, 5);
+        float max_wy = -1e9;
+        for (int dy = -5; dy <= 5; ++dy) {
+            if (dy < -wr || dy > wr) continue;
+            int sy = clamp(y_gl + dy, 0, u_src_size.y - 1);
+            for (int dx = -5; dx <= 5; ++dx) {
+                if (dx < -wr || dx > wr) continue;
+                if (dx * dx + dy * dy > wr * wr + 1) continue;
+                int sx = clamp(x_gl + dx, 0, u_src_size.x - 1);
+                float nd = texelFetch(u_depth, ivec2(sx, sy), 0).r;
+                if (nd < 0.9999) {
+                    max_wy = max(max_wy, u_y_max - nd * y_span);
+                }
+            }
+        }
+        float wall_self = valid ? smoothstep(0.95, 1.35, wy - med) : 0.0;
+        float wall_near = smoothstep(1.05, 1.45, max_wy - med);
+        // Seal hollow thick masonry wall cavities (transparent pixels flanked on opposite sides by cut walls)
+        // without bleeding outside building exteriors.
+        float cavity = 0.0;
+        if (!valid && u_transparent_bg == 1) {
+            int cr = wr * 2 + 2;
+            bool l_hit = false, r_hit = false, u_hit = false, d_hit = false;
+            for (int k = 1; k <= 14; ++k) {
+                if (k > cr) break;
+                float dl = texelFetch(u_depth, ivec2(clamp(x_gl - k, 0, u_src_size.x - 1), y_gl), 0).r;
+                if (dl < 0.9999 && (u_y_max - dl * y_span) - med > 1.05) l_hit = true;
+                float dr = texelFetch(u_depth, ivec2(clamp(x_gl + k, 0, u_src_size.x - 1), y_gl), 0).r;
+                if (dr < 0.9999 && (u_y_max - dr * y_span) - med > 1.05) r_hit = true;
+                float du = texelFetch(u_depth, ivec2(x_gl, clamp(y_gl - k, 0, u_src_size.y - 1)), 0).r;
+                if (du < 0.9999 && (u_y_max - du * y_span) - med > 1.05) u_hit = true;
+                float dd = texelFetch(u_depth, ivec2(x_gl, clamp(y_gl + k, 0, u_src_size.y - 1)), 0).r;
+                if (dd < 0.9999 && (u_y_max - dd * y_span) - med > 1.05) d_hit = true;
+            }
+            if ((l_hit && r_hit) || (u_hit && d_hit)) cavity = 1.0;
+        }
+        float wall_s = max(max(wall_self * 0.90, wall_near * 0.82), cavity * 0.92);
+        wall_fill = max(wall_near, cavity);
+        rgb = mix(rgb, vec3(0.055, 0.063, 0.078), wall_s);
+    }
+    float alpha = (u_transparent_bg == 1) ? ((valid || wall_fill > 0.5) ? 1.0 : 0.0) : 1.0;
     f_color = vec4(rgb, alpha);
 }
 """
@@ -345,6 +388,18 @@ INDOOR_MAP_MAX_FLOOR_Y = {
     'labs': 6.5,
     'the-labyrinth': 6.5,
 }
+OUTDOOR_ABS_FLOOR_MAX_Y = {
+    'interchange': 40.5,
+}
+OUTDOOR_EXPLICIT_FLOORS = {
+    # Interchange's mall sits on flat absolute elevations over a Unity terrain pit carved down to Y=9.25m:
+    # Garage (~21.3m, ceiling ~25.3m), Mall Floor 1 (~27.1m, ceiling ~34.0m), Mall Floor 2 (~36.5m, roof ~41.9m).
+    'interchange': [
+        ('underground', 'Underground (Garage)', 20.4, 24.4, -5.0, 25.0),
+        ('floor_1', 'Floor 1 (Mall 1st)', 26.0, 30.2, 25.0, 34.0),
+        ('floor_2', 'Floor 2 (Mall 2nd)', 35.5, 39.2, 34.0, 42.5),
+    ],
+}
 
 def canonical_indoor_map(name):
     key = ''.join(ch for ch in str(name or '').strip().lower() if ch.isalnum())
@@ -356,9 +411,18 @@ def canonical_indoor_map(name):
         return 'the-labyrinth'
     return None
 
+def uses_absolute_floor_layers(map_name, has_terrain):
+    if not has_terrain:
+        return True
+    key = ''.join(ch for ch in str(map_name or '').strip().lower() if ch.isalnum())
+    return key in OUTDOOR_ABS_FLOOR_MAX_Y
+
 def indoor_max_floor_y(map_name):
     cm = canonical_indoor_map(map_name)
-    return INDOOR_MAP_MAX_FLOOR_Y.get(cm) if cm else None
+    if cm:
+        return INDOOR_MAP_MAX_FLOOR_Y.get(cm)
+    key = ''.join(ch for ch in str(map_name or '').strip().lower() if ch.isalnum())
+    return OUTDOOR_ABS_FLOOR_MAX_Y.get(key)
 
 def is_oob_backdrop_mesh(mesh_name, map_name):
     """True for known out-of-bounds backdrop props baked far outside a playable indoor building."""
@@ -1449,6 +1513,7 @@ def main():
             ao_comp_prog['u_y_max'].value = float(Y_MAX)
             ao_comp_prog['u_interior_mode'].value = int(interior_mode)
             ao_comp_prog['u_transparent_bg'].value = 1 if transparent_bg else 0
+            ao_comp_prog['u_wall_radius'].value = max(1, min(5, int(round(ppm * 0.10))))
             ao_comp_vao.render(moderngl.TRIANGLES, vertices=3)
 
             # Rebind shadow & terrain textures on units 1 & 2 for subsequent mesh draws
@@ -1612,7 +1677,7 @@ def main():
         ml_n = mm['name'].lower()
         if is_oob_backdrop_mesh(ml_n, scene.get('map', '')): continue
         if any(k in ml_n for k in ('corpse_', 'zombie_', 'dead_body')): continue
-        max_horiz = 1200.0 if any(k in ml_n for k in ('road', 'water', 'river', 'lake', 'cliff', 'mountain', 'terrain', 'floor', 'ground')) else 220.0
+        max_horiz = 1200.0 if any(k in ml_n for k in ('road', 'water', 'river', 'lake', 'cliff', 'mountain', 'terrain', 'floor', 'ground')) else 260.0
         if max(ext[0], ext[2]) > max_horiz or ext[1] > 140.0: continue
         cw = W[:3,:3] @ (0.5*(np.array(mm['bmin'])+np.array(mm['bmax']))) + W[:3,3]
         if cw[0] < MIN_X-25 or cw[0] > MAX_X+25 or cw[2] < MIN_Z-25 or cw[2] > MAX_Z+25: continue
@@ -1775,7 +1840,7 @@ def main():
         a1 = np.clip(tight - wy_map, 0.0, 1.5) / 1.5 * (0.54 if interior_mode else 0.46)
         a2 = np.clip(medium - wy_map, 0.0, 4.0) / 4.0 * (0.28 if interior_mode else 0.24)
         ao = (1.0 - a1) * (1.0 - a2)
-        return np.where(valid, ao, 1.0)
+        return np.where(valid, ao, 1.0), medium
 
     def render_pass(R, clip_mode, clip_min, clip_max, interior_mode=0, skip_terrain=False, skip_foliage=False, transparent_bg=False):
         T = min(args.tile, R); nt = (R + T - 1) // T
@@ -1822,10 +1887,23 @@ def main():
 
         valid = full_dep < 0.9999
         wy_map = Y_MAX - full_dep * (Y_MAX - Y_MIN)
-        ao = height_ao(wy_map, valid, R / (MAX_X - MIN_X), interior_mode)
-        rgb = np.clip(full_rgba[:,:,:3].astype(np.float32) * ao[:,:,None], 0, 255).astype(np.uint8)
+        ppm_pass = R / (MAX_X - MIN_X)
+        ao, medium = height_ao(wy_map, valid, ppm_pass, interior_mode)
+        rgb_f = np.clip(full_rgba[:,:,:3].astype(np.float32) * ao[:,:,None], 0.0, 255.0)
+        wall_near = None
+        if interior_mode == 1:
+            wr = max(1, min(4, int(round(ppm_pass * 0.08))))
+            wall_raw = np.where(valid, wy_map - medium, -99.0).astype(np.float32)
+            max_wall = maximum_filter(wall_raw, size=2 * wr + 1)
+            wall_self = np.clip((wall_raw - 1.05) / 0.50, 0.0, 1.0)
+            wall_near = np.clip((max_wall - 1.15) / 0.50, 0.0, 1.0)
+            wall_s = np.maximum(wall_self * 0.84, wall_near * 0.72)
+            wall_col = np.array([14.0, 16.0, 20.0], dtype=np.float32)
+            rgb_f = rgb_f * (1.0 - wall_s[:, :, None]) + wall_col[None, None, :] * wall_s[:, :, None]
+        rgb = np.clip(rgb_f, 0, 255).astype(np.uint8)
         if transparent_bg:
-            alpha = np.where(valid, 255, 0).astype(np.uint8)
+            vis = valid if wall_near is None else (valid | (wall_near > 0.5))
+            alpha = np.where(vis, 255, 0).astype(np.uint8)
             return np.dstack([rgb, alpha])
         return rgb
 
@@ -1890,10 +1968,22 @@ def main():
             dep = np.frombuffer(dtex.read(), dtype=np.float32).reshape(fh, fw)[::-1, :].copy()
             valid = dep < 0.9999
             wy_map = Y_MAX - dep * (Y_MAX - Y_MIN)
-            ao = height_ao(wy_map, valid, ppm, interior_mode)
-            rgb = np.clip(rgba[:, :, :3].astype(np.float32) * ao[:, :, None], 0, 255).astype(np.uint8)
+            ao, medium = height_ao(wy_map, valid, ppm, interior_mode)
+            rgb_f = np.clip(rgba[:, :, :3].astype(np.float32) * ao[:, :, None], 0.0, 255.0)
+            wall_near = None
+            if interior_mode == 1:
+                wr = max(1, min(4, int(round(ppm * 0.08))))
+                wall_raw = np.where(valid, wy_map - medium, -99.0).astype(np.float32)
+                max_wall = maximum_filter(wall_raw, size=2 * wr + 1)
+                wall_self = np.clip((wall_raw - 1.05) / 0.50, 0.0, 1.0)
+                wall_near = np.clip((max_wall - 1.15) / 0.50, 0.0, 1.0)
+                wall_s = np.maximum(wall_self * 0.84, wall_near * 0.72)
+                wall_col = np.array([14.0, 16.0, 20.0], dtype=np.float32)
+                rgb_f = rgb_f * (1.0 - wall_s[:, :, None]) + wall_col[None, None, :] * wall_s[:, :, None]
+            rgb = np.clip(rgb_f, 0, 255).astype(np.uint8)
             if transparent_bg:
-                alpha = np.where(valid, 255, 0).astype(np.uint8)
+                vis = valid if wall_near is None else (valid | (wall_near > 0.5))
+                alpha = np.where(vis, 255, 0).astype(np.uint8)
             else:
                 alpha = np.full(valid.shape, 255, dtype=np.uint8)
             out = np.dstack([rgb, alpha])
@@ -2528,7 +2618,7 @@ def main():
     if args.layers == 'auto':
         LR = min(args.layer_res, R, 2048) if tiled_output else min(args.layer_res, R)
         layer_specs = []
-        if has_terrain:
+        if not uses_absolute_floor_layers(scene.get('map', ''), has_terrain):
             # Terrain-relative layers work cleanly across hillsides & valleys
             layer_specs = [
                 ('underground', 'Underground', 1, -45.0, -0.75, -45.0, -1.2),
@@ -2537,18 +2627,26 @@ def main():
                 ('floor_3', 'Interior Floor 3', 1, 6.05, 9.25, 5.9, 9.5),
             ]
         else:
-            # Indoor / multi-story maps (Factory, Labs, Labyrinth) and outdoor no-terrain maps (Ground Zero)
+            # Indoor / multi-story maps (Factory, Labs, Labyrinth), outdoor no-terrain maps (Ground Zero),
+            # and flat multi-level outdoor maps over carved terrain (Interchange).
             map_name_str = scene.get('map', '')
-            floors = indoor_floors if indoor_floors is not None else detect_indoor_floors(xforms, mesh_ids, meshes_meta, map_name_str)
-            py_ranges = make_contiguous_floor_ranges(floors)
-            print(f"Detected {len(floors)} indoor floor Y-slices: {floors} (player ranges: {py_ranges})", flush=True)
-            has_outdoor_underground = canonical_indoor_map(map_name_str) is None and len(floors) >= 2
-            for idx, ((ylo, yhi), (pymin, pymax)) in enumerate(zip(floors, py_ranges)):
-                if has_outdoor_underground and idx == 0:
-                    layer_specs.append(('underground', f'Underground (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
-                else:
-                    fnum = idx if has_outdoor_underground else idx + 1
-                    layer_specs.append((f'floor_{fnum}', f'Floor {fnum} (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
+            map_key = ''.join(ch for ch in str(map_name_str or '').strip().lower() if ch.isalnum())
+            explicit = OUTDOOR_EXPLICIT_FLOORS.get(map_key)
+            if explicit:
+                for lid, lname, ylo, yhi, pymin, pymax in explicit:
+                    layer_specs.append((lid, lname, 0, ylo, yhi, pymin, pymax))
+                print(f"Using {len(layer_specs)} explicit floor Y-slices for {map_name_str}", flush=True)
+            else:
+                floors = indoor_floors if indoor_floors is not None else detect_indoor_floors(xforms, mesh_ids, meshes_meta, map_name_str)
+                py_ranges = make_contiguous_floor_ranges(floors)
+                print(f"Detected {len(floors)} indoor floor Y-slices: {floors} (player ranges: {py_ranges})", flush=True)
+                has_outdoor_underground = canonical_indoor_map(map_name_str) is None and len(floors) >= 2
+                for idx, ((ylo, yhi), (pymin, pymax)) in enumerate(zip(floors, py_ranges)):
+                    if has_outdoor_underground and idx == 0:
+                        layer_specs.append(('underground', f'Underground (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
+                    else:
+                        fnum = idx if has_outdoor_underground else idx + 1
+                        layer_specs.append((f'floor_{fnum}', f'Floor {fnum} (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
 
         for layer_index, (lid, lname, cmode, cmin, cmax, pymin, pymax) in enumerate(layer_specs):
             tl = time.time()
