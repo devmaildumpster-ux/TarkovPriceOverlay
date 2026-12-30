@@ -6,11 +6,11 @@ Supports full surface maps AND automatic interior floor / underground slicing (-
 Outputs cropped transparent RGBA layer PNGs + <prefix>_layers.json (Y ranges, pixel_rect, XZ footprints)
 + 2K overview + layers contact-sheet preview.
 """
-import os, sys, json, time, math, argparse, collections, platform, threading
+import os, sys, json, time, math, argparse, collections, platform, threading, re
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy.ndimage import gaussian_filter, label as nd_label, maximum_filter
+from scipy.ndimage import gaussian_filter, label as nd_label, maximum_filter, distance_transform_edt
 import moderngl
 
 
@@ -78,6 +78,8 @@ in vec3 v_world_pos; in vec3 v_world_nrm; in vec2 v_uv; in vec4 v_light_pos;
 uniform sampler2D u_tex; uniform sampler2D u_shadow; uniform sampler2D u_terr_h;
 uniform int u_has_tex; uniform int u_flip_v; uniform vec4 u_color; uniform float u_cutoff;
 uniform int u_is_water; uniform int u_is_foliage; uniform vec3 u_sun_dir;
+uniform int u_has_terrain;
+uniform vec4 u_water_clip;
 uniform int u_use_alpha; uniform int u_shadows_on;
 uniform int u_clip_mode; // 0 = abs world Y, 1 = terrain-relative Y
 uniform int u_interior_mode; // 0 = outdoor sunlit, 1 = interior/underground cut (no roof shadow, brighter fill)
@@ -117,6 +119,11 @@ void main() {
     }
     if (u_use_alpha == 1 && alb.a < 0.06) discard;
     if (u_is_water == 1) {
+        if (u_has_terrain == 1) {
+            // Only allow sea/water meshes to extend past coastal terrain edges, never past dry inland edges.
+            if (v_world_pos.x < u_water_clip.x || v_world_pos.x > u_water_clip.y ||
+                v_world_pos.z < u_water_clip.z || v_world_pos.z > u_water_clip.w) discard;
+        }
         float w1 = sin(v_world_pos.x * 0.55 + v_world_pos.z * 0.35) * 0.018;
         float w2 = cos(v_world_pos.x * 0.24 - v_world_pos.z * 0.62) * 0.012;
         float rip = w1 + w2;
@@ -316,6 +323,115 @@ void main() {
 }
 """
 
+WALL_CUT_VS = """
+#version 330
+in vec3 in_pos; in mat4 in_model;
+out vec3 v_wp;
+void main() {
+    v_wp = (in_model * vec4(in_pos, 1.0)).xyz;
+}
+"""
+
+WALL_CUT_GS = """
+#version 330
+layout(triangles) in;
+layout(triangle_strip, max_vertices = 4) out;
+in vec3 v_wp[];
+uniform mat4 u_vp;
+uniform sampler2D u_terr_h;
+uniform int u_clip_mode;
+uniform vec4 u_terr_bounds;
+uniform float u_cut_y;
+uniform float u_y_lo;
+uniform float u_y_hi;
+uniform int u_deep_mode;
+uniform float u_stroke_half;
+
+float ref_y_of(vec3 p) {
+    if (u_clip_mode == 1) {
+        vec2 tuv = vec2(
+            clamp((p.x - u_terr_bounds.x) / max(u_terr_bounds.y - u_terr_bounds.x, 1.0), 0.0, 1.0),
+            clamp((p.z - u_terr_bounds.z) / max(u_terr_bounds.w - u_terr_bounds.z, 1.0), 0.0, 1.0)
+        );
+        return p.y - texture(u_terr_h, tuv).r;
+    }
+    return p.y;
+}
+
+void main() {
+    vec3 p0 = v_wp[0], p1 = v_wp[1], p2 = v_wp[2];
+    vec3 n = cross(p1 - p0, p2 - p0);
+    float nlen = length(n);
+    if (nlen < 1e-4) return;
+    // Only steep architectural walls (skip flat floors, roofs, ramps, terrain)
+    if (abs(n.y) / nlen > 0.35) return;
+
+    float r0 = ref_y_of(p0), r1 = ref_y_of(p1), r2 = ref_y_of(p2);
+    float rmin = min(r0, min(r1, r2));
+    float rmax = max(r0, max(r1, r2));
+    float cut_y = u_cut_y;
+    if (u_deep_mode == 1) {
+        // Deep underground slices (e.g. Reserve bunkers): cut any tall vertical wall inside [u_y_lo, u_y_hi]
+        if (rmax < u_y_lo || rmin > u_y_hi) return;
+        if (rmax - rmin < 1.2) return;
+        cut_y = 0.5 * (max(rmin, u_y_lo) + min(rmax, u_y_hi));
+    } else {
+        if (rmax - rmin < 0.45) return;
+        if (rmin >= cut_y || rmax <= cut_y) return;
+    }
+
+    vec3 pts[3];
+    int cnt = 0;
+    vec3 vp[3] = vec3[3](p0, p1, p2);
+    float vr[3] = float[3](r0, r1, r2);
+    for (int i = 0; i < 3; ++i) {
+        int j = (i + 1) % 3;
+        float ri = vr[i] - cut_y;
+        float rj = vr[j] - cut_y;
+        if ((ri < 0.0 && rj >= 0.0) || (ri >= 0.0 && rj < 0.0)) {
+            float t = ri / (ri - rj);
+            pts[cnt++] = mix(vp[i], vp[j], clamp(t, 0.0, 1.0));
+        }
+    }
+    if (cnt < 2) return;
+    vec3 a = pts[0], b = pts[1];
+    vec2 d = b.xz - a.xz;
+    float dlen = length(d);
+    if (dlen < 0.08) return;
+    vec2 dir = d / dlen;
+    vec2 perp = vec2(-dir.y, dir.x) * u_stroke_half;
+    vec2 ext = dir * (u_stroke_half * 0.55);
+    vec2 a0 = a.xz - ext, b0 = b.xz + ext;
+
+    // Place stroke at top of slice so it cleanly wins depth over floor/trim without clipping out of ortho range
+    float ya = (u_deep_mode == 1) ? (a.y + 0.05) : (a.y + (u_y_hi - cut_y) + 0.04);
+    float yb = (u_deep_mode == 1) ? (b.y + 0.05) : (b.y + (u_y_hi - cut_y) + 0.04);
+
+    gl_Position = u_vp * vec4(a0.x - perp.x, ya, a0.y - perp.y, 1.0); EmitVertex();
+    gl_Position = u_vp * vec4(a0.x + perp.x, ya, a0.y + perp.y, 1.0); EmitVertex();
+    gl_Position = u_vp * vec4(b0.x - perp.x, yb, b0.y - perp.y, 1.0); EmitVertex();
+    gl_Position = u_vp * vec4(b0.x + perp.x, yb, b0.y + perp.y, 1.0); EmitVertex();
+    EndPrimitive();
+}
+"""
+
+WALL_CUT_FS = """
+#version 330
+out vec4 f_color;
+void main() {
+    f_color = vec4(0.055, 0.063, 0.080, 1.0);
+}
+"""
+
+NO_WALL_CUT_RE = re.compile(
+    r'(tree|bark|trunk|bush|pine|birch|spruce|fir|shrub|plant|foliage|branch|leaf|leaves|grass|'
+    r'fence|wire|pole|lamp|post|sign|car_|_car|vaz|gaz_|kamaz|ural|uaz|btr|tank|bus_|truck|van_|vehicle|wheel|'
+    r'rock|cliff|stone|trash|garbage|debris|barrel|box_|crate|pallet|sandbag|tent|umbrella|'
+    r'chair|table|bed_|sofa|desk|shelf|locker|cabinet|fridge|monitor|pipe|cable|curtain|cloth|flag|banner|'
+    r'terrain|ground|road|sidewalk|asphalt|courtyard|plaza|pavement|water|sea|ocean)',
+    re.I,
+)
+
 def create_gl_context():
     if platform.system() == 'Windows':
         ctx = moderngl.create_standalone_context()
@@ -377,8 +493,9 @@ def bake_terrain_height_grid(scene, cache_dir, min_x, max_x, min_z, max_z, grid_
         grid[np.ix_(iz, ix)] = h[np.ix_(v, u)]
     valid = grid > -9000.0
     if valid.any():
-        med = float(np.median(grid[valid]))
-        grid[~valid] = med
+        if not valid.all():
+            _, inds = distance_transform_edt(~valid, return_indices=True)
+            grid[~valid] = grid[inds[0][~valid], inds[1][~valid]]
     else:
         grid[:] = 0.0
     return grid
@@ -1524,6 +1641,7 @@ def main():
             ctx.enable(moderngl.DEPTH_TEST)
     prog = ctx.program(vertex_shader=MESH_VS, fragment_shader=MESH_FS)
     sprog = ctx.program(vertex_shader=SHADOW_VS, fragment_shader=SHADOW_FS)
+    wprog = ctx.program(vertex_shader=WALL_CUT_VS, geometry_shader=WALL_CUT_GS, fragment_shader=WALL_CUT_FS)
 
     sun_dir = np.array([-0.55, 0.78, 0.30], dtype=np.float32); sun_dir /= np.linalg.norm(sun_dir)
     light_vp = build_sun_vp(MIN_X, MAX_X, MIN_Z, MAX_Z, sun_dir)
@@ -1709,7 +1827,7 @@ def main():
                 continue
             batches[(mid, si, mat_id)].append(i)
 
-    mgl = {}; draws = []; decal_draws = []
+    mgl = {}; draws = []; decal_draws = []; wall_cut_draws = []
     def build_draws(src, dst):
         for (mid, si, mat_id), il in src.items():
             if mid not in mgl:
@@ -1741,6 +1859,12 @@ def main():
                 1 if tex else 0,
                 use_ta,
             ))
+            if dst is draws and not mat['water'] and not mat['foliage'] and not mat['cutout'] and not mat['transparent']:
+                m_nm = meshes_meta[mid]['name']
+                mat_nm = mat.get('name', '')
+                if not NO_WALL_CUT_RE.search(m_nm) and not NO_WALL_CUT_RE.search(mat_nm):
+                    wvao_i = ctx.vertex_array(wprog, [(vbo, '3f 20x', 'in_pos'), (ivbo, '16f/i', 'in_model')], ibo)
+                    wall_cut_draws.append((wvao_i, int(sms[si,0]), int(sms[si,1]), len(il), aabb))
     build_draws(batches, draws)
     build_draws(decal_batches, decal_draws)
     print(f"Draw batches: {len(draws)} opaque/cutout, {len(decal_draws)} decal/alpha", flush=True)
@@ -1831,9 +1955,64 @@ def main():
         ctx.depth_mask = True
         ctx.disable(moderngl.BLEND)
 
+    wprog['u_terr_h'].value = 2
+    wprog['u_terr_bounds'].value = (MIN_X, MAX_X, MIN_Z, MAX_Z)
+
+    def draw_wall_cuts(vp_bytes, ppm, clip_mode, clip_min, clip_max, xz_bounds=None):
+        if not wall_cut_draws:
+            return
+        span_y = float(clip_max) - float(clip_min)
+        deep_mode = 1 if span_y > 8.0 else 0
+        cut_y = float(clip_max) - min(0.68, 0.26 * max(span_y, 0.5))
+        stroke_half = float(min(0.28, max(0.06, 1.5 / max(float(ppm), 1.0))))
+        wprog['u_vp'].write(vp_bytes)
+        wprog['u_clip_mode'].value = int(clip_mode)
+        wprog['u_cut_y'].value = cut_y
+        wprog['u_y_lo'].value = float(clip_min)
+        wprog['u_y_hi'].value = float(clip_max)
+        wprog['u_deep_mode'].value = deep_mode
+        wprog['u_stroke_half'].value = stroke_half
+        terr_h_tex.use(location=2)
+        ctx.disable(moderngl.BLEND)
+        ctx.depth_mask = True
+        wmin_x = wmax_x = wmin_z = wmax_z = 0.0
+        if xz_bounds is not None:
+            wmin_x, wmax_x, wmin_z, wmax_z = xz_bounds
+        for wv, first, count, inst, ab in wall_cut_draws:
+            if xz_bounds is not None:
+                if ab[1] < wmin_x or ab[0] > wmax_x or ab[5] < wmin_z or ab[4] > wmax_z: continue
+            if clip_mode == 0 and (ab[3] < clip_min or ab[2] > clip_max): continue
+            wv.render(moderngl.TRIANGLES, vertices=count, first=first, instances=inst)
+
     prog['u_light_vp'].write(light_vp.T.tobytes()); prog['u_sun_dir'].value = tuple(sun_dir.tolist())
     prog['u_tex'].value = 0; prog['u_shadow'].value = 1; prog['u_terr_h'].value = 2
     prog['u_terr_bounds'].value = (MIN_X, MAX_X, MIN_Z, MAX_Z)
+    prog['u_has_terrain'].value = 1 if has_terrain else 0
+    # Compute coastal vs inland water clip bounds from actual terrain edge elevations vs water Y.
+    water_clip = (MIN_X - 500.0, MAX_X + 500.0, MIN_Z - 500.0, MAX_Z + 500.0)
+    if has_terrain:
+        water_ys = [d[7][2] for d in draws if d[8]]
+        if water_ys:
+            sea_y = float(np.median(water_ys))
+            # Check 25th-percentile height along each of the 4 edges of the terrain bounding box
+            xs_g = np.linspace(MIN_X, MAX_X, terr_h_grid.shape[1])
+            zs_g = np.linspace(MIN_Z, MAX_Z, terr_h_grid.shape[0])
+            ix0 = int(np.searchsorted(xs_g, t_min_x)); ix1 = max(ix0 + 1, int(np.searchsorted(xs_g, t_max_x)))
+            iz0 = int(np.searchsorted(zs_g, t_min_z)); iz1 = max(iz0 + 1, int(np.searchsorted(zs_g, t_max_z)))
+            ix0 = max(0, min(ix0, terr_h_grid.shape[1] - 2)); ix1 = max(ix0 + 1, min(ix1, terr_h_grid.shape[1] - 1))
+            iz0 = max(0, min(iz0, terr_h_grid.shape[0] - 2)); iz1 = max(iz0 + 1, min(iz1, terr_h_grid.shape[0] - 1))
+            band = 6
+            h_min_x = float(np.percentile(terr_h_grid[iz0:iz1, ix0:min(ix1, ix0 + band)], 25))
+            h_max_x = float(np.percentile(terr_h_grid[iz0:iz1, max(ix0, ix1 - band):ix1], 25))
+            h_min_z = float(np.percentile(terr_h_grid[iz0:min(iz1, iz0 + band), ix0:ix1], 25))
+            h_max_z = float(np.percentile(terr_h_grid[max(iz0, iz1 - band):iz1, ix0:ix1], 25))
+            wc_min_x = (MIN_X - 500.0) if h_min_x <= sea_y + 2.0 else t_min_x
+            wc_max_x = (MAX_X + 500.0) if h_max_x <= sea_y + 2.0 else t_max_x
+            wc_min_z = (MIN_Z - 500.0) if h_min_z <= sea_y + 2.0 else t_min_z
+            wc_max_z = (MAX_Z + 500.0) if h_max_z <= sea_y + 2.0 else t_max_z
+            water_clip = (wc_min_x, wc_max_x, wc_min_z, wc_max_z)
+            print(f"Coastal water clip (sea_y={sea_y:.1f}): {tuple(round(v, 1) for v in water_clip)}", flush=True)
+    prog['u_water_clip'].value = water_clip
     prog['u_depth_bias'].value = 0.0
     prog['u_use_alpha'].value = 0
     prog['u_shadows_on'].value = 1
@@ -1893,6 +2072,8 @@ def main():
                     d[15].use(location=0); prog['u_has_tex'].value = d[16]
                     d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
                 draw_decals(skip_foliage, (tmin_x, tmax_x, tmin_z, tmax_z), clip_mode, clip_min, clip_max)
+                if interior_mode == 1:
+                    draw_wall_cuts(build_ortho_vp(tmin_x, tmax_x, tmin_z, tmax_z, Y_MIN, Y_MAX).T.tobytes(), R / (MAX_X - MIN_X), clip_mode, clip_min, clip_max, (tmin_x, tmax_x, tmin_z, tmax_z))
                 resolve_target(draw_fbo, fbo)
                 full_rgba[ty*T:(ty+1)*T, tx*T:(tx+1)*T] = np.frombuffer(ctex.read(), dtype=np.uint8).reshape(T,T,4)[::-1,:,:]
                 full_dep[ty*T:(ty+1)*T, tx*T:(tx+1)*T] = np.frombuffer(dtex.read(), dtype=np.float32).reshape(T,T)[::-1,:]
@@ -1968,6 +2149,8 @@ def main():
             d[0].render(moderngl.TRIANGLES, vertices=d[3], first=d[2], instances=d[4])
             drawn_batches += 1
         draw_decals(skip_foliage, (t_min_x, t_max_x, t_min_z, t_max_z), clip_mode, clip_min, clip_max)
+        if interior_mode == 1:
+            draw_wall_cuts(build_ortho_vp(t_min_x, t_max_x, t_min_z, t_max_z, Y_MIN, Y_MAX).T.tobytes(), level_px / span_x, clip_mode, clip_min, clip_max, (t_min_x, t_max_x, t_min_z, t_max_z))
         resolve_target(draw_fbo, fbo)
         tw_draw1 = time.perf_counter()
         ppm = level_px / span_x

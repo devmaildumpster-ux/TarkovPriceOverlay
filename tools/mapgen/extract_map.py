@@ -36,7 +36,7 @@ SKIP_NAME_SUBS = (
     # Textured signs, posters, papers and floor decals (lab_papper_decal*, lab_decal_plane, *_decal) are kept;
     # only shadow-blob decals, puddles and splat masks stay excluded.
     'decal_shdw', 'carshadow', 'splat_', 'puddle', 'impostor', 'billboard',
-    '_background', 'background_', 'terrain_base', 'granit_ograda', 'sandbox', '_bg_',
+    '_background', 'background_', 'granit_ograda', 'sandbox', '_bg_',
     'corpse_', 'zombie_', 'dead_body', 'bevel_decal',
 )
 def skip_name_subs_for_map(map_id):
@@ -55,7 +55,7 @@ FMT_DTYPE = {
 }
 ALBEDO_PRIORITY = [
     '_MainTex', '_BaseMap', '_Albedo', '_BaseColorMap', '_Diffuse',
-    '_BaseAlbedoASmoothness', '_MainTex0', '_Tex0', '_TopAlbedoASmoothness',
+    '_BaseAlbedoASmoothness', '_MainTex0', '_Tex0', '_TopAlbedoASmoothness', '_Splat0',
 ]
 FOLIAGE_RE = re.compile(
     r'(^|[^a-z])(leaf|leaves|foliage|branch|branches|bush|pine|birch|spruce|fir|grass|fern|needle|filbert|chamaenerion|plant_|tree_|_tree)',
