@@ -34,6 +34,8 @@ public sealed class LocalTileLayer
     public MapRect? PixelRect { get; init; }
     /// <summary>Coarsest first.</summary>
     public required IReadOnlyList<LocalTileLevel> Levels { get; init; }
+    /// <summary>Outer level used by the generator to fill every existing surface tile; null for older pyramids.</summary>
+    public int? FilledOuterLevel { get; init; }
 }
 
 /// <summary>
@@ -53,6 +55,8 @@ public sealed class LocalTilePyramid
     public required IReadOnlyDictionary<string, LocalTileLayer> Layers { get; init; }
     /// <summary>Generator render_version from the manifest (0 for older manifests without one).</summary>
     public int RenderVersion { get; init; }
+    /// <summary>Map id recorded by the generator, when present.</summary>
+    public string? MapName { get; init; }
 
     public LocalTileLayer? Layer(string id) => Layers.TryGetValue(id, out var l) ? l : null;
 
@@ -188,13 +192,18 @@ public sealed class LocalTilePyramid
                 ext = ev.ValueKind == JsonValueKind.String ? ev.GetString() ?? "" : "";
                 if (ext is not ("png" or "jpg")) throw new FormatException("unsupported tile image format");
             }
-            layers[id] = new LocalTileLayer { Id = id, Transparent = transparent, Ext = ext, Overview = lov, PixelRect = prect, Levels = levels };
+            int? filledOuter = null;
+            if (id == "surface" && lv.TryGetProperty("outer_fill_complete", out var of) && of.ValueKind == JsonValueKind.True
+                && lv.TryGetProperty("outer_level", out var ol) && ol.ValueKind == JsonValueKind.Number && ol.TryGetInt32(out var oi))
+                filledOuter = oi;
+            layers[id] = new LocalTileLayer { Id = id, Transparent = transparent, Ext = ext, Overview = lov, PixelRect = prect, Levels = levels, FilledOuterLevel = filledOuter };
         }
         if (!layers.ContainsKey("surface")) throw new FormatException("tiles manifest has no surface layer");
         int renderVersion = r.TryGetProperty("render_version", out var rv) && rv.ValueKind == JsonValueKind.Number && rv.TryGetInt32(out var rvi) ? rvi : 0;
         return new LocalTilePyramid
         {
             RenderVersion = renderVersion,
+            MapName = r.TryGetProperty("map", out var mn) && mn.ValueKind == JsonValueKind.String ? mn.GetString() : null,
             Directory = dir, TileSize = tile, OverviewFile = Path.Combine(dir, ovFile), OverviewWidth = ovW, OverviewHeight = ovH,
             RegistrationWidth = regW, RegistrationHeight = regH, Layers = layers,
         };

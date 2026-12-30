@@ -1068,6 +1068,123 @@ def downsample_tile_quad(out_dir, lid, child_level, child_size, parent_size, col
     return out
 
 
+def incomplete_surface_coverage(lsizes, tile_size, outer_level, finest_idx, level_results):
+    """Finds surface tiles with any culled/missing finest descendant, including holes below complete child tiles."""
+    result = {finest_idx: set()}
+    known = {finest_idx: level_results[finest_idx][1]}
+    n_cache = {lv: tile_grid(lsizes[lv], tile_size) for lv in range(outer_level, finest_idx + 1)}
+    for lv in range(finest_idx - 1, outer_level - 1, -1):
+        child = known[lv + 1]
+        parents = set()
+        for tid in child:
+            c, r = map(int, tid.split('_'))
+            parents.add((c // 2, r // 2))
+        known[lv] = (level_results[lv][1] if lv in level_results
+                     else {f'{c}_{r}' for c, r in parents})
+        cn = n_cache[lv + 1]
+        bad = set()
+        for c, r in parents:
+            incomplete = False
+            for dy in (0, 1):
+                for dx in (0, 1):
+                    cc, rr = c * 2 + dx, r * 2 + dy
+                    if cc >= cn or rr >= cn:
+                        continue
+                    cid = f'{cc}_{rr}'
+                    if cid not in child or cid in result[lv + 1]:
+                        incomplete = True
+            if incomplete:
+                bad.add(f'{c}_{r}')
+        result[lv] = bad
+    return result
+
+
+def fill_intermediate_outer_tiles(out_dir, lid, lsizes, tile_size, outer_level, finest_idx, level_results,
+                                  incomplete, overview_path=None, max_workers=1):
+    """Fills culled areas inside intermediate surface tiles from the coarse outer level, keeping existing detail."""
+    outer_w = level_results[outer_level][1]
+    overview = None
+    if overview_path and os.path.exists(overview_path):
+        with Image.open(overview_path) as im:
+            overview = im.convert('RGB')
+
+    def read_tile(lv, c, r):
+        found = find_existing_tile(out_dir, lid, lv, c, r, False)
+        if found is None:
+            raise FileNotFoundError(os.path.join(out_dir, tile_rel_path(lid, lv, c, r, 'jpg')))
+        with Image.open(found[1]) as im:
+            return im.convert('RGB')
+
+    total = 0
+    for lv in range(outer_level + 1, finest_idx):
+        written = level_results[lv][1]
+        todo = sorted(written & incomplete[lv], key=lambda t: tuple(map(int, t.split('_'))))
+        shift = lv - outer_level
+        factor = 1 << shift
+
+        def fill_one(tid, lv=lv, shift=shift, factor=factor):
+            c, r = map(int, tid.split('_'))
+            ac, ar = c >> shift, r >> shift
+            current = read_tile(lv, c, r)
+            w, h = current.size
+            x0, y0 = c * tile_size, r * tile_size
+            if f'{ac}_{ar}' in outer_w:
+                coarse = read_tile(outer_level, ac, ar)
+                fill = coarse.transform(
+                    (w, h), Image.Transform.AFFINE,
+                    (1.0 / factor, 0, x0 / factor - ac * tile_size,
+                     0, 1.0 / factor, y0 / factor - ar * tile_size),
+                    resample=Image.Resampling.BILINEAR)
+            elif overview is not None:
+                scale = overview.width / float(lsizes[lv])
+                fill = overview.transform(
+                    (w, h), Image.Transform.AFFINE,
+                    (scale, 0, x0 * scale, 0, scale, y0 * scale),
+                    resample=Image.Resampling.BILINEAR)
+            else:
+                return 0
+
+            arr = np.asarray(current).copy()
+            src = np.asarray(fill)
+
+            def paint(z, cc, rr):
+                cid = f'{cc}_{rr}'
+                if cid in level_results[z][1]:
+                    if z == finest_idx or cid not in incomplete[z]:
+                        return
+                    n = tile_grid(lsizes[z + 1], tile_size)
+                    for dy in (0, 1):
+                        for dx in (0, 1):
+                            nc, nr = cc * 2 + dx, rr * 2 + dy
+                            if nc < n and nr < n:
+                                paint(z + 1, nc, nr)
+                    return
+                depth = z - lv
+                size = tile_size / float(1 << depth)
+                ax = int(round((cc - (c << depth)) * size))
+                ay = int(round((rr - (r << depth)) * size))
+                bx = int(round((cc - (c << depth) + 1) * size))
+                by = int(round((rr - (r << depth) + 1) * size))
+                # Remove the one-pixel fringe blended with the dark filler by downsampling/JPEG.
+                ax0 = max(0, ax - (1 if ax > 0 else 0))
+                ay0 = max(0, ay - (1 if ay > 0 else 0))
+                bx0 = min(w, bx + (1 if bx < tile_size else 0))
+                by0 = min(h, by + (1 if by < tile_size else 0))
+                if bx0 > ax0 and by0 > ay0:
+                    arr[ay0:by0, ax0:bx0] = src[ay0:by0, ax0:bx0]
+
+            paint(lv, c, r)
+            rgba = np.empty((h, w, 4), dtype=np.uint8)
+            rgba[:, :, :3] = arr
+            rgba[:, :, 3] = 255
+            save_tile_image(rgba, os.path.join(out_dir, tile_rel_path(lid, lv, c, r, 'jpg')), False)
+            return 1
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            total += sum(pool.map(fill_one, todo))
+    return total
+
+
 def format_eta(seconds):
     """Short human ETA string like '42s', '3m 15s', or '1h 12m'."""
     s = max(0, int(round(float(seconds))))
@@ -2572,6 +2689,14 @@ def main():
             if not transparent and cull is not None and finest_idx > 0 and region is None:
                 cands = [lv for lv in range(finest_idx) if lsizes[lv] <= 9000]
                 outer_level = max(cands) if cands else 0
+            incomplete = None
+            if outer_level is not None:
+                incomplete = incomplete_surface_coverage(lsizes, tile_size, outer_level, finest_idx, level_results)
+                if layer_rstate is not None and not layer_rstate.get('outer_fill_v2'):
+                    # Rebuild coarse levels left by an interrupted render from the previous generator.
+                    layer_rstate['done_levels'] = [lv for lv in layer_rstate.get('done_levels', []) if lv > outer_level]
+                    layer_rstate['outer_fill_v2'] = True
+                    save_resume()
             for level in range(finest_idx - 1, -1, -1):
                 tl_c = time.time()
                 L_c = lsizes[level]
@@ -2614,7 +2739,7 @@ def main():
                                     1 for dc in (0, 1) for dr in (0, 1)
                                     if f'{col * 2 + dc}_{row * 2 + dr}' in child_w
                                 )
-                                if level == outer_level and c_cnt < 4:
+                                if level == outer_level and (c_cnt < 4 or f'{col}_{row}' in incomplete[level]):
                                     outer_render.append((col, row))
                                 elif c_cnt == 0:
                                     p_old = os.path.join(args.out, tile_rel_path(lid, level, col, row, ext))
@@ -2730,6 +2855,16 @@ def main():
                 downsample_s_total += dt_c
                 tag = f"{c_resumed} resumed" if c_resumed else f"{c_written_now} downsampled"
                 print(f"  {lid} z{level} ({L_c}px, {L_c / span:.2f} px/m): {tag}, {len(w_c)} listed, {dt_c:.1f}s", flush=True)
+
+            if outer_level is not None:
+                actual_incomplete = incomplete_surface_coverage(lsizes, tile_size, outer_level, finest_idx, level_results)
+                filled = fill_intermediate_outer_tiles(
+                    args.out, lid, lsizes, tile_size, outer_level, finest_idx, level_results, actual_incomplete,
+                    overview_path=os.path.join(args.out, ov_file), max_workers=max_workers)
+                if filled:
+                    print(f"    {lid}: filled outer terrain into {filled} intermediate tiles", flush=True)
+                entry['outer_level'] = outer_level
+                entry['outer_fill_complete'] = True
 
             # Store levels coarsest-to-finest (z0..zN) in manifest
             for level in range(len(lsizes)):

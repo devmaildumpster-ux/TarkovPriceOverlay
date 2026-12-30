@@ -32,12 +32,14 @@ public sealed class LocalTileSource
     private HashSet<Key> _wanted = new();
     private int _generation;
     private bool _disposed;
+    private readonly SurfaceTileCoverage? _coverage;
     private string _surfaceLayer = "surface";
     private string? _floorLayer;
 
     public LocalTileSource(LocalTilePyramid pyramid, LocalMapRegistration reg, Dispatcher ui, int displayRotationCw = 0)
     {
         _pyramid = pyramid;
+        _coverage = SurfaceTileCoverage.Create(pyramid);
         _reg = reg;
         _ui = ui;
         _displayRotationCw = LocalMapRegistration.NormalizeQuarterTurn(displayRotationCw);
@@ -114,7 +116,15 @@ public sealed class LocalTileSource
         for (int r = range.Row0; r <= range.Row1; r++)
             for (int c = range.Col0; c <= range.Col1; c++)
             {
-                if (level.Has(c, r)) { cells.Add((c, r)); continue; }
+                bool exists = level.Has(c, r);
+                if (exists) cells.Add((c, r));
+                if (layerId == _surfaceLayer && _coverage != null)
+                {
+                    if (_coverage.Fallback(level.Level, c, r) is { } fb && fallbackKeys.Add((fb.Level.Level, fb.Col, fb.Row)))
+                        fallbacks.Add((fb.Level, fb.Col, fb.Row));
+                    continue;
+                }
+                if (exists) continue;
                 if (layerId == _surfaceLayer)
                 {
                     for (int lv = level.Level - 1; lv >= 0; lv--)
@@ -165,7 +175,15 @@ public sealed class LocalTileSource
                 if (gen != _generation || !_wanted.Contains(k)) { _pending.Remove(k); continue; }
             }
             BitmapSource? bmp = null;
-            try { bmp = LocalMapImageLoader.Load(_pyramid.TilePath(k.Layer, k.Level, k.Col, k.Row), 0); }
+            try
+            {
+                bmp = LocalMapImageLoader.Load(_pyramid.TilePath(k.Layer, k.Level, k.Col, k.Row), 0);
+                if (k.Layer == _surfaceLayer && _coverage != null)
+                {
+                    var holes = _coverage.Holes(k.Level, k.Col, k.Row);
+                    if (holes.Count > 0) bmp = ClearHoles(bmp, holes, _pyramid.TileSize);
+                }
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException) { }
             lock (_gate)
             {
@@ -179,6 +197,29 @@ public sealed class LocalTileSource
         }
         if (any && !_disposed)
             _ui.BeginInvoke(DispatcherPriority.Background, () => { if (!_disposed) TilesReady?.Invoke(); });
+    }
+
+    /// <summary>Makes baked background filler transparent so the coarse terrain or overview underneath shows through.</summary>
+    internal static BitmapSource ClearHoles(BitmapSource source, IReadOnlyList<MapRect> holes, int tileSize)
+    {
+        int w = source.PixelWidth, h = source.PixelHeight, stride = w * 4;
+        var converted = new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0);
+        var pixels = new byte[stride * h];
+        converted.CopyPixels(pixels, stride, 0);
+        foreach (var hole in holes)
+        {
+            // Include one neighbouring pixel, which downsampling and JPEG compression can blend with the dark filler.
+            int x0 = Math.Clamp((int)Math.Floor(hole.X * tileSize) - (hole.X > 0 ? 1 : 0), 0, w);
+            int y0 = Math.Clamp((int)Math.Floor(hole.Y * tileSize) - (hole.Y > 0 ? 1 : 0), 0, h);
+            int x1 = Math.Clamp((int)Math.Ceiling(hole.Right * tileSize) + (hole.Right < 1 ? 1 : 0), 0, w);
+            int y1 = Math.Clamp((int)Math.Ceiling(hole.Bottom * tileSize) + (hole.Bottom < 1 ? 1 : 0), 0, h);
+            if (x1 <= x0) continue;
+            for (int y = y0; y < y1; y++)
+                Array.Clear(pixels, y * stride + x0 * 4, (x1 - x0) * 4);
+        }
+        var result = BitmapSource.Create(w, h, source.DpiX, source.DpiY, PixelFormats.Pbgra32, null, pixels, stride);
+        result.Freeze();
+        return result;
     }
 
     public void Dispose()
