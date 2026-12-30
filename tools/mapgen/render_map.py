@@ -451,13 +451,19 @@ def detect_indoor_floors(xforms, mesh_ids, meshes_meta, map_name=None):
     specs = []
     for i, py in enumerate(peaks):
         y_lo = py - 0.45
+        sub_lo = None
         if i == 0:
-            # Include stepped sub-floors (e.g. Labyrinth collector rooms ~0.8m below main corridors).
-            sub_ys = ys[(ys < py - 0.35) & (ys >= py - 1.5)]
+            # Include stepped sub-floors (Labyrinth collector rooms ~0.8m below main corridors,
+            # and Ground Zero underground roads/tunnels ~2.5m below the lower west street).
+            sub_span = 1.5 if cm is not None else 3.2
+            sub_ys = ys[(ys < py - 0.35) & (ys >= py - sub_span)]
             if len(sub_ys):
                 sub_lo = float(np.percentile(sub_ys, 5))
-                y_lo = min(y_lo, max(py - 1.5, sub_lo - 0.30))
+                y_lo = min(y_lo, max(py - sub_span, sub_lo - 0.35))
         y_hi = min(py + headroom, peaks[i+1] - 0.35) if i + 1 < len(peaks) else py + headroom
+        if i == 0 and cm is None and sub_lo is not None and sub_lo < py - 1.5:
+            # Keep the underground tunnel ceiling (~4m above the road) cut away while showing both the tunnel and lower street.
+            y_hi = min(y_hi, sub_lo + 3.85)
         if y_hi - y_lo < 1.2:
             y_hi = y_lo + 1.8
         specs.append((round(y_lo, 2), round(y_hi, 2)))
@@ -2531,12 +2537,18 @@ def main():
                 ('floor_3', 'Interior Floor 3', 1, 6.05, 9.25, 5.9, 9.5),
             ]
         else:
-            # Indoor / multi-story maps (Factory, Labs, Labyrinth)
-            floors = indoor_floors if indoor_floors is not None else detect_indoor_floors(xforms, mesh_ids, meshes_meta, scene.get('map', ''))
+            # Indoor / multi-story maps (Factory, Labs, Labyrinth) and outdoor no-terrain maps (Ground Zero)
+            map_name_str = scene.get('map', '')
+            floors = indoor_floors if indoor_floors is not None else detect_indoor_floors(xforms, mesh_ids, meshes_meta, map_name_str)
             py_ranges = make_contiguous_floor_ranges(floors)
             print(f"Detected {len(floors)} indoor floor Y-slices: {floors} (player ranges: {py_ranges})", flush=True)
+            has_outdoor_underground = canonical_indoor_map(map_name_str) is None and len(floors) >= 2
             for idx, ((ylo, yhi), (pymin, pymax)) in enumerate(zip(floors, py_ranges)):
-                layer_specs.append((f'floor_{idx+1}', f'Floor {idx+1} (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
+                if has_outdoor_underground and idx == 0:
+                    layer_specs.append(('underground', f'Underground (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
+                else:
+                    fnum = idx if has_outdoor_underground else idx + 1
+                    layer_specs.append((f'floor_{fnum}', f'Floor {fnum} (Y {ylo:.1f}..{yhi:.1f}m)', 0, ylo, yhi, pymin, pymax))
 
         for layer_index, (lid, lname, cmode, cmin, cmax, pymin, pymax) in enumerate(layer_specs):
             tl = time.time()

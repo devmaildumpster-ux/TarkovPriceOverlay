@@ -453,6 +453,16 @@ public class LocalMapOrientationAndIndoorTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("ground-zero-21")]
+    [InlineData("sandbox_high")]
+    [InlineData("Ground Zero 21+")]
+    public void Ground_zero_21_variants_reuse_groundzero_local_map(string name)
+    {
+        Assert.Equal("groundzero", LocalMapDiscovery.Canonical(name));
+        Assert.Equal("groundzero", MapGeneratorCatalog.Find(name)?.Id);
+    }
+
     private static void AssertPoint(MapPoint expected, MapPoint actual)
     {
         Assert.Equal(expected.X, actual.X, 5);

@@ -39,6 +39,13 @@ SKIP_NAME_SUBS = (
     '_background', 'background_', 'terrain_base', 'granit_ograda', 'sandbox', '_bg_',
     'corpse_', 'zombie_', 'dead_body', 'bevel_decal',
 )
+def skip_name_subs_for_map(map_id):
+    """Per-map SKIP_NAME_SUBS. 'sandbox' excludes the distant Ground Zero backdrop on Streets, not Ground Zero itself."""
+    m = ''.join(ch for ch in str(map_id or '').strip().lower() if ch.isalnum())
+    if m in ('groundzero', 'groundzero21', 'groundzerotutorial', 'sandbox', 'sandboxhigh'):
+        return tuple(sub for sub in SKIP_NAME_SUBS if sub != 'sandbox')
+    return SKIP_NAME_SUBS
+
 TREE_SKIP_EXACT = {'cylinder', 'cube', 'capsule', 'sphere', 'shadow', 'collider'}
 
 FMT_DTYPE = {
@@ -208,6 +215,7 @@ def main():
 
     pack_index, pack_tex_mips, _pack_fps = load_ress_packs(args.ress_pack)
 
+    skip_name_subs = skip_name_subs_for_map(args.map)
     levels = discover_levels(D, args.map)
     if not levels:
         raise RuntimeError(f"No BuildSettings scenes found for map '{args.map}' in {D}")
@@ -319,7 +327,7 @@ def main():
             return None
         tt = o.read_typetree()
         mname = tt.get('m_Name', f'm_{pid}') or f'm_{pid}'
-        if any(s in mname.lower() for s in SKIP_NAME_SUBS):
+        if any(s in mname.lower() for s in skip_name_subs):
             mesh_stats['skipped_name'] += 1
             return None
         vd = tt.get('m_VertexData', {})
@@ -909,7 +917,7 @@ def main():
                 gp = tt['m_GameObject']['m_PathID']
                 if not active_h(gp) or gp not in mfs:
                     continue
-                if any(s in gos.get(gp, ('', True))[0].lower() for s in SKIP_NAME_SUBS):
+                if any(s in gos.get(gp, ('', True))[0].lower() for s in skip_name_subs):
                     continue
                 tp = go2tf.get(gp)
                 if not tp:
