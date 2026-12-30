@@ -1,15 +1,28 @@
-Tarkov Price Overlay 1.9.1-beta.5 BETA (applies over 1.0.0 – 1.9.1-beta.4, self-contained build)
+Tarkov Price Overlay 1.9.1-beta.6 BETA (applies over 1.0.0 – 1.9.1-beta.5, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.5.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.6.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.1.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.1-beta.6 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Fixed dark rectangular blocks that appeared along the edges of the playable area on Lighthouse,
+  Shoreline, Customs, Interchange, Reserve, Woods, Streets and Ground Zero at some zoom levels.
+  This works with maps you have already generated.
+- Newly generated maps now fill these outer areas with lower-resolution terrain at every zoom level.
+- Factory basement fake rooms, which cannot be entered, now appear as empty dark areas with their
+  wall outlines, so the walkable basement corridors are easier to tell apart. Re-generate Factory
+  to get this change.
+- Because all maps share one render version, the overlay will prompt you to re-generate all 14 maps
+  generated with an older version. Only Factory's rendered map changes in this release.
+  Existing maps still work until you redo them, so you can re-generate maps whenever you want.
 
 NEW IN 1.9.1-beta.5 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.

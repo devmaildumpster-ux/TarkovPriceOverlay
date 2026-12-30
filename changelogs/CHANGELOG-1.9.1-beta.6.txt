@@ -1,0 +1,17 @@
+Tarkov Price Overlay 1.9.1-beta.6 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.9.0.
+
+MAPS
+- Fixed dark rectangular blocks that appeared along the edges of the playable area on Lighthouse,
+  Shoreline, Customs, Interchange, Reserve, Woods, Streets and Ground Zero at some zoom levels.
+  This works with maps you have already generated.
+- Newly generated maps now fill these outer areas with lower-resolution terrain at every zoom level.
+- Factory basement fake rooms, which cannot be entered, now appear as empty dark areas with their
+  wall outlines, so the walkable basement corridors are easier to tell apart. Re-generate Factory
+  to get this change.
+- Because all maps share one render version, the overlay will prompt you to re-generate all 14 maps
+  generated with an older version. Only Factory's rendered map changes in this release.
+  Existing maps still work until you redo them, so you can re-generate maps whenever you want.
+- Includes everything from 1.9.1-beta.5 and 1.9.0.
