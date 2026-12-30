@@ -1,15 +1,33 @@
-Tarkov Price Overlay 1.9.1-beta.4 BETA (applies over 1.0.0 – 1.9.1-beta.3, self-contained build)
+Tarkov Price Overlay 1.9.1-beta.5 BETA (applies over 1.0.0 – 1.9.1-beta.4, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.4.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1-beta.5.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.1.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.1-beta.5 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Ground Zero now shows its roads, sidewalks and courtyards, and has a separate underground layer
+  showing the tunnels and parking.
+- Interchange now shows separate mall floors and the underground garage without the roof covering
+  them, and the previously missing OLI, IDEA and Goshan building sections are restored.
+- Interior and underground floors on every map show cut walls as dark outlines, like a floor plan.
+  Doorways stay open, and trees and outdoor clutter are not outlined.
+- Reserve tarmac and other vertex-painted ground surfaces now show their proper asphalt texture
+  instead of large pebbles.
+- Shoreline and other outdoor maps now include previously missing surrounding land. Sea water is
+  shown only at the actual coast.
+- Areas outside the playable border are included at a lower resolution, so edges look continuous,
+  while the playable area keeps full detail.
+- All 14 maps generated with an older version will prompt you to re-generate them to get these fixes.
+  Existing maps still work until you redo them, so you can re-generate maps whenever you want.
+- Playable map border outlines from TarkovLootDesk, used with permission.
 
 NEW IN 1.9.1-beta.4 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
