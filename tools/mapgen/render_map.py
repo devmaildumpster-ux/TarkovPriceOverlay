@@ -1614,6 +1614,10 @@ def main():
     def is_decal_material(mat):
         if mat.get('water'):
             return False
+        sh = str(mat.get('shader', '')).lower()
+        # Vertex-painted ground/road/tarmac surfaces are real opaque geometry, not alpha decals.
+        if 'vert paint' in sh:
+            return False
         if mat.get('decal'):
             return True
         return bool(mat.get('transparent')) and not mat.get('cutout')
@@ -1651,6 +1655,8 @@ def main():
         if n == 'lab_cloths_mat':
             return False
         sh = str(mat.get('shader', '')).lower()
+        if 'vert paint' in sh:
+            return False
         st = tex_alpha_stats(mat.get('tex')) if mat.get('decal') or is_overlay_decal(mat) else None
         if is_overlay_decal(mat) and st is not None:
             # Includes faint decals whose maximum alpha never reaches 240.
