@@ -63,11 +63,11 @@ public static class WalkthroughSteps
 
         new WalkthroughStep("The map panel",
             "The Map tab shows the 2D map. Pick the map from the drop-down at the top left, and the floor from the floor box next to it.\n\n" +
-            "Layers ▾ turns layers on and off, including Exits, quests and Static key spawns. Loot finder marks where an item can spawn. " +
+            "Layers ▾ turns layers on and off, including Exits, quests and Static key spawns. Layers ▾ also has Loot finder, which marks where an item can spawn. " +
             "Auto-follow switches to the raid's map when Tarkov loads one.\n\n" +
             "Your position comes from in-raid screenshots: press Tarkov's screenshot key (PrtScn by default). " +
             "The options are under Settings › Map & Screenshots › Position screenshots.",
-            WalkthroughTarget.MapTab, "Open the Map tab", "Loot finder")
+            WalkthroughTarget.MapTab, "Open the Map tab", "Layers ▾")
         {
             UiLabels = new[] { "Map", "Layers ▾", "Exits", "Static key spawns", "Loot finder", "Auto-follow", "Position screenshots", "Map & Screenshots" },
             Hotkeys = new[] { "PrtScn" },
