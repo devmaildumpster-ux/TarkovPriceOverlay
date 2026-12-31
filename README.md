@@ -311,3 +311,11 @@ Free software under the **GNU General Public License v3.0 or later** (GPL-3.0-or
 Copyright (c) 2026 devmaildumpster-ux
 
 Want to contribute or build it yourself? See [development](docs/development.md) and the [roadmap](ROADMAP.md).
+
+## Disclaimer
+
+**Use at your own risk.** This software is provided "as is", without warranty of any kind, express or implied. To the fullest extent the law allows, the author and contributors are not liable for any damage, data loss, hardware or software problems, lost progress, or any other harm that comes from downloading, installing, or using it. That includes anything that happens to your PC, your game, or your account.
+
+This is an unofficial fan-made tool. It is not made, endorsed, or supported by Battlestate Games. Third-party tools can conflict with a game's terms of service or anti-cheat. You are responsible for deciding whether to use it and for following the game's rules. If you host a squad, you are responsible for your own network and port-forwarding setup.
+
+The full warranty disclaimer and limitation of liability are in sections 15 and 16 of the [LICENSE](LICENSE).
