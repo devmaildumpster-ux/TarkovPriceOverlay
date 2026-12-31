@@ -721,6 +721,7 @@ public sealed class MapPanel : DockPanel
             }
             if (cts.IsCancellationRequested || _def != def) return;
             _localShown = floor.Id;
+            _view.ShownFloor = floor.Id;
             _view.Satellite = true;
             _view.SetMap(def, img, keepView);
             ReleaseIfHiddenAfterLoad();
@@ -1259,6 +1260,7 @@ public sealed class MapPanel : DockPanel
         _def = null;
         _standardDef = null;
         _localShown = null;
+        _view.ShownFloor = null;
         _localImages.Clear();
         _view.SetMap(null, null);
         _view.SetPlayer(null);

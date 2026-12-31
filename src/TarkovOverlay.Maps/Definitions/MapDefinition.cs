@@ -3,7 +3,7 @@ using TarkovOverlay.Maps.Geometry;
 
 namespace TarkovOverlay.Maps.Definitions;
 
-public sealed record MapLabel(double X, double Z, string Text, double Size, double Rotation);
+public sealed record MapLabel(double X, double Z, string Text, double Size, double Rotation, double? Bottom = null, double? Top = null);
 
 public sealed record MapLayerDefinition(string Name, string? SvgLayer, string? TilePath, IReadOnlyList<LayerExtent>? Extents = null, bool Show = false);
 
@@ -135,7 +135,7 @@ public static class MapDefinitionParser
             var p = Nums(l, "position");
             var text = Str(l, "text");
             if (p is not { Count: >= 2 } || string.IsNullOrWhiteSpace(text)) continue;
-            res.Add(new MapLabel(p[0], p[1], text, Num(l, "size") ?? 100, Num(l, "rotation") ?? 0));
+            res.Add(new MapLabel(p[0], p[1], text, Num(l, "size") ?? 100, Num(l, "rotation") ?? 0, Num(l, "bottom"), Num(l, "top")));
         }
         return res;
     }

@@ -9,6 +9,7 @@ using TarkovOverlay.Maps.Definitions;
 using TarkovOverlay.Maps.Extracts;
 using TarkovOverlay.Maps.Geometry;
 using TarkovOverlay.Maps.Labyrinth;
+using TarkovOverlay.Maps.Local;
 using TarkovOverlay.Maps.Loot;
 using TarkovOverlay.Maps.Squad;
 
@@ -593,15 +594,15 @@ public sealed class MapView : FrameworkElement
         }
         if (ShowBorders && _def.Local != null) DrawBorders(dc);
         if (ShowLabels && !NoText) DrawLabels(dc);
-        foreach (var x in _extracts) DrawExtract(dc, x);
-        foreach (var z in _danger) DrawDanger(dc, z);
-        foreach (var k in _locks) DrawLock(dc, k);
-        foreach (var sk in _staticKeys) DrawStaticKey(dc, sk);
-        foreach (var lp in _labyrinth) DrawLabyrinthPin(dc, lp);
+        foreach (var x in _extracts) DrawFloorPoint(dc, x.Position, () => DrawExtract(dc, x));
+        foreach (var z in _danger) DrawFloorPoint(dc, z.Spot.Position, () => DrawDanger(dc, z));
+        foreach (var k in _locks) DrawFloorPoint(dc, k.Lock.Position, () => DrawLock(dc, k));
+        foreach (var sk in _staticKeys) DrawFloorPoint(dc, sk.Spot.Position, () => DrawStaticKey(dc, sk));
+        foreach (var lp in _labyrinth) DrawFloorPoint(dc, lp.Marker.Position, () => DrawLabyrinthPin(dc, lp));
         DrawLabyrinthLabels(dc);
-        foreach (var l in _loot) DrawLoot(dc, l);
-        foreach (var d in _docs) DrawDoc(dc, d);
-        foreach (var q in _quests) DrawQuest(dc, q);
+        foreach (var l in _loot) DrawFloorPoint(dc, l.Position, () => DrawLoot(dc, l));
+        foreach (var d in _docs) DrawFloorPoint(dc, d.Spot.Position, () => DrawDoc(dc, d));
+        foreach (var q in _quests) DrawFloorPoint(dc, q.Spot.Position, () => DrawQuest(dc, q));
         foreach (var q in _squad) DrawSquad(dc, q);
         if (_player != null) DrawPlayer(dc, _player);
         if (!NoText) DrawAttribution(dc);
@@ -684,23 +685,91 @@ public sealed class MapView : FrameworkElement
         dc.DrawText(ft, p);
     }
 
+    /// <summary>Generated floor currently drawn ("surface", "underground", "floor_1", ...). Null when no local floor is shown.</summary>
+    public string? ShownFloor { get; set; }
+
+    private const double OtherFloorOpacity = 0.38;
+
+    /// <summary>Draws a point marker. Other floors stay visible, dimmed, with an up or down arrow. Never hidden.</summary>
+    private void DrawFloorPoint(DrawingContext dc, Vec3 position, Action draw)
+    {
+        var side = FloorAwareness.Compare(_def?.Local, ShownFloor, position);
+        bool other = side is FloorSide.Below or FloorSide.Above;
+        if (other) dc.PushOpacity(OtherFloorOpacity);
+        draw();
+        if (other) dc.Pop();
+        if (!other) return;
+        var s = ToScreen(position);
+        if (s.X < -40 || s.Y < -40 || s.X > ActualWidth + 40 || s.Y > ActualHeight + 40) return;
+        DrawFloorArrow(dc, s, side == FloorSide.Above);
+    }
+
+    private static readonly Brush ArrowFill = B(Color.FromRgb(255, 236, 150));
+    private static readonly Pen ArrowEdge = new Pen(Brushes.Black, 0.8).Frozen();
+
+    private static void DrawFloorArrow(DrawingContext dc, Point s, bool up)
+    {
+        double x = s.X + 8, y = s.Y - 7;
+        var g = new StreamGeometry();
+        using (var ctx = g.Open())
+        {
+            if (up)
+            {
+                ctx.BeginFigure(new Point(x, y - 4), true, true);
+                ctx.LineTo(new Point(x + 3.4, y + 2.2), true, false);
+                ctx.LineTo(new Point(x - 3.4, y + 2.2), true, false);
+            }
+            else
+            {
+                ctx.BeginFigure(new Point(x, y + 4), true, true);
+                ctx.LineTo(new Point(x + 3.4, y - 2.2), true, false);
+                ctx.LineTo(new Point(x - 3.4, y - 2.2), true, false);
+            }
+        }
+        g.Freeze();
+        dc.DrawGeometry(ArrowFill, ArrowEdge, g);
+    }
+
     private void DrawLabels(DrawingContext dc)
     {
         var brush = Satellite ? B(Colors.White) : B(Colors.White, 150);
+        var placed = new List<Rect>();
+        var candidates = new List<(MapLabel Label, Point S, FormattedText Ft, Rect Box, double Size)>();
         foreach (var l in _def!.Labels)
         {
+            if (!FloorAwareness.LabelVisible(_def.Local, ShownFloor, l)) continue;
             var s = ToScreen(_def.Projection.ToMap(l.X, l.Z));
             if (s.X < -200 || s.Y < -50 || s.X > ActualWidth + 200 || s.Y > ActualHeight + 50) continue;
             // tarkov.dev label sizes are tuned for its zoom levels; scale gently with zoom, clamped
             double size = Math.Clamp((l.Size > 0 ? l.Size : 100) / 100.0 * 13 * Math.Sqrt(_scale / 2.0), 9, Satellite ? 18 : 24);
             var ft = Text(l.Text, size, brush);
-            bool rot = Math.Abs(l.Rotation) > 0.5;
-            if (rot) dc.PushTransform(new RotateTransform(l.Rotation, s.X, s.Y));
-            var tl = new Point(s.X - ft.Width / 2, s.Y - ft.Height / 2);
-            if (Satellite) Pill(dc, ft, tl);
-            dc.DrawText(ft, tl);
+            candidates.Add((l, s, ft, LabelBox(s, ft, l.Rotation), size));
+        }
+        // Larger names win when two labels overlap at this zoom.
+        foreach (var c in candidates.OrderByDescending(c => c.Label.Size).ThenByDescending(c => c.Size))
+        {
+            if (placed.Any(p => p.IntersectsWith(c.Box))) continue;
+            placed.Add(c.Box);
+            bool rot = Math.Abs(c.Label.Rotation) > 0.5;
+            if (rot) dc.PushTransform(new RotateTransform(c.Label.Rotation, c.S.X, c.S.Y));
+            var tl = new Point(c.S.X - c.Ft.Width / 2, c.S.Y - c.Ft.Height / 2);
+            if (Satellite) Pill(dc, c.Ft, tl);
+            dc.DrawText(c.Ft, tl);
             if (rot) dc.Pop();
         }
+    }
+
+    private static Rect LabelBox(Point s, FormattedText ft, double rotation)
+    {
+        double w = ft.Width, h = ft.Height;
+        if (Math.Abs(rotation) > 0.5)
+        {
+            double r = rotation * Math.PI / 180.0;
+            double c = Math.Abs(Math.Cos(r)), n = Math.Abs(Math.Sin(r));
+            double bw = w * c + h * n, bh = w * n + h * c;
+            return new Rect(s.X - bw / 2, s.Y - bh / 2, bw, bh);
+        }
+        return new Rect(s.X - w / 2, s.Y - h / 2, w, h);
     }
 
     private void DrawExtract(DrawingContext dc, ExtractMarker x)
