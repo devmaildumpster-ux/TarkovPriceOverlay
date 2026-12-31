@@ -89,7 +89,16 @@ public static class Program
                 _ = Task.Run(() => services.Tesseract.Warmup(out _)).ContinueWith(_ => main.Dispatcher.BeginInvoke(main.UpdateOcrState));
             auto.Apply();
             map.Start();
-            if (autoCloseMs <= 0) TarkovOverlay.App.Views.ControlsWindow.ShowOnFirstLaunch(services, main); // 1.2.3: once, never activated
+            if (autoCloseMs <= 0)
+            {
+                // Walkthrough: a fresh install gets the guided tour instead of the separate first-launch controls window.
+                if (TarkovOverlay.App.Views.WalkthroughWindow.ShowOnFirstLaunch(services, main))
+                {
+                    services.Settings.ShownControlsHelp = true;
+                    services.SaveSoon();
+                }
+                else TarkovOverlay.App.Views.ControlsWindow.ShowOnFirstLaunch(services, main); // 1.2.3: once, never activated
+            }
             await services.Catalog.SwitchModeAsync(GameMode.FromId(services.Settings.ModeId));
             TrimMemory("catalog loaded");
         };

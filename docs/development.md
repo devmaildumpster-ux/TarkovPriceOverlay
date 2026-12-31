@@ -2,6 +2,8 @@
 
 [← Back to the README](../README.md)
 
+Release checklist (including keeping the first-run walkthrough up to date): [Releasing](releasing.md).
+
 ## Building from source
 
 You only need this to change the code; to just use the app, download the release zip above.

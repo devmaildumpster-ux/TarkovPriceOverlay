@@ -46,6 +46,11 @@ Updates**. Versions up to 1.2.7 only have the Download button, so install 1.2.8 
    and the **Microsoft Visual C++ 2015–2022 Redistributable (x64)** (see Requirements below). Most PCs already have both.
 6. The **? Controls** button at the top of the app lists every key and button with your current keys
    (it also opens by itself the first time). The same list is in `CONTROLS.txt` next to the exe.
+7. On a fresh install, a **Walkthrough** opens by itself: a short guided tour (Next, Back, Skip, Finish) of hotkeys,
+   the price card, the map, HD maps, quests, squad, game mode, the update channel and Troubleshooting. **Take me there**
+   opens the matching screen and outlines the control. Tick **Don't show this on launch** if you don't want it.
+   Users updating from an earlier version don't get it automatically. Open it any time from
+   **Settings › Troubleshooting › Help › Show walkthrough**.
 
 ## Requirements
 

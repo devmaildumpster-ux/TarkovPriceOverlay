@@ -103,6 +103,11 @@ public sealed class AppSettings
     /// <summary>1.3.0: open the ammo chart for the caliber you last hovered (works in game).</summary>
     public string? AmmoChartHotkey { get; set; }
     public bool AmmoChartHotkeyEnabled { get; set; } = true;
+    /// <summary>Walkthrough: the first-run tour was closed once (Finish, Skip or the X), so it doesn't open by itself again.</summary>
+    public bool WalkthroughSeen { get; set; }
+    /// <summary>Walkthrough: "Don't show this on launch" was checked.</summary>
+    public bool HideWalkthroughOnLaunch { get; set; }
+
     /// <summary>1.2.3: the Controls &amp; hotkeys window was shown once on first launch.</summary>
     public bool ShownControlsHelp { get; set; }
     /// <summary>1.2.6: look for a newer GitHub release when the app starts (default on). Never downloads anything.</summary>

@@ -476,6 +476,13 @@ public sealed class SettingsWindow : Window
         p.Children.Add(Note("If an item shows no card, the log (overlay.log) has an \"auto lookup at …\" line saying what was found under the mouse."));
         p.Children.Add(Heading("Version"));
         p.Children.Add(Ui.Text($"Tarkov Price Overlay {typeof(SettingsWindow).Assembly.GetName().Version}", 11.5, Theme.Muted));
+        // Walkthrough: reopen the first-run tour any time.
+        p.Children.Add(Heading("Help"));
+        p.Children.Add(Ui.Row(Ui.Button("Show walkthrough", (_, _) =>
+        {
+            var main = Owner as MainWindow ?? Application.Current.Windows.OfType<MainWindow>().FirstOrDefault();
+            if (main != null) WalkthroughWindow.Open(_h.Services, main);
+        }, "Replay the guided tour of hotkeys, the map, quests, squad, game mode and updates")));
         return p;
     }
 

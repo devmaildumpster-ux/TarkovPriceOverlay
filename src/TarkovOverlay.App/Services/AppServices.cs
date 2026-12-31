@@ -16,6 +16,8 @@ namespace TarkovOverlay.App.Services;
 public sealed class AppServices : IDisposable
 {
     public AppPaths Paths { get; }
+    /// <summary>Walkthrough: settings.json existed when the app started (an existing user, not a fresh install).</summary>
+    public bool SettingsFileExistedAtStartup { get; }
     public SettingsStore SettingsStore { get; }
     public AppSettings Settings { get; }
     public Tracker Tracker { get; }
@@ -178,6 +180,8 @@ public sealed class AppServices : IDisposable
     {
         Paths = new AppPaths();
         SettingsStore = new SettingsStore(Paths);
+        // Walkthrough: remember whether an earlier version already saved settings, before anything writes settings.json.
+        try { SettingsFileExistedAtStartup = File.Exists(Paths.SettingsFile); } catch (Exception) { SettingsFileExistedAtStartup = true; }
         Settings = SettingsStore.Load();
         Tracker = new Tracker(Settings);
         Availability = FeedAvailability.Shared;
