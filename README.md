@@ -97,7 +97,7 @@ The game folder is usually detected automatically. If it isn't, set it in **SETT
 
 Taking a screenshot shows a temporary compass at the top of the game. It points to the **nearest extract** and your **primary quest objective**, and turns as you turn. Right-click a quest marker to make it your primary objective. The compass fades after 8 seconds by default, and both its duration and live tracking can be changed in Settings.
 
-With optional **Squad** sharing, join a compatible squad host using the invite they send you. Each screenshot then shares your position, and squadmates on the same map appear on your map and compass, with distance and whether they are above or below you. The app reconnects if the connection drops.
+With optional **Squad** sharing, you can join a compatible squad host using an invite they send you — or host your own squad directly from the overlay (in the 1.9.2 beta), create single-use pairing invites, and manage paired members. Each screenshot shares your position over TLS, and squadmates on the same map appear on your map and compass, with distance and whether they are above or below you. Paired clients reconnect automatically if the connection drops.
 
 ### Labyrinth helper
 

@@ -178,3 +178,15 @@ divider to the right of it to make it wider). Nothing is drawn over the game.
   - Trader thresholds: 5k / 10k / 15k ₽ per slot
   - Flea net thresholds: 15k / 30k / 75k ₽ per slot
 - **Status**: KEEP (tracked need) · FLEA IF ELIGIBLE · TRADER · CHECK.
+
+## Squad sharing (joining & hosting)
+
+Open **Squad** from the map toolbar (main window or pop-out).
+
+- **Joining a squad:** enter your display name, paste the `lootdesk-direct://` pairing invite from your host, and click **Pair** once. Your access key is saved encrypted with Windows DPAPI. Next time, just click **Join** (or leave **Rejoin automatically on startup** ticked). One-session `lootdesk-squad://` guest room invites can be used directly with **Join**.
+- **Hosting a squad (1.9.2 beta):** switch to the **Host a squad** tab, confirm your TCP port (default `52487`) and public address (auto-detected, or enter a DDNS hostname), and click **Host**.
+  - Click **Create invite (copy)** to generate a single-use `lootdesk-direct://` pairing invite (expires in 15 minutes) and copy it to the clipboard. Compatible with both this overlay and TarkovLootDesk clients.
+  - Click **Guest room invite (copy)** for a session-only `lootdesk-squad://` invite that doesn't save a permanent pairing.
+  - **Router & Windows Firewall:** when you start hosting, the overlay attempts automatic port forwarding via UPnP IGD or NAT-PMP and removes the mapping when you stop hosting. If your router doesn't support automatic mapping, forward the chosen TCP port to your PC manually in your router settings. Use **Allow in Firewall** to add an inbound Windows Defender Firewall rule (prompts for admin permission).
+  - **Members:** the **Paired members** list shows who is online/offline and lets you **Revoke** a member at any time (immediately disconnecting them and deleting their key).
+  - **Security:** invites, access keys, and IP addresses are never written to `overlay.log`. Self-signed TLS certificates and member keys are stored protected with Windows DPAPI, and failed pairing attempts are rate-limited.
