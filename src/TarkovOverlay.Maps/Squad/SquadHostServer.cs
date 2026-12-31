@@ -44,6 +44,8 @@ public sealed class SquadHostServer : IAsyncDisposable
         public SquadPosition? Position { get; set; }
         public DateTimeOffset? ReceivedAt { get; set; }
         public SemaphoreSlim SendLock { get; } = new(1, 1);
+        /// <summary>Guarded by _broadcastGate. No snapshot may reach the client before its welcome.</summary>
+        public bool Welcomed { get; set; }
         private readonly object _snapGate = new();
         private byte[]? _pendingSnapshot;
         private bool _draining;
@@ -116,6 +118,9 @@ public sealed class SquadHostServer : IAsyncDisposable
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly object _gate = new();
+    // Serializes delivery. Each broadcast reads the newest state and queues it while holding this lock,
+    // so an older snapshot can never be queued after a newer one. Lock order: _broadcastGate, then _gate.
+    private readonly object _broadcastGate = new();
     private readonly Dictionary<string, ClientConn> _clients = new();
     private readonly List<InviteEntry> _invites = new();
     private readonly List<RecentPair> _recentPairs = new();
@@ -543,7 +548,11 @@ public sealed class SquadHostServer : IAsyncDisposable
         }
 
         _log?.Invoke(isPaired ? "squad host: paired member joined" : "squad host: guest joined");
-        BroadcastSnapshot(snap);
+        lock (_broadcastGate)
+        {
+            conn.Welcomed = true;
+            BroadcastSnapshot(snap);
+        }
         return conn;
     }
 
@@ -613,13 +622,25 @@ public sealed class SquadHostServer : IAsyncDisposable
 
     private void BroadcastSnapshot(SquadSnapshot snap)
     {
-        SnapshotChanged?.Invoke(snap);
-        List<ClientConn> targets;
-        lock (_gate) targets = _clients.Values.ToList();
-        if (targets.Count == 0) return;
-        var frame = SquadWire.Frame(SquadWire.Snapshot(snap));
-        foreach (var c in targets)
-            c.EnqueueSnapshot(frame, _cts.Token);
+        SquadSnapshot latest;
+        lock (_broadcastGate)
+        {
+            // The caller built the snapshot earlier and released _gate; another change may have happened since.
+            // Always deliver the current state.
+            List<ClientConn> targets;
+            lock (_gate)
+            {
+                latest = Snapshot;
+                targets = _clients.Values.Where(c => c.Welcomed).ToList();
+            }
+            if (targets.Count > 0)
+            {
+                var frame = SquadWire.Frame(SquadWire.Snapshot(latest));
+                foreach (var c in targets)
+                    c.EnqueueSnapshot(frame, _cts.Token);
+            }
+        }
+        SnapshotChanged?.Invoke(latest);
     }
 
     private void PruneInvitesLocked()

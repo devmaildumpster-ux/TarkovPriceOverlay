@@ -209,6 +209,40 @@ public class SquadHostTests : IDisposable
     }
 
     [Fact]
+    public async Task Loopback_delayed_broadcast_cannot_overwrite_newer_snapshot()
+    {
+        var store = NewStore();
+        await using var host = new SquadHostServer(store, "HostAlpha", 0, IPAddress.Loopback);
+        host.Start();
+
+        var uri = host.CreatePairingInvite("127.0.0.1");
+        Assert.True(SquadInvite.TryParse(uri, out var inv));
+        var acct = await SquadPairing.PairAsync(inv!, "Bravo", SquadWire.NewAccessKey(), TimeSpan.FromSeconds(5), CancellationToken.None);
+        await using var client = await SquadSession.JoinAsync("127.0.0.1", host.BoundPort, host.Fingerprint, "Bravo", acct.AccessKey, TimeSpan.FromSeconds(5), CancellationToken.None);
+        client.Start();
+
+        double? HostX(SquadSnapshot? s) => s?.Members.FirstOrDefault(m => m.Name == "HostAlpha")?.Position?.X;
+        var now = DateTimeOffset.UtcNow;
+        host.SetHostPosition(new SquadPosition("maps/customs_preset.bundle", "pve", 1, 1, 1, 0, now));
+        var older = host.Snapshot;
+        await WaitForAsync(() => HostX(client.Snapshot) == 1);
+
+        host.SetHostPosition(new SquadPosition("maps/customs_preset.bundle", "pve", 2, 1, 1, 0, now));
+        await WaitForAsync(() => HostX(client.Snapshot) == 2);
+
+        var next = new TaskCompletionSource<SquadSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.SnapshotReceived += s => next.TrySetResult(s);
+
+        // A broadcaster that captured the older state, and only now gets to deliver it.
+        var broadcast = typeof(SquadHostServer).GetMethod("BroadcastSnapshot",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        broadcast.Invoke(host, new object[] { older });
+
+        var delivered = await next.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(2, HostX(delivered));
+    }
+
+    [Fact]
     public async Task Loopback_revoke_disconnects_member_and_blocks_rejoin()
     {
         var store = NewStore();
