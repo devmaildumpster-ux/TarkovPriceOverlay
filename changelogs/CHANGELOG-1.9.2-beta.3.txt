@@ -1,0 +1,12 @@
+NEW IN 1.9.2-beta.3 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- A new Walkthrough opens on a fresh install. It guides new users through price checks and hotkeys,
+  the overlay's appearance, the map, HD maps, quests, squad sharing, game mode, updates and
+  Troubleshooting, and can open the matching screen for each step.
+- Tick "Don't show this on launch" to stop it opening by itself. Existing users updating from an
+  earlier version won't see it automatically. Anyone can open it from
+  Settings > Troubleshooting > Help > Show walkthrough.
+- Fixed a squad hosting problem: when several squadmates updated their positions at the same time,
+  a squadmate could keep seeing an older position or roster. The host now always sends the latest
+  state, and sends the welcome message before any squad positions when someone joins.
+- Includes everything from 1.9.2-beta.2.
