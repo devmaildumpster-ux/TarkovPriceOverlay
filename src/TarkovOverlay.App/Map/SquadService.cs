@@ -21,7 +21,11 @@ public sealed class SquadService : IDisposable
     private readonly MapFeature _f;
     private readonly Dispatcher _ui;
     private readonly SquadPairingStore _store;
+    private readonly SquadHostStore _hostStore;
     private SquadSession? _session;
+    private SquadHostServer? _hostServer;
+    private DateTimeOffset _hostSnapArrived;
+    private PortMapResult? _portMap;
     private bool _busy;
     private string? _lastSentScene;
     private readonly SquadAutoJoinLoop _autoJoin;
@@ -36,6 +40,10 @@ public sealed class SquadService : IDisposable
     {
         _f = f; _ui = ui;
         _store = new SquadPairingStore(file, Dpapi.Protect, Dpapi.Unprotect);
+        _hostStore = new SquadHostStore(f.Paths.SquadHostFile, Dpapi.Protect, Dpapi.Unprotect);
+        HostStatus = "Not hosting.";
+        PortMapStatus = "Automatic UPnP / NAT-PMP port mapping runs when you click Host.";
+        FirewallStatus = "";
         Status = _store.Account is { } a ? $"Paired with {Label(a)}. Press Join when they're hosting." : "Not paired.";
         _autoJoin = new SquadAutoJoinLoop(ct => _ui.InvokeAsync(() => AutoJoinAttemptAsync(ct)).Task.Unwrap());
         _autoJoin.Waiting += OnAutoJoinWaiting;
@@ -71,7 +79,7 @@ public sealed class SquadService : IDisposable
         StartAutoJoinIfWanted();
     }
 
-    private bool CanAutoJoin => !_disposed && !_userLeft && _session == null
+    private bool CanAutoJoin => !_disposed && !_userLeft && _session == null && _hostServer == null
         && SquadAutoJoin.ShouldStartOnStartup(Paired, AutoJoin, SquadWire.ValidName(Name));
 
     private void StartAutoJoinIfWanted()
@@ -130,22 +138,51 @@ public sealed class SquadService : IDisposable
     public event Action? Changed;
 
     public string Status { get; private set; }
+    public string HostStatus { get; private set; }
+    public string PortMapStatus { get; private set; }
+    public bool PortMapSucceeded => _portMap?.Succeeded ?? false;
+    public string FirewallStatus { get; private set; }
+    public bool FirewallRulePresent { get; private set; }
+    public string? DetectedPublicIp { get; private set; }
     public bool Busy => _busy;
     public bool Joined => _session != null;
+    public bool Hosting => _hostServer != null;
     public bool Paired => _store.Account != null;
     public SquadAccount? Account => _store.Account;
-    public string Name { get => _store.Name ?? ""; set { _store.Name = value.Trim(); Save(); } }
+    public string Name
+    {
+        get => _store.Name ?? "";
+        set { _store.Name = value.Trim(); Save(); _hostServer?.SetHostName(_store.Name); }
+    }
+    public int HostPort
+    {
+        get => _hostStore.Port;
+        set { if (_hostServer == null && value is >= 1024 and <= 65535) { _hostStore.Port = value; Changed?.Invoke(); } }
+    }
+    public string HostAddressOverride
+    {
+        get => _hostStore.AddressOverride;
+        set { _hostStore.AddressOverride = value; Changed?.Invoke(); }
+    }
+    public string EffectiveHostAddress => !string.IsNullOrWhiteSpace(_hostStore.AddressOverride)
+        ? _hostStore.AddressOverride
+        : DetectedPublicIp ?? "";
+    public IReadOnlyList<SquadMemberInfo> PairedMembers => _hostStore.Members;
+    public IReadOnlySet<string> ConnectedMemberIds => _hostServer?.ConnectedMemberIds ?? (IReadOnlySet<string>)new HashSet<string>();
     public bool ShowMarkers { get => _store.ShowMarkers; set { _store.ShowMarkers = value; Save(); Changed?.Invoke(); } }
     public bool Reconnecting => _session?.State == SquadConnectionState.Reconnecting;
-    public SquadSnapshot? Snapshot => _session?.Snapshot;
-    public int MemberCount => _session?.Snapshot?.Members.Count ?? 0;
+    public SquadSnapshot? Snapshot => _hostServer?.Snapshot ?? _session?.Snapshot;
+    public int MemberCount => Snapshot?.Members.Count ?? 0;
 
     private static string Label(SquadAccount a) => string.IsNullOrWhiteSpace(a.Profile.SquadName) ? "your squad host" : $"\"{a.Profile.SquadName}\"";
 
     /// <summary>Squadmates for the map shown (its key and alt maps), our mode, never ourselves.</summary>
     public IReadOnlyList<SquadMarker> MarkersFor(Func<string, bool> isShownMap)
     {
-        if (!ShowMarkers || _session is not { Snapshot: { } snap } s) return Array.Empty<SquadMarker>();
+        if (!ShowMarkers) return Array.Empty<SquadMarker>();
+        if (_hostServer is { Snapshot: { } hsnap } h)
+            return SquadRoster.Markers(hsnap, h.HostId, isShownMap, _f.ModeId, _hostSnapArrived == default ? DateTimeOffset.Now : _hostSnapArrived);
+        if (_session is not { Snapshot: { } snap } s) return Array.Empty<SquadMarker>();
         var marks = SquadRoster.Markers(snap, s.MemberId, isShownMap, _f.ModeId, s.SnapshotArrived);
         return s.State == SquadConnectionState.Reconnecting ? marks.Select(m => m with { Reconnecting = true }).ToList() : marks;
     }
@@ -191,6 +228,7 @@ public sealed class SquadService : IDisposable
     public async Task JoinAsync(string? inviteText)
     {
         if (_session != null) return;
+        if (_hostServer != null) { SetStatus("Stop hosting before joining another squad."); return; }
         if (_busy && _autoAttempt)
         {
             // An automatic attempt is connecting: stop auto-join and let that attempt finish (it gets discarded).
@@ -326,11 +364,170 @@ public sealed class SquadService : IDisposable
         SetStatus("Pairing forgotten. Not paired.");
     }
 
+    // ---------------- built-in hosting ----------------
+    private void SetHostStatus(string s) { HostStatus = s; Changed?.Invoke(); }
+
+    public async Task RefreshHostNetworkInfoAsync()
+    {
+        var ipTask = SquadNetworking.DetectPublicIpAsync(CancellationToken.None);
+        var fwTask = SquadFirewall.CheckRuleAsync(HostPort, CancellationToken.None);
+        var ip = await ipTask;
+        var fw = await fwTask;
+        if (_disposed) return;
+        if (ip != null) DetectedPublicIp = ip;
+        FirewallRulePresent = fw.RulePresent;
+        FirewallStatus = fw.Message;
+        Changed?.Invoke();
+    }
+
+    public async Task StartHostingAsync()
+    {
+        if (_busy || _hostServer != null) return;
+        if (!SquadWire.ValidName(Name)) { SetHostStatus("Type a display name first (1–24 characters)."); return; }
+        _busy = true;
+        StopAutoJoin();
+        if (_session != null) await LeaveAsync();
+        SetHostStatus("Starting squad host…");
+        try
+        {
+            int port = HostPort;
+            var server = await Task.Run(() =>
+            {
+                var s = new SquadHostServer(_hostStore, Name, port, log: Log.Write);
+                s.Start();
+                return s;
+            });
+            server.SnapshotChanged += _ => _ui.BeginInvoke(() =>
+            {
+                if (_hostServer != server) return;
+                _hostSnapArrived = DateTimeOffset.Now;
+                int others = Math.Max(0, server.Snapshot.Members.Count - 1);
+                HostStatus = $"Hosting on TCP {server.BoundPort} · {others} squadmate{(others == 1 ? "" : "s")} connected.";
+                Changed?.Invoke();
+            });
+            server.MembersChanged += () => _ui.BeginInvoke(() => Changed?.Invoke());
+
+            _hostServer = server;
+            _hostSnapArrived = DateTimeOffset.Now;
+            HostStatus = $"Hosting on TCP {server.BoundPort} · 0 squadmates connected. Checking router & public IP…";
+            Changed?.Invoke();
+            SendLatest();
+
+            // Run public IP detection, UPnP/NAT-PMP port mapping, and firewall check in parallel.
+            var ipTask = SquadNetworking.DetectPublicIpAsync(CancellationToken.None);
+            var mapTask = SquadNetworking.TryMapPortAsync(server.BoundPort, CancellationToken.None);
+            var fwTask = SquadFirewall.CheckRuleAsync(server.BoundPort, CancellationToken.None);
+            await Task.WhenAll(ipTask, mapTask, fwTask);
+
+            if (_hostServer != server || _disposed)
+            {
+                if (mapTask.Result.RemoveAsync != null)
+                    try { await mapTask.Result.RemoveAsync(CancellationToken.None); } catch { }
+                return;
+            }
+
+            if (ipTask.Result != null) DetectedPublicIp = ipTask.Result;
+            _portMap = mapTask.Result;
+            PortMapStatus = _portMap.Message;
+            Log.Write(_portMap.Succeeded ? $"squad host: {_portMap.Method} port mapping active" : "squad host: automatic port mapping unavailable");
+
+            FirewallRulePresent = fwTask.Result.RulePresent;
+            FirewallStatus = fwTask.Result.Message;
+
+            int connected = Math.Max(0, server.Snapshot.Members.Count - 1);
+            HostStatus = $"Hosting on TCP {server.BoundPort} · {connected} squadmate{(connected == 1 ? "" : "s")} connected.";
+        }
+        catch (Exception ex) when (ex is System.Net.Sockets.SocketException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            Log.Write("squad host: couldn't start: " + ex.GetType().Name);
+            SetHostStatus($"Couldn't start hosting on TCP {HostPort}: {ex.Message}");
+        }
+        finally { _busy = false; Changed?.Invoke(); }
+    }
+
+    public async Task StopHostingAsync()
+    {
+        var server = _hostServer;
+        var map = _portMap;
+        _hostServer = null;
+        _portMap = null;
+        _lastSentScene = null;
+        if (server == null && map == null) return;
+        HostStatus = "Stopping squad host…";
+        Changed?.Invoke();
+
+        if (server != null) await server.DisposeAsync();
+        if (map?.RemoveAsync != null)
+        {
+            try
+            {
+                using var t = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await map.RemoveAsync(t.Token);
+                Log.Write("squad host: removed automatic port mapping");
+            }
+            catch { }
+        }
+        PortMapStatus = "Automatic UPnP / NAT-PMP port mapping runs when you click Host.";
+        SetHostStatus("Stopped hosting.");
+    }
+
+    public async Task<(string? InviteUri, string? Error)> CreateInviteAsync(bool direct)
+    {
+        var server = _hostServer;
+        if (server == null) return (null, "Start hosting before creating an invite.");
+        var addr = EffectiveHostAddress;
+        if (string.IsNullOrWhiteSpace(addr))
+        {
+            var detected = await SquadNetworking.DetectPublicIpAsync(CancellationToken.None);
+            if (detected != null) { DetectedPublicIp = detected; Changed?.Invoke(); addr = detected; }
+        }
+        if (string.IsNullOrWhiteSpace(addr))
+            return (null, "Couldn't detect your public IP. Enter your public IP or hostname in the Address box.");
+        try
+        {
+            var uri = direct ? server.CreatePairingInvite(addr) : server.CreateRoomInvite(addr);
+            return (uri, null);
+        }
+        catch (ArgumentException ex)
+        {
+            return (null, ex.Message);
+        }
+    }
+
+    public async Task RevokeMemberAsync(string memberId)
+    {
+        if (_hostServer != null)
+            await _hostServer.RevokeMemberAsync(memberId);
+        else
+            _hostStore.RevokeMember(memberId);
+        Changed?.Invoke();
+    }
+
+    public async Task<ReachabilityResult> CheckReachabilityAsync()
+    {
+        var server = _hostServer;
+        if (server == null) return new ReachabilityResult(false, "Start hosting first.");
+        var addr = EffectiveHostAddress;
+        if (string.IsNullOrWhiteSpace(addr))
+            return new ReachabilityResult(false, "No public address detected or entered yet.");
+        return await SquadNetworking.CheckReachabilityAsync(addr, server.BoundPort, server.Fingerprint, CancellationToken.None);
+    }
+
+    public async Task<string> AllowFirewallAsync()
+    {
+        var (_, msg) = await SquadFirewall.AllowInboundTcpAsync(HostPort, CancellationToken.None);
+        var fw = await SquadFirewall.CheckRuleAsync(HostPort, CancellationToken.None);
+        FirewallRulePresent = fw.RulePresent;
+        FirewallStatus = fw.Message;
+        Changed?.Invoke();
+        return msg;
+    }
+
     // ---------------- position sharing ----------------
     /// <summary>Called on the UI thread for each new screenshot position.</summary>
     public void OnFix(PositionFix f)
     {
-        if (_session == null) return;
+        if (_session == null && _hostServer == null) return;
         if (_f.Raid.Phase == RaidPhase.Menu) return; // positions outside a raid mean nothing to the squad
         var scene = _f.Raid.Scene ?? MapIds.SceneFor(_f.LastFixMap);
         if (scene == null) { Log.Write("squad: position not shared (map unknown)"); return; }
@@ -338,7 +535,8 @@ public sealed class SquadService : IDisposable
         var pos = new SquadPosition(scene, _f.ModeId, p.Position.X, p.Position.Y, p.Position.Z,
             SquadWire.YawFromQuaternion(p.Qx, p.Qy, p.Qz, p.Qw), f.SeenAt);
         _lastSentScene = scene;
-        _ = _session.SendPositionAsync(pos);
+        if (_hostServer != null) _hostServer.SetHostPosition(pos);
+        else if (_session != null) _ = _session.SendPositionAsync(pos);
     }
 
     private void SendLatest()
@@ -349,10 +547,11 @@ public sealed class SquadService : IDisposable
     /// <summary>Raid ended (back to menu): take our marker off the squad's maps.</summary>
     public void OnRaidChanged()
     {
-        if (_session != null && _lastSentScene != null && _f.Raid.Phase == RaidPhase.Menu)
+        if ((_session != null || _hostServer != null) && _lastSentScene != null && _f.Raid.Phase == RaidPhase.Menu)
         {
             _lastSentScene = null;
-            _ = _session.ClearAsync();
+            if (_hostServer != null) _hostServer.ClearHostPosition();
+            else if (_session != null) _ = _session.ClearAsync();
         }
     }
 
@@ -364,6 +563,18 @@ public sealed class SquadService : IDisposable
         _generation++;
         var s = _session; _session = null;
         if (s != null) { try { s.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); } catch (AggregateException) { } }
+        var h = _hostServer; _hostServer = null;
+        if (h != null) { try { h.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); } catch (AggregateException) { } }
+        var m = _portMap; _portMap = null;
+        if (m?.RemoveAsync != null)
+        {
+            try
+            {
+                using var t = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                m.RemoveAsync(t.Token).Wait(TimeSpan.FromSeconds(2));
+            }
+            catch { }
+        }
     }
 
     // ---------------- Windows DPAPI (current user), no extra package ----------------

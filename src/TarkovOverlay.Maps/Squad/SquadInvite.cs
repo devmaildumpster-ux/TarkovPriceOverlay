@@ -29,6 +29,21 @@ public sealed record SquadInvite(bool Direct, string Host, int Port, string Toke
         return true;
     }
 
+    /// <summary>Builds a protocol v1 invite URI. Never log the returned string.</summary>
+    public static string Format(bool direct, string host, int port, string token, string fingerprint)
+    {
+        var h = (host ?? "").Trim().Trim('[', ']');
+        if (string.IsNullOrEmpty(h)) throw new ArgumentException("Host address is required.", nameof(host));
+        if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
+        if (!SquadWire.ValidHex64(token)) throw new ArgumentException("Token must be 64 hex characters.", nameof(token));
+        if (!SquadWire.ValidHex64(fingerprint)) throw new ArgumentException("Fingerprint must be 64 hex characters.", nameof(fingerprint));
+        var formattedHost = h.Contains(':') ? $"[{h}]" : h;
+        var scheme = direct ? "lootdesk-direct" : "lootdesk-squad";
+        var uri = $"{scheme}://{formattedHost}:{port}/1/{token.ToUpperInvariant()}/{fingerprint.ToUpperInvariant()}";
+        if (!TryParse(uri, out _)) throw new ArgumentException("Host address is not valid for an invite.", nameof(host));
+        return uri;
+    }
+
     /// <summary>Safe for logs and the UI: no host address, no token, only the end of the fingerprint.</summary>
     public string Redacted => $"{(Direct ? "lootdesk-direct" : "lootdesk-squad")}://<host hidden>:{Port}/1/<token hidden>/…{Fingerprint[^6..]}";
 

@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 
 namespace TarkovOverlay.Maps.Squad;
@@ -15,6 +16,15 @@ public sealed record SquadProfile(string Id, string Name, string? SquadName, boo
 public sealed record SquadMember(string Id, string Name, SquadPosition? Position, DateTimeOffset? ReceivedAt);
 
 public sealed record SquadSnapshot(IReadOnlyList<SquadMember> Members, DateTimeOffset SentAt);
+
+/// <summary>Messages from a client (parsed by the host).</summary>
+public abstract record SquadClientMessage;
+public sealed record SquadClientPair(string Name, string Token, string AccessKey) : SquadClientMessage;
+public sealed record SquadClientJoin(string Name, string Token) : SquadClientMessage;
+public sealed record SquadClientPosition(SquadPosition Position, long? PositionAgeMs) : SquadClientMessage;
+public sealed record SquadClientClear : SquadClientMessage;
+public sealed record SquadClientPing : SquadClientMessage;
+public sealed record SquadClientUnknown(string Type) : SquadClientMessage;
 
 /// <summary>Messages from the host.</summary>
 public abstract record SquadHostMessage;
@@ -37,6 +47,24 @@ public static class SquadWire
     {
         var t = name?.Trim();
         return !string.IsNullOrEmpty(t) && t.Length <= 24 && !t.Any(char.IsControl);
+    }
+
+    /// <summary>True when <paramref name="s"/> is exactly 64 hexadecimal characters.</summary>
+    public static bool ValidHex64(string? s)
+    {
+        if (string.IsNullOrEmpty(s) || s.Length != 64) return false;
+        foreach (var ch in s)
+            if (!Uri.IsHexDigit(ch)) return false;
+        return true;
+    }
+
+    /// <summary>Constant-time comparison for tokens and access keys (case-insensitive for hex).</summary>
+    public static bool ConstantTimeEquals(string? a, string? b)
+    {
+        if (a == null || b == null) return false;
+        var ha = SHA256.HashData(Encoding.UTF8.GetBytes(a.ToUpperInvariant()));
+        var hb = SHA256.HashData(Encoding.UTF8.GetBytes(b.ToUpperInvariant()));
+        return CryptographicOperations.FixedTimeEquals(ha, hb);
     }
 
     /// <summary>A new client access key: 32 random bytes as upper-case hex.</summary>
@@ -116,6 +144,102 @@ public static class SquadWire
     public static string Ping() => Msg("ping").ToJsonString();
 
     private static double Round(double v) => Math.Round(v, 3);
+
+    // ---------------- host message serializers ----------------
+    public static string Welcome(string memberId)
+    {
+        var m = Msg("welcome"); m["memberId"] = memberId; return m.ToJsonString();
+    }
+
+    public static string Paired(SquadProfile profile)
+    {
+        var m = Msg("paired");
+        var pr = new JsonObject
+        {
+            ["id"] = profile.Id,
+            ["name"] = profile.Name,
+            ["canHost"] = profile.CanHost,
+        };
+        if (profile.SquadName != null) pr["squadName"] = profile.SquadName;
+        m["profile"] = pr;
+        return m.ToJsonString();
+    }
+
+    public static string Snapshot(SquadSnapshot snapshot)
+    {
+        var m = Msg("snapshot");
+        var members = new JsonArray();
+        foreach (var mem in snapshot.Members)
+        {
+            JsonObject? pos = null;
+            if (mem.Position is { } p)
+            {
+                pos = new JsonObject
+                {
+                    ["scene"] = p.Scene,
+                    ["mode"] = p.Mode,
+                    ["x"] = Round(p.X),
+                    ["z"] = Round(p.Z),
+                    ["yaw"] = Round(p.Yaw),
+                    ["capturedAt"] = p.CapturedAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture),
+                };
+                if (double.IsFinite(p.Y)) pos["y"] = Round(p.Y);
+            }
+            members.Add(new JsonObject
+            {
+                ["id"] = mem.Id,
+                ["name"] = mem.Name,
+                ["position"] = pos,
+                ["receivedAt"] = mem.ReceivedAt?.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture),
+            });
+        }
+        m["snapshot"] = new JsonObject
+        {
+            ["members"] = members,
+            ["sentAt"] = snapshot.SentAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture),
+        };
+        return m.ToJsonString();
+    }
+
+    public static string Error(string message)
+    {
+        var m = Msg("error"); m["message"] = message; return m.ToJsonString();
+    }
+
+    // ---------------- client message parser (for host) ----------------
+    public static SquadClientMessage ParseClient(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var r = doc.RootElement;
+        if (r.ValueKind != JsonValueKind.Object) throw new InvalidDataException("squad message is not an object");
+        string type = Str(r, "type") ?? "";
+        switch (type)
+        {
+            case "pair":
+                return new SquadClientPair(Str(r, "name") ?? "", Str(r, "token") ?? "", Str(r, "accessKey") ?? "");
+            case "join":
+                return new SquadClientJoin(Str(r, "name") ?? "", Str(r, "token") ?? "");
+            case "position":
+            {
+                if (!r.TryGetProperty("position", out var p) || p.ValueKind != JsonValueKind.Object)
+                    throw new InvalidDataException("position without body");
+                double? x = Num(p, "x"), y = Num(p, "y"), z = Num(p, "z"), yaw = Num(p, "yaw");
+                var scene = Str(p, "scene");
+                var mode = Str(p, "mode") ?? "";
+                if (x is not { } xv || z is not { } zv || string.IsNullOrWhiteSpace(scene))
+                    throw new InvalidDataException("position missing coordinates or scene");
+                long? ageMs = null;
+                if (r.TryGetProperty("positionAgeMs", out var a) && a.ValueKind == JsonValueKind.Number && a.TryGetInt64(out var av) && av >= 0)
+                    ageMs = av;
+                var pos = new SquadPosition(scene.Trim().ToLowerInvariant(), mode.Trim().ToLowerInvariant(),
+                    xv, y ?? double.NaN, zv, yaw ?? 0, Time(p, "capturedAt") ?? DateTimeOffset.UtcNow);
+                return new SquadClientPosition(pos, ageMs);
+            }
+            case "clear": return new SquadClientClear();
+            case "ping": return new SquadClientPing();
+            default: return new SquadClientUnknown(type);
+        }
+    }
 
     // ---------------- host messages ----------------
     public static SquadHostMessage Parse(string json)

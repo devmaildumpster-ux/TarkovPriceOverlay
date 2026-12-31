@@ -176,7 +176,7 @@ public sealed class MapPanel : DockPanel
         _labyrinthCb = Toggle("Labyrinth helper", () => f.Settings.ShowLabyrinthHelper, v => { f.Settings.ShowLabyrinthHelper = v; RefreshLabyrinthPanel(); },
             "Automatically detect your Labyrinth start room from your screenshot, show its escape steps beside the map, and highlight its keys, tools, doors, switches and hazards.");
         // 1.8.0: squad location sharing (pair / join / leave live in a small window; no hotkey)
-        _squadBtn = EftChrome.IconButton(EftChrome.IconSquad, "Squad", (_, _) => SquadWindow.Open(f.Squad, Window.GetWindow(this)), "Squad location sharing: pair with a friend's invite, join, and see squadmates on the map");
+        _squadBtn = EftChrome.IconButton(EftChrome.IconSquad, "Squad", (_, _) => SquadWindow.Open(f.Squad, Window.GetWindow(this)), "Squad location sharing: host a squad or join a friend's invite to see squadmates on the map");
         // 1.8.3: the layer toggles live in one "Layers" drop-down so the toolbar stays a single clean line.
         var layers = new StackPanel { Margin = new Thickness(6, 4, 6, 4) };
         layers.Children.Add(follow);
@@ -1704,7 +1704,7 @@ public sealed class MapPanel : DockPanel
         var list = def == null ? Array.Empty<TarkovOverlay.Maps.Squad.SquadMarker>()
             : _f.Squad.MarkersFor(k => string.Equals(k, def.Key, StringComparison.OrdinalIgnoreCase) || def.AltMaps.Contains(k, StringComparer.OrdinalIgnoreCase));
         _view.SetSquad(list);
-        _squadBtn.Content = TarkovOverlay.Maps.Squad.SquadReconnect.ButtonText(_f.Squad.Joined, _f.Squad.Reconnecting, list.Count);
+        _squadBtn.Content = _f.Squad.Hosting ? $"Squad (Host · {list.Count})" : TarkovOverlay.Maps.Squad.SquadReconnect.ButtonText(_f.Squad.Joined, _f.Squad.Reconnecting, list.Count);
     }
 
     public static string Ago(TimeSpan t) => t.TotalSeconds < 60 ? "just now" : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} min ago" : $"{(int)t.TotalHours} h {(int)t.Minutes} min ago";

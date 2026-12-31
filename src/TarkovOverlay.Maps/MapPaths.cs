@@ -22,6 +22,8 @@ public sealed class MapPaths
     public string LastPositionFile => Path.Combine(Root, "last-position.json");
     /// <summary>1.8.0: saved squad pairing (access key protected with Windows DPAPI).</summary>
     public string SquadFile => Path.Combine(Root, "squad.json");
+    /// <summary>1.9.2: saved squad host settings, self-signed TLS cert and paired member keys (DPAPI-protected).</summary>
+    public string SquadHostFile => Path.Combine(Root, "squad-host.json");
 
     public static string Sanitize(string s)
     {
