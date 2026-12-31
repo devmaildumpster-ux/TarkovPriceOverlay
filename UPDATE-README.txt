@@ -1,15 +1,26 @@
-Tarkov Price Overlay 1.9.1 (applies over 1.0.0 – 1.9.1-beta.6, self-contained build)
+Tarkov Price Overlay 1.9.2-beta.1 BETA (applies over 1.0.0 – 1.9.1, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.1.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.2-beta.1.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
-3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.1.0).
+3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.2.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.2-beta.1 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- On local maps, store and location names now show only on the floor you are viewing, so names
+  from different floors no longer pile on top of each other. This works on every map with floors.
+- Loot finder items, loose loot, containers and other point markers on your floor stay at full
+  brightness. Markers on other floors remain visible but dimmed, with an up arrow for a higher
+  floor or a down arrow for a lower floor.
+- Overlapping location names are reduced by keeping the larger name. Zoom in to see more.
+- Names without floor data stay visible on every floor.
+- This works with maps you already generated. You don't need to generate them again.
 
 NEW IN 1.9.1 (SINCE 1.9.0)
 CLEARER INTERIOR AND UNDERGROUND MAPS

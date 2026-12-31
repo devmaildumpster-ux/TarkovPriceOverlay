@@ -1,0 +1,15 @@
+Tarkov Price Overlay 1.9.2-beta.1 (BETA)
+
+This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)"
+(Settings… › Troubleshooting › Updates) are offered it. Stable copies stay on 1.9.1.
+
+MAPS
+- On local maps, store and location names now show only on the floor you are viewing, so names
+  from different floors no longer pile on top of each other. This works on every map with floors.
+- Loot finder items, loose loot, containers and other point markers on your floor stay at full
+  brightness. Markers on other floors remain visible but dimmed, with an up arrow for a higher
+  floor or a down arrow for a lower floor.
+- Overlapping location names are reduced by keeping the larger name. Zoom in to see more.
+- Names without floor data stay visible on every floor.
+- This works with maps you already generated. You don't need to generate them again.
+- Includes everything from 1.9.1.
