@@ -126,6 +126,6 @@ public class Release123Tests
         }
         Assert.Equal(block, text[(i + a.Length)..j].Replace("\r\n", "\n"));
         foreach (var k in ControlsHelp.DefaultHotkeys) Assert.Contains(k.Replace(" (backtick)", ""), text[i..j]);
-        Assert.True(i < text.IndexOf("## New in 1.2.2", StringComparison.Ordinal), "controls near the top");
+        Assert.True(i < text.IndexOf("## Updates", StringComparison.Ordinal), "controls near the top");
     }
 }

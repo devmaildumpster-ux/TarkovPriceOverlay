@@ -1,49 +1,163 @@
-# Tarkov Price Overlay (Windows x64)
+<div align="center">
 
-Hover an item in Escape from Tarkov until its name tooltip appears, press the shortcut, and a small
-click-through price card appears next to the cursor: flea price, flea net after fee, best trader payout,
-buy-back price, value per inventory slot, and what the item is needed for (quests, hideout, crafts, barters).
+# Tarkov Raid Companion
 
-Data comes from Tarkov.dev. The app only reads screen pixels around the cursor when you press the shortcut.
-It never reads game memory, injects, or sends input to the game.
+**Everything you need for the raid, in one overlay.**
 
-## Download & install
+A free, open-source in-raid companion for Escape from Tarkov on Windows. Follow your position across detailed maps and floors, find loot and keys, track quests and extracts, and check what an item is worth without leaving the game.
 
-1. Open the **[latest release](https://github.com/devmaildumpster-ux/TarkovPriceOverlay/releases/latest)** and download
-   **`TarkovPriceOverlay-win-x64.zip`** (under *Assets*).
-2. Unzip it anywhere, for example `C:\Tools`. Inside you get:
-   ```
-   TarkovPriceOverlay\
-     self-contained\TarkovPriceOverlay.exe        <- run this one (no .NET install needed)
-     framework-dependent\TarkovPriceOverlay.exe   <- smaller; needs the .NET 8 Desktop Runtime
-     README.md, CONTROLS.txt, THIRD-PARTY-NOTICES.md, LICENSE.txt
-   ```
-   (Windows "Extract All" may add an outer `TarkovPriceOverlay-win-x64\` folder; that's fine.)
-3. Run **`TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe`**. Windows SmartScreen may warn because the exe is
-   unsigned: click **More info → Run anyway**.
+[**Download for Windows**](https://github.com/devmaildumpster-ux/TarkovPriceOverlay/releases/latest) · [Install](#install--quick-start) · [Features](#feature-tour) · [Hotkeys](#settings--hotkeys) · [Changelog](CHANGELOG.md)
 
-**Updates:** the app checks GitHub for a newer release when it starts and shows a small "Update available" strip.
-Since 1.2.8, **Update now** installs it for you: it downloads the release file from GitHub, checks its SHA-256,
-replaces the program files and restarts the overlay (settings, tracked items and quest progress are kept). **Release
-page** opens the release in your browser instead. The check and Update now are also in **Settings… › Troubleshooting ›
-Updates**. Versions up to 1.2.7 only have the Download button, so install 1.2.8 by hand once.
+</div>
 
-## Quick start for a new user
+The companion switches to your raid's map automatically and updates your position whenever you take a screenshot in Tarkov. It works out of the box with standard maps, and you can optionally generate detailed HD maps from your own game install. Downloads and the executable are currently named `TarkovPriceOverlay`.
 
-1. Install as above and run `TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe`.
-2. In Tarkov, set **Settings › Graphics › Screen mode** to **Borderless** (or Windowed). Price cards can't draw over
-   exclusive Fullscreen.
-3. Hover an item until Tarkov's name tooltip appears: the price card shows by itself (or press `` ` ``, the backtick).
-4. For your position on the map: make sure Tarkov has a **Screenshot** key bound (Settings › Controls; PrtScn by
-   default) and press it in raid.
-5. If the main window says text reading or Tesseract is unavailable: install the Windows **English OCR language pack**
-   and the **Microsoft Visual C++ 2015–2022 Redistributable (x64)** (see Requirements below). Most PCs already have both.
-6. The **? Controls** button at the top of the app lists every key and button with your current keys
-   (it also opens by itself the first time). The same list is in `CONTROLS.txt` next to the exe.
+## Highlights
 
-## Controls & hotkeys
+<p align="center">
+  <img src="docs/images/interchange-floors.jpg" alt="Interchange mall map with store names and loot markers, shown on one floor" width="760">
+</p>
 
-Default keys; every shortcut can be changed or cleared in **Settings…**.
+<p align="center"><em>Interchange mall, shown in the 1.9.2 beta: names for the current floor, with loot on other floors dimmed and marked with arrows.</em></p>
+
+| Feature | What it does |
+|---|---|
+| **Maps that follow your raid** | Automatic map and floor switching, your position and facing, extracts, transits, bosses, and snipers. |
+| **Loot finder and keys** | Search for an item to see where it can spawn. Show fixed key spawns, locked doors, containers, and documents. |
+| **Quests, hideout, and ammo** | Track quest and hideout progress without an account, with objective markers and location pictures. Compare every round in a caliber. |
+| **Compass and squad** | An in-game compass points toward extracts and objectives. Optionally share your position with your squad. |
+| **Item and price cards** | Hover an item to see whether you need it, its stats, and its flea and trader value. |
+
+<table>
+  <tr>
+    <td align="center" width="65%"><img src="docs/images/labyrinth-helper.jpg" alt="Labyrinth escape helper with numbered map markers and steps"><br><em>Step-by-step escape helper for The Labyrinth</em></td>
+    <td align="center" width="35%"><img src="docs/images/item-card.png" alt="Hover card showing an item's active quest and prices" width="250"><br><em>Item card with quest needs and prices (sample data)</em></td>
+  </tr>
+</table>
+
+## Install & quick start
+
+1. Download `TarkovPriceOverlay-win-x64.zip` from the [latest release](https://github.com/devmaildumpster-ux/TarkovPriceOverlay/releases/latest) and extract it to a folder you can write to, such as `C:\Tools`.
+2. Run `TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe`. It includes everything it needs. If Windows SmartScreen warns you because the app is unsigned, click **More info → Run anyway**.
+3. In Tarkov, set **Settings › Graphics › Screen mode** to **Borderless** or **Windowed**.
+4. Enter a raid. The **MAP** tab switches to your map automatically. Press Tarkov's screenshot key (**PrtScn** by default) to show where you are.
+5. Hover an item until its name tooltip appears to see its item card.
+
+The game folder is usually detected automatically. If it isn't, set it in **SETTINGS › Map & Screenshots**. To catch the tracker up on existing quests, open **QUESTS** and use **Import from game logs**.
+
+### Requirements
+
+- Windows 10 (1809 or newer) or Windows 11, 64-bit.
+- Tarkov in Borderless or Windowed mode for overlays drawn over the game.
+- **English OCR language pack** for Windows, recommended for reading item names. Without it, the app uses its bundled Tesseract engine, which is slower and less accurate. To add the pack, run this in an administrator PowerShell: `Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"`
+- [Microsoft Visual C++ 2015–2022 Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe), used by Tesseract.
+- The smaller `framework-dependent` folder is an alternative if you already have the [.NET 8 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0).
+- Optional: a graphics card and free disk space if you want to [generate HD maps](#generate-your-own-hd-maps).
+
+## Feature tour
+
+### Maps, position, and extracts
+
+- **Auto-follow:** reads Tarkov's log files to open the map of your raid, and distinguishes PMC from Scav and PvP, PvE, and Seasonal modes.
+- **Your position:** each Tarkov screenshot records your position and facing in its file name. The app places an arrow on the map and switches to the matching floor. You can also choose a map or floor yourself.
+- **Map styles:** switch between Satellite and Vector maps, or use your own [locally generated HD maps](#generate-your-own-hd-maps). Drag to pan, scroll to zoom, and double-click to fit the map.
+- **Extracts and transits:** color-coded PMC, Scav, shared, and co-op extracts, plus transits to other maps. Hover an extract to see its requirements, such as a fee, an item, a switch, or a flare.
+- **Exit-list reader (experimental, off by default):** double-tap **O** in a raid and the app reads the exit list on screen, then fades and crosses out extracts that aren't available in that raid.
+- **Danger zones:** optional layers show bosses, Raiders, Rogues, other hostile groups, and AI snipers, with spawn chances and timing when known.
+- **Second monitor:** **Pop out** moves the map into its own window, which remembers its monitor and size. Press **F11** there for fullscreen.
+
+### Loot finder, keys, and documents
+
+- **Loot finder:** search for an item by name to mark the places where it can spawn. Marks show loose loot, the doors opened by a searched key, or containers such as jackets and safes. If the current map has none, the app lists other maps that do. Loose loot marks are possible spawns, not guarantees.
+- **Static keys and keycards:** a dedicated layer marks fixed key and keycard spawn locations on every map.
+- **Locked doors:** show locked doors and hover one to see the key it needs and nearby loot and containers. Item cards for keys also list the maps and locks they open and the quests that need them.
+- **Documents:** the **Docs** layer shows possible Battle Pass document spawns, with location pictures where available.
+
+**In the 1.9.2 beta:** on local HD maps, store and location names appear only on the floor you're viewing. All loot spots remain visible: bright on your floor, dimmed with an up or down arrow on other floors. Zoom in to reveal more names. This works with maps you've already generated.
+
+<p align="center">
+  <img src="docs/images/factory-floor-switching.gif" alt="Animation switching between three Factory floors with floor-aware markers" width="760"><br>
+  <em>Switching Factory floors in the 1.9.2 beta</em>
+</p>
+
+### Quests and hideout
+
+- Quest progress updates automatically from Tarkov's logs as you start, complete, or fail quests. No account is required, and progress is stored separately for each game mode.
+- Active quests are selected on the map automatically and removed when completed. You can pick other quests manually or browse every available quest on the map.
+- Hover a quest marker for its objective and location pictures from the Tarkov Wiki.
+- The **Hideout** tracker records the station levels you've built, so item cards stop reminding you about completed upgrades.
+- Track outstanding item needs, including how many must be found in raid. Items still needed for Kappa are marked with a **KAPPA** badge.
+- Optional read-only sync with [TarkovTracker](https://tarkovtracker.org) is available if you enter a token.
+
+### Compass and squad
+
+<img src="docs/images/compass.png" alt="In-game compass showing an extract, a quest objective, and squadmates" width="900">
+
+<sub>Compass preview with sample data.</sub>
+
+Taking a screenshot shows a temporary compass at the top of the game. It points to the **nearest extract** and your **primary quest objective**, and turns as you turn. Right-click a quest marker to make it your primary objective. The compass fades after 8 seconds by default, and both its duration and live tracking can be changed in Settings.
+
+With optional **Squad** sharing, join a compatible squad host using the invite they send you. Each screenshot then shares your position, and squadmates on the same map appear on your map and compass, with distance and whether they are above or below you. The app reconnects if the connection drops.
+
+### Labyrinth helper
+
+In The Labyrinth, the app detects your starting room from your screenshot, or you can choose one yourself. **Labyrinth Escape** lists the steps out of that room in order and marks the matching keys, tools, switches, doors, and hazards on the map.
+
+### Items, prices, and ammo
+
+- **Hover cards:** rest the mouse on an item to open a click-through card. It puts active quest and hideout needs first, then shows useful stats for ammo, keys, medicine, food, armor, and headsets.
+- **Prices:** flea price, flea price after the listing fee, best trader payout, cheapest place to buy, and value per inventory slot. Stacks show the value of the whole stack when the count can be read. At a trader, the card also shows that trader's offer.
+- **Price history:** a 7-day price chart and 48-hour trend, with prices kept separate for PvP, PvE, and Seasonal play.
+- **Search in game:** press **Alt + backtick** to open a search bar over Tarkov without going to the main window.
+- **Ammo chart:** compare every round of a caliber by penetration against armor classes 1–6, damage, other stats, and price.
+- **More details:** expand a card for all quests, crafts, barters, and hideout uses; pop out a floating card; or open the item on the Tarkov Wiki or tarkov.dev. You can also read an item from a saved screenshot.
+
+If a name can't be read reliably, the app shows possible matches instead of guessing. Prices refresh every 20 minutes and are cached, so the app keeps working with clearly labeled older data when you're offline.
+
+See the [detailed user reference](docs/user-reference.md) for more on reading cards, exit colors, and screenshot handling.
+
+## Generate your own HD maps
+
+The built-in generator is optional. It reads your own Escape from Tarkov install and renders detailed top-down maps on your PC, with separate interior and underground floors. If you skip this step, the app continues to use the standard tarkov.dev maps.
+
+**Close Escape from Tarkov before generating, and keep it closed until the generator finishes.** The generator won't start while the game or its BattlEye service is running, so the two don't compete for graphics memory.
+
+1. Close Tarkov.
+2. Open **SETTINGS › Map & Screenshots › Local rendered maps › Generate HD Maps…**.
+3. Check the game folder and choose where to save the maps. By default, they're saved on the drive where Tarkov is installed.
+4. Choose **High**, **Balanced**, or **Fast**, then select all maps, only the missing ones, or individual maps.
+5. Click **Generate selected**.
+
+- **Supported maps (14):** Customs, Interchange, Woods, Shoreline, Reserve, Lighthouse, Streets of Tarkov, Ground Zero, Factory, Labs, Terminal, Icebreaker, End of the Line, and The Labyrinth.
+- **How long it takes:** time varies with your PC, the map, and the quality setting. Even large maps should take minutes. Balanced and Fast render more quickly than High. The generator shows live progress and an estimate of the time remaining. Starting with a single map is a good way to see how long it takes on your PC.
+- **First run:** the generator downloads a runtime of about 64 MB from GitHub, verifies it, and reuses it afterward. You don't need to install Python.
+- **Disk space:** the generator creates a temporary cache while it works. By default, it deletes that cache after each map, which saves about 10 GB. Lower quality settings use less disk space and render faster.
+- **Cancel and resume:** you can cancel at any time. Start the same map again with the same folder and settings to pick up where it left off.
+- **Switching back:** untick **Use locally rendered maps when available** to return to the standard maps. Older generated maps still work, and the app tells you if regenerating would improve them.
+
+## Settings & hotkeys
+
+Open **SETTINGS** to change options. Every change is applied and saved immediately.
+
+| Tab | What's there |
+|---|---|
+| **Overlay & Card** | Game mode, shortcuts, auto-read behavior, card size and opacity, which card fields to show, and quest and hideout filters. |
+| **Map & Screenshots** | Game and screenshot folders, automatic map and floor switching, local HD maps, compass, exit-list reader, and screenshot cleanup. |
+| **Troubleshooting** | Data refresh, text recognition status, test card, logs, version, and updates. |
+
+Every shortcut can be changed or cleared. The **Controls** button in the app shows your current keys, and `CONTROLS.txt` ships with the same default list.
+
+| Common control | Default |
+|---|---|
+| Update your position and floor | **PrtScn** (Tarkov's screenshot key) |
+| Switch Satellite / Vector map | **Ctrl+Alt+M** |
+| Show, expand, or collapse an item card | Rest the mouse on an item, or press the **backtick** key |
+| Search for an item in game | **Alt + backtick** |
+| Open the ammo chart | **Ctrl+Alt+A** |
+| Open the last item on the Wiki / tarkov.dev | **Ctrl+Alt+W** / **Ctrl+Alt+D** |
+
+<details>
+<summary><strong>Full list of default controls</strong></summary>
 
 <!-- controls:start -->
 
@@ -128,332 +242,72 @@ Default keys; every shortcut can be changed or cleared in **Settings…**.
 
 <!-- controls:end -->
 
-## New in 1.3.1
+</details>
 
-- **Icon short-name tiebreaker.** When the tooltip name is messy or is a short name shared by several items, the
-  overlay also reads the short name painted on the item icon. A unique short name (or one that only one of the
-  possible items has) resolves the card on its own, so you don't have to pick in the main window. A verified
-  full-name match is left alone. Items that share a short name (for example loose M995 and its ammo packs) still
-  show the "Several possible matches" card.
-- **Exit-list reading fix (timed V-Ex & bright sky).** Pressing `O` in raid now upscales small HUD rows and
-  isolates bright or green active/timed rows (such as `Road to North V-Ex 0:00:28`) from bright sky behind the
-  list, with Tesseract as a second pass and sturdier label/timer stripping.
+By default, new position screenshots are cleaned up automatically, keeping the newest 5. You can change this under **Map & Screenshots › Position screenshot cleanup**, or turn it off. Only Tarkov position screenshots in that folder are affected.
 
-## New in 1.3.0
+## Updates
 
-- **Ammo chart.** A new **Ammo…** button and the **Ctrl+Alt+A** shortcut (changeable in Settings…) open a chart of
-  every round in a caliber, side by side: damage, penetration, armor damage %, frag chance, speed, tracer, plus
-  flea and trader-buy prices for the current PvP / PvE mode. Armor classes 1–6 are color-coded (green = usually
-  pens, yellow = 50/50, red = almost never). Pick a caliber, search, sort, or show only tracers / rounds sold by
-  traders. The shortcut uses the caliber of the last ammo you hovered or looked up and doesn't take focus from the
-  game; Esc closes the chart. The price card for a round (or an ammo pack) also shows its caliber, pen, damage and
-  a class bar at a glance. Data comes from the same cached tarkov.dev catalog as prices, so it respects the outage
-  gate and needs no extra download.
+The app checks GitHub when it starts. When an update is available, click **Update now**: the app downloads it, verifies its checksum, installs it, and restarts. Your settings, tracked items, and quest progress are kept. If an installation fails, the previous files are restored. You can also skip a version or turn off automatic checks.
 
-## New in 1.2.8
+Choose a channel in **SETTINGS › Troubleshooting › Updates › Release channel**:
 
-- **Update now: the app updates itself.** The update strip (and Settings… › Troubleshooting › Updates) has an
-  **Update now** button. It downloads the update from this repo's latest GitHub release with a progress bar and a
-  **Cancel** button, and refuses anything that isn't from GitHub over HTTPS. It checks the file's SHA-256 against
-  GitHub's checksum (and `SHA256SUMS.txt` when the release has one), unpacks it to
-  `%LOCALAPPDATA%\TarkovPriceOverlay\update`, checks the files inside are the expected version, then closes the overlay.
-  A small helper (`TarkovPriceOverlay.Updater.exe`) backs up the files it replaces, copies the new ones in, puts
-  everything back if anything fails, and restarts the overlay, which then shows "Updated to X.Y.Z". Settings, caches
-  and logs are never touched. Self-contained installs get the small update zip, framework-dependent ones the full zip.
-  If the folder needs admin rights (for example under Program Files) you get a clear message instead of a UAC prompt;
-  move the folder somewhere you own. Every step is in `overlay.log` (lines starting `update:` and `updater:`).
+| Channel | What you get |
+|---|---|
+| **Stable (main)** | Default. Only full stable releases. |
+| **Beta (prereleases)** | The newest release, including prereleases, so you can try new features early. Betas may have bugs. |
 
-## New in 1.2.7
+Switching from Beta back to Stable offers the latest stable release, even if it is older than the beta you're running. To update by hand, download the zip from [Releases](https://github.com/devmaildumpster-ux/TarkovPriceOverlay/releases). See the [changelog](CHANGELOG.md) for what changed in each version.
 
-- **Exit list fix (O key).** Exits with "Exfil" in their name (Railway Exfil, Saferoom Exfil, …) were crossed out on
-  the map even when they were on your in-game list, and a row missed in the first screen read was never re-read.
-  Now only the "EXFIL01" row label is ignored, both reads always count, and exits tarkov.dev lists twice (PMC + Scav
-  copies) are matched either way. Exits that aren't on your list stay faded with ⊗, now without their zone box.
+## FAQ & troubleshooting
 
-## New in 1.2.6
+**Is it safe to use with the game?**  
+The app never reads game memory, injects into the game, inspects network packets, or sends input to the game. It reads screen pixels, Tarkov's log files, and screenshot file names. This is an unofficial fan project.
 
-- **Update check on launch.** The app asks GitHub once for the latest release (in the background, 5 s timeout, cached
-  for 6 h). If there's a newer version, a green "Update available" strip shows under the top bar with **Download**
-  (opens the release page; nothing downloads or installs by itself), **Skip this version** and **×**. Silent when
-  offline or rate-limited; never takes focus. Settings… › Troubleshooting › Updates turns it off or checks now.
-- First public release on GitHub, licensed GPL-3.0-or-later.
+**My position doesn't appear on the map.**  
+Make sure **Screenshot** is bound in Tarkov's **Settings › Controls**. If Windows 11 uses Print Screen to open screen capture, turn that off in **Settings › Accessibility › Keyboard** or bind another key in Tarkov. Use **More ▾ › Test position from latest screenshot** on the map to see which folder was checked, and set the folder manually if needed.
 
-## New in 1.2.5
+**The item card doesn't appear over the game.**  
+Switch Tarkov from exclusive Fullscreen to **Borderless**. Use **Settings › Troubleshooting › Test card (in 3 s)** to test it. If auto-read doesn't respond, wait until Tarkov's item tooltip appears and keep the mouse still.
 
-- **tarkov.dev outages are handled quietly.** When tarkov.dev is down (server errors, "server unavailable"
-  replies, timeouts, rate limiting) or your internet is out, the app stops sending requests. It checks with one
-  small request after 1, 2, 5 and 10 minutes, then every 15 minutes (±20 % so many users don't all check at
-  once, and longer if tarkov.dev asks for that). As soon as it's back it refreshes prices once by itself.
-- The top bar says e.g. **"tarkov.dev is down — showing prices from 10:25 AM (2 h ago) · next check in 4 min"**.
-  Cards and the quick search bar show a small "tarkov.dev down · prices from 2 h ago" line, and **the last
-  prices stay on the cards**. "No internet connection" shows instead when your PC is offline. Nothing pops up and
-  nothing takes focus.
-- **Refresh prices** while it's down does one check right away (at most once every 30 seconds) instead of a full
-  download.
-- If tarkov.dev answers but its flea-market scanner has stopped (the newest scan of every item is over 2 hours old),
-  the top bar says so ("tarkov.dev's flea scans stopped at 2:28 AM"), and cards say "tarkov.dev not updating".
-- Your last prices are saved on disk and load at startup even when tarkov.dev is down; their age is shown.
-- overlay.log records each change: down (and why), every check and when the next one is due, and recovery.
+**The backtick key stopped typing in other apps.**  
+While the app uses the backtick as a global shortcut, other apps don't receive that key. Change or clear the shortcut in Settings, or close the app.
 
-## New in 1.2.4
+**Some location names are missing.**  
+In the 1.9.2 beta, names on local HD maps appear only on their own floor, and overlapping names are reduced. Zoom in or switch floors to see more. Check that **Area names** is enabled in the map's **More ▾** menu.
 
-- **Fewer "Possible match" cards, and they always show a price.** Fixes the card you get on long names that Tarkov
-  wraps onto two lines (e.g. "AR-10 KAC QDC 7.62x51 Flash / Suppressor Kit"):
-  - OCR look-alikes are now treated as the same letter when that can only mean one item: l/I/1, O/0/Q, S/5, B/8,
-    Z/2, G/6, "rn"/m ("7.62x5l", "ODC", "Klt", "FIash" now verify).
-  - Two-line names read in the wrong order still verify; a lost second line gives a possible match.
-  - A "Possible match" card now shows the Flea and Trader values, why the read wasn't exact, and up to two other
-    items it might be (with prices). It is still marked "Possible match": verify in the main window.
-  - If a tooltip has two name lines but only the first was read, and that first line is itself an item
-    (e.g. "… scope" vs "… scope (FDE)"), it is shown as a possible match instead of a confident card.
-  - overlay.log now records what each OCR pass read for every lookup, so a wrong or "possible" card can be explained.
-  - Whole-catalog check (every tarkov.dev item): 0 confident wrong items for every misread class tested.
+**The map generator won't start or stopped partway.**  
+Close Tarkov and make sure BattlEye is no longer running, then check that the output drive has free space. Restart the same map with the same folder and settings to resume.
 
-## New in 1.2.3
+**An update failed.**  
+The update bar explains why. Common causes are GitHub rate limits, antivirus holding a file, or installing in a folder that needs administrator rights, such as Program Files. Move the app to a writable folder or download the release manually.
 
-- **Controls & hotkeys** window: every hotkey, mouse control and button, grouped (price cards, quick search, map,
-  screenshots, menus, tray), with your **current** keys ("(not set)" when cleared). Opens from **? Controls** in the
-  top bar, **More ▾ › Controls & hotkeys…**, the tray menu and **Settings… › Controls & hotkeys…**, and once by itself
-  on first launch (it doesn't take focus). `CONTROLS.txt` next to the exe has the same list with the default keys.
+**How do I close the app completely?**  
+Close the main window. If **Minimize to tray** is enabled, right-click the tray icon and choose **Quit**.
 
-## New in 1.2.2
+Logs are in `%LOCALAPPDATA%\TarkovPriceOverlay`, also available through **Settings › Troubleshooting › Open log folder**. More diagnostics are in [detailed troubleshooting](docs/troubleshooting.md).
 
-- **The map switches floors from your screenshot.** Your height in each screenshot's file name plus tarkov.dev's floor
-  outlines pick the floor you're on, exactly like tarkov.dev does for a marker: Reserve Bunkers, Customs Underground,
-  Factory Tunnels, Ground Zero Garage, Streets/Shoreline Underground, Labs Technical, Icebreaker lower decks, and the
-  upper floors of buildings. Back on the surface it returns to Main (and to the satellite picture). A short
-  "Layer: Bunkers" hint shows; nothing ever takes focus. A floor you pick by hand stays until your next screenshot.
-  Settings › Map & Screenshots › *Auto-switch map layer on screenshot*: All floors & underground (default) /
-  Underground only / Off (manual).
+## Privacy, credits & license
 
-## New in 1.2.1
+### Privacy
 
-- **Satellite map by default** wherever tarkov.dev has its rendered top-down tiles (Customs, Woods, Shoreline,
-  Interchange, Reserve, Factory, Ground Zero, The Lab, The Labyrinth, Icebreaker); Streets of Tarkov, Lighthouse and
-  Terminal stay on the vector drawing (the only one tarkov.dev has). Sharper too: about 4000 px across (zoom 4).
-- **Satellite / Vector button** on the map toolbar (docked or popped out), and a global shortcut **Ctrl+Alt+M** that
-  switches it from inside the game without alt-tabbing (it never takes focus). A short "Map: Satellite" hint shows on
-  the map. Settings › Map & Screenshots: *Default to the satellite map where available* and the shortcut (Record… /
-  Clear / Default).
-- Area names and exit labels get dark rounded backdrops on the satellite picture so they stay readable.
+No account is needed. Screen text is recognized locally, and settings, progress, caches, generated maps, and logs are stored on your PC. Diagnostic captures are saved only when you choose to export them.
 
-## New in 1.2.0
+The app connects to the internet to download item data, prices, and maps from tarkov.dev and GitHub; location pictures and document data from the Tarkov Wiki and tarkovdocsmap.com; and updates and the optional map generator runtime from GitHub. If you choose to join a squad, your position is sent to that squad's host over an encrypted connection. If you enter a TarkovTracker token, the app reads your progress from TarkovTracker.
 
-- **Quest & hideout progress:** quests marked Done in **Map › Quests…** and hideout levels set in **Map › Hideout…** are left off cards (the card says how many were hidden). FIR counts show in the Quests/Hideout titles; a **KAPPA** badge marks items a Kappa-required quest still needs (tarkov.dev `kappaRequired`: Collector and its chain). Toggles: Settings… › *Filter needs by my quest & hideout progress*, *Show non-FIR needs*, *Kappa badge*.
-- **Auto PvP / PvE:** follows Tarkov's log ("Session mode: …") and switches prices, cards and the map; logged in overlay.log as `mode auto-detect`. Toggle: *Auto-detect PvP / PvE from Tarkov's logs*.
-- **Wiki / tarkov.dev:** buttons on the detail card and the search card; shortcuts for the last item: **Ctrl+Alt+W** (Wiki), **Ctrl+Alt+D** (tarkov.dev). Not Ctrl+Shift+W/D because browsers use those. Change, clear or turn off in Settings….
-- **In-game search bar:** **Alt+`** opens a search bar on Tarkov's monitor; ↑↓ Enter for the full card, Esc to go back to the game.
-- **Card options:** pick which rows the card shows, card opacity 40–100 % (default 95 %), optional minimize to tray (right-click the tray icon: Open / Settings… / Quit).
-- **Graphics.ini:** Tarkov's display setting is used to place the search bar; Settings… › Troubleshooting shows the monitor it found.
+### Credits
 
-## Requirements
+- [tarkov.dev](https://tarkov.dev) for item, price, quest, and map data. Vector maps by Shebuka ([tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps), CC BY-NC-SA 4.0); satellite maps by tarkov.dev and its contributors, with Icebreaker by TarkovBOT.eu.
+- [Tarkov Wiki](https://escapefromtarkov.fandom.com) and [Tarkov Documents Map](https://tarkovdocsmap.com) for location pictures and document information.
+- **TarkovLootDesk**, for playable map border outlines and squad auto-reconnect, used with permission. Local map rendering and interior layers were inspired by **atlas** and TarkovLootDesk.
+- Open-source components, including Tesseract, are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-- Windows 10 (1809 or newer) or Windows 11, x64.
-- Run Tarkov in **Borderless** (or Windowed) mode. In exclusive **Fullscreen** the lookup can still work (the main window updates) but **the price card cannot be drawn over the game**. No normal overlay window can.
-- **English OCR language pack** for Windows OCR, the primary engine. Most English Windows installs already have it.
-  - To add it: Settings → Time & language → Language & region → add/choose English (United States) → Language options → install basic typing/handwriting/OCR. Or run in an admin PowerShell:
-    `Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"`
-  - Without it, the bundled Tesseract engine is used on its own (somewhat slower and less accurate).
-- **Microsoft Visual C++ 2015–2022 Redistributable (x64)**, needed by the bundled Tesseract. Most gaming PCs already have it.
-  - Download: https://aka.ms/vs/17/release/vc_redist.x64.exe
-  - The main window says if it is missing.
-- **.NET 8 Desktop Runtime (x64)**, needed only by the `framework-dependent` folder. The `self-contained` folder includes it.
-  - Download: https://dotnet.microsoft.com/download/dotnet/8.0
+Escape from Tarkov is a trademark of Battlestate Games. This project is not affiliated with Battlestate Games or tarkov.dev.
 
-## Run
+### License
 
-1. Get the release zip as described in [Download & install](#download--install) and unzip it anywhere.
-2. Run `TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe`, or `TarkovPriceOverlay\framework-dependent\TarkovPriceOverlay.exe` if you have the .NET 8 Desktop Runtime.
-3. Windows SmartScreen may warn because the exe is unsigned. Click "More info" → "Run anyway".
-4. Optional check: open a terminal in that folder and run `TarkovPriceOverlay.exe --smoke-test`. Every line should say PASS.
-   - Exit code 0 means everything works.
-   - Exit code 2 means Windows OCR is missing, so only the Tesseract fallback is available.
-   - Exit code 1 means a bundled component is broken.
-5. Optional: `TarkovPriceOverlay.exe --update-check` prints what the update check sees (this version, the latest release).
-   `TarkovPriceOverlay.exe --self-update` does the same as Update now from a terminal (download, verify, install, restart).
-   `TarkovPriceOverlay.exe --ammo-chart-preview out.png [--caliber Caliber556x45NATO] [--item M995]` renders the ammo chart to a PNG.
-
-
-## Use
-
-- **Main window layout (1.1.4):** a slim header shows the mode badge (PvP / PvE / Season), the shortcut, whether auto-hover is on, and the price status, with **Refresh prices** and **Settings…** on the right. Below: the map (whole left column), search/results/tracked, and the detail card.
-- **Settings…** (header button, or click the mode badge) has three tabs. Every change applies and saves immediately:
-  - **Overlay & Card:** shortcut on/off, game mode, card size (1×/2×/3×), always show the full list, hide the card when the mouse moves + drift tolerance, auto-read on hover + rest time + tooltip wait, the value-colour legend, and the Borderless note.
-  - **Map & Screenshots:** the old Map settings (game folder, log reading, screenshot folder, position screenshot cleanup, auto-switch map, exit-list OCR). **Map › More ▾ › Map settings…** opens this tab.
-  - **Troubleshooting:** price status + Refresh, Windows OCR / Tesseract status, **Test card (in 3 s)**, **Open saved image…**, **Open log folder**, version.
-- Pick your **mode** in **Settings… › Overlay & Card**: Regular PvP, PvE, or Seasonal PvP. Prices, cards and (outside a raid) the map's data follow it; during a raid the map follows the raid's mode from the game log.
-- **Shortcut:** the app tries these in order and shows which one it got:
-  1. `` ` `` (backtick)
-  2. `Ctrl+` ``
-  3. `Ctrl+Shift+F8`
-- **While the backtick is registered, it does not type in other apps** (Discord, browser). Untick **Settings… › Shortcut › Enabled** to release it (remembered across restarts), or close the app.
-- **Auto-read on hover** (on by default): rest the mouse on an item in Tarkov. When its name tooltip appears, the card shows by itself.
-  - The app polls only the cursor position while Tarkov is the foreground window.
-  - After the mouse rests (default 350 ms), it checks the screen near the cursor every 50 ms for up to 600 ms for Tarkov's dark tooltip. It runs the full read only if one appears.
-  - The same spot won't read again until you move.
-  - Non-item tooltips that don't match anything are ignored silently.
-  - The rest time and tooltip wait are in **Settings… › Overlay & Card**. Untick auto-read there to use the shortcut only.
-- **Shortcut:** with a card showing, press it to expand/collapse the full list. With no card showing, it does a manual lookup: hover an item, wait for Tarkov's name tooltip, then press the shortcut.
-  - The card goes away when you move the mouse or after 7 seconds.
-  - It never takes focus and clicks pass through it.
-- **Expand the card:** the card shows up to 2 rows per section, with "+N more". Press the shortcut **again** without moving the mouse to expand it. The expanded card lists every quest first (with how many are needed and FIR), then crafts and barters, then hideout. Press once more to collapse.
-  - This reuses the last lookup, so no new screen reading happens.
-  - Very long lists switch to two columns and shrink to fit the screen.
-  - Moving the mouse still hides the card. An expanded card otherwise stays up for 15 s.
-  - Tick **Always show the full list** in Settings… to get the expanded card on the first press.
-- **Card size** (Settings…): 1×, 2× (default) or 3×. The card shrinks automatically if it would not fit on the monitor.
-- If the name cannot be read reliably, the card says so and offers possible matches instead of guessing. Pick the right item in the main window's results list.
-- **Main window:**
-  - Search by name or short name.
-  - Full detail card with all quests, hideout levels, crafts and barters.
-  - **Track** quest and hideout needs; tracked items are flagged KEEP on the hover card.
-  - 7-day flea history, a pop-out floating card, and **Open saved image…** to read an item name from a screenshot.
-- Catalog data refreshes every 20 minutes and is cached in `%LOCALAPPDATA%\TarkovPriceOverlay`, so the app also works offline with older prices (clearly labelled).
-
-## Map and quests (1.1)
-
-The map lives in the main window, under the settings in the first column, and grows with the window (drag the
-divider to the right of it to make it wider). Nothing is drawn over the game.
-
-- **Which map**: the app reads Tarkov's own log files (`<game folder>\Logs\log_…\*application.log` and
-  `*notifications.log`) and switches to the raid's map as soon as Tarkov loads it (**Auto-follow**). It also sees
-  raid start/end, PMC vs Scav in PvP raids (PMC raids have a countdown) and PvE vs PvP. The game folder is found automatically
-  (BSG launcher settings, registry, Steam, running game); if not, set it in **More ▾ › Map settings…** (= Settings… › Map & Screenshots).
-- **Exits**: green = PMC, yellow = Scav, blue = both, purple = co-op, cyan diamond = transit. A white dot means
-  there's a requirement: hover the exit for it (paid, item, flare, switch, paracord…). With the side on Auto, every
-  exit is shown in menus and in PvE, and only your side's during a PvP raid (or pick PMC/Scav under **More ▾**); the
-  status line says "all exits" / "PMC exits" / "Scav exits". Experimental: **Map settings › read the exit list when I
-  press O** dims the exits that aren't on your list this raid.
-- **Quests**: only the quests you pick are drawn; nothing picked = no quest pins. Quests you start in the game (or
-  mark active) are picked automatically and drop off when done. Tick/untick them under **Quests on this map**
-  (with **Deselect all** / **Only my active quests**) or in **Quests…** (Map column, **Deselect all**,
-  **Select shown** / **Deselect shown** for the filtered list, and a **<map> only** filter). Filled square = the
-  spot, hollow = one of several possible spots, ring = not accepted yet. Hover for the objective. To look at every
-  unlocked quest on a map, turn on **More ▾ › Browse: also show every available quest** (off by default).
-- **Quest progress**: built in, no account needed. While the overlay runs it reads the "quest started / completed /
-  failed" messages Tarkov writes to its log, so it keeps itself up to date. First time: open **Quests…**, select the
-  quest you're currently on in each trader line and click **I'm on this quest** (marks everything before it done),
-  and/or **Import from game logs**. Progress is kept per mode (PvP/PvE). TarkovTracker sync is optional and read-only.
-- **Your position**: press **PrtScn** in raid. Tarkov names each screenshot with your position and facing, and the
-  app puts a red arrow there with the time it was taken. Screenshots are read from
-  `Documents\Escape from Tarkov\Screenshots` (configurable). Your last position is saved
-  (`maps\last-position.json`), so the dot survives a restart for 3 h even without the file.
-- **Screenshot cleanup** (**Map settings › Position screenshot cleanup**): **Keep newest 5** (default), **Delete right
-  after reading**, **Move to Recycle Bin** (keeps the newest 5) or **Off (keep all)**. Runs on each new position
-  screenshot and once at start-up. It only ever touches files directly in that folder whose name is a Tarkov
-  position screenshot (`2026-11-23[14-05]_x, y, z_…png/.jpg`); other screenshots, other files and sub-folders are
-  never touched.
-- **No dot?** **More ▾ › Test position from latest screenshot** re-reads the newest file in the screenshots folder
-  and says what happened (folder used, file name, position read, drawn or why not). Common causes: Tarkov has no
-  screenshot key bound or it's bound as "SysReq" (the status line warns; rebind "Screenshot" in Tarkov's
-  Settings › Controls); Windows 11's "Use the Print screen key to open screen capture" setting grabbing PrtScn
-  (turn it off under Settings › Accessibility › Keyboard, or bind Tarkov's screenshot to another key); Documents
-  moved to OneDrive or another drive (found automatically; since 1.1.2 also `X:\Documents\...` on any fixed drive, e.g. `D:\Documents`; or set the folder in Map settings).
-  Every step is logged in `overlay.log` (lines starting `map:`).
-- **Pop out**: the map opens in its own normal window (remembers its monitor and size). **F11** or **Fullscreen**
-  there = borderless fullscreen on that monitor, **Esc** to leave. **Back to main window** returns it.
-- **Satellite / Vector**: toolbar button or **Ctrl+Alt+M** (changeable in Settings › Map & Screenshots). Pins, exits
-  and your dot use the same projection in both, so they sit on the same spots. A floor that exists in only one style
-  (e.g. Interchange floors: vector only; Customs 4th floor: satellite only) is shown in that style.
-- Mouse: drag to pan, wheel to zoom, double-click to fit.
-- Map data and drawings come from tarkov.dev and are cached in `%LOCALAPPDATA%\TarkovPriceOverlay\maps`
-  (first open of a map downloads 0.3–2 MB for the vector drawing, 5–25 MB of satellite tiles; later opens and
-  switching styles are instant). Map © Tarkov.dev / Shebuka (CC BY-NC-SA 4.0), Icebreaker by TarkovBOT.eu. `TarkovPriceOverlay.exe --map-selftest [folder]` renders every map with
-  its exits and quest spots to PNGs as a check.
-
-## Reading the card
-
-- **Stacks** (ammo, money and other stackable items): the app also reads the small count in the bottom-right corner of the hovered cell. This happens only after the name is verified, so the count can never change which item is shown.
-  - **This stack · N**: what the pile you're hovering is worth. The value is the better of trader total and fresh flea net total, and the ▼●▲★ rating uses it, since a stack fills one cell. The small text shows the trader and flea-net totals and the price each.
-  - **Full stack · M**: what a full stack would sell for.
-  - The Flea, Trader and Buy rows are then marked "· each".
-  - If the count can't be read safely (hidden by the name tooltip, unclear, or more than a full stack), the card keeps the per-unit prices and says "Stack count not read". It never guesses.
-  - **Tip:** if the card says the count is hidden by the tooltip, hover nearer the item's **bottom-right corner** (on or just left of the count) so the name tooltip opens outside the cell.
-  - With auto-read on, the count is taken from a frame grabbed while the mouse rests, before Tarkov's tooltip appears, so the tooltip can't hide it. This works in the trader screen too, where the tooltip opens right at the pointer and usually covers the count.
-
-- **Trader screen** (selling): the tooltip there is a little lighter, opens at the pointer tip (right, or above-right), and has a second line. That line is a gold offer ("₽ 35 118") or a red "The trader cannot buy this item."
-  - Only the first line is used as the item name.
-  - When the gold line reads cleanly as a rouble amount, the card's first row is **This trader offers ₽35,118**. It is left out if the read isn't clean or the OCR engines disagree.
-  - Price tags and check marks on the items are ignored.
-
-- **Same-name items** (tarkov.dev lists some items several times under one name):
-  - **Dogtags** (BEAR, USEC, Marked) get one card. It shows the flea and trader **range** across the tag variants, the **base tag** value, and "value depends on level". The hover tooltip only says "Dogtag BEAR", and the level appears only in Tarkov's inspect window, so the exact variant can't be picked from a hover.
-  - Other same-name entries also get one card, with a range, when they're all priced within 10% of each other or none has a price (e.g. "Sealed weapon case").
-  - Otherwise the card asks you to pick in the main window, and each line shows what differs: variant #, flea and trader price.
-  - Prices come from the catalog for the **game mode** chosen in the main window (PvP by default), so PvE entries never mix into PvP lookups, or the other way round.
-
-- **Flea**: Tarkov.dev's recent average flea price. It is marked stale if the last scan is over 2 hours old, and shows a level requirement when one applies.
-- **Flea net**: what you would receive after the estimated listing fee, if you listed at that price.
-- **Trader**: best trader cash payout.
-- **Buy**: cheapest cash trader offer. "≈" means an approximate flea low.
-- **Per slot**: the better of trader payout and fresh flea net, divided by the item's footprint in slots.
-  - ▼ Low · ● Decent · ▲ Good · ★ Premium
-  - Trader thresholds: 5k / 10k / 15k ₽ per slot
-  - Flea net thresholds: 15k / 30k / 75k ₽ per slot
-- **Status**: KEEP (tracked need) · FLEA IF ELIGIBLE · TRADER · CHECK.
-
-## Troubleshooting
-
-- **Short item names (Chainlet, Bolts, Awl)**: Tarkov's tooltip for these is small and often sits above-right of the pointer. Since 1.0.7 tooltips down to ~28 px wide (100% scale) are recognised; older versions needed 64 px and showed no card.
-- **Closing the app**: closing the main window quits the app completely (there is no tray icon). Since 1.0.6 no `TarkovPriceOverlay` process stays in Task Manager; the shutdown steps are written to `overlay.log` (lines starting `shutdown:`). If any part hangs, the app force-exits 3 s after the window closes.
-- **Lookup works (main window updates) but no card in game**: switch Tarkov's screen mode to **Borderless** (Settings › Graphics › Screen mode). Exclusive Fullscreen hides every overlay window.
-  - **Test card (in 3 s)** (Settings… › Troubleshooting) shows the selected item's card beside your cursor 3 s after you click it and keeps it up for 5 s, even if you move. Click it, switch to Tarkov, and hold still.
-  - **Hide the card when the mouse moves** and **Mouse may drift N px** (Settings…, pixels at 100% scale, default 6) control how easily the card hides. There is also a 250 ms grace period after it appears. Since 1.1.4 the same tolerance applies while an item is still being read (it used to be a fixed 2 px, so slight hand jitter during a slow read could drop the card).
-  - The log at `%LOCALAPPDATA%\TarkovPriceOverlay\logs\overlay.log` records each lookup and each card show/hide: bounds in physical pixels and DIPs, monitor and DPI, the foreground window, and why the card hid. Use **Settings… › Troubleshooting › Open log folder** to find it. Since 1.1.4 a hover that finds no tooltip logs why (the closest dark boxes and why each was rejected). It rotates at 1 MB and keeps 3 old files.
-
-- **"Item tooltip not visible"**: wait for the name tooltip to appear first. Keep the cursor still until the card shows.
-- **No card at all**: check the shortcut status in the main window. Another app may own the key, in which case a fallback is used.
-- **Wrong or unknown item**: open the main window's "Last lookup" panel to see what was read.
-  - "Export last capture…" saves the title crop and a text report, but only when you click it. Nothing is saved automatically.
-  - `TarkovPriceOverlay.exe --diagnose shot.png --cursor 1200,640 [--mode pve] [--scale 1.25]` runs the same pipeline on a full-monitor screenshot and writes `shot.png.diag.txt`.
-- Errors are logged to `%LOCALAPPDATA%\TarkovPriceOverlay\error.log`.
-- **Update now failed**: the strip says why, and nothing was changed (a failed install is rolled back). Common causes:
-  GitHub rate limits (try later), the install folder needs admin rights (move it out of Program Files), or antivirus
-  holding a file. The replaced files of the last update are kept in `%LOCALAPPDATA%\TarkovPriceOverlay\update\backup`.
-  You can always download the zip from the release page by hand.
-
-## Building from source
-
-You only need this to change the code; to just use the app, download the release zip above.
-
-- **SDK:** .NET SDK **8.0.428**, pinned in `global.json` (`rollForward: disable`, so install exactly that version:
-  https://dotnet.microsoft.com/download/dotnet/8.0). The app targets Windows x64 (WPF); the core libraries and tests
-  also build and run on Linux/macOS with `-p:EnableWindowsTargeting=true`.
-- **Tests:**
-  ```
-  dotnet test tests/TarkovOverlay.Tests -c Release
-  dotnet test tests/TarkovOverlay.Maps.Tests -c Release
-  ```
-- **Release build** (the same commands that make the release zip):
-  ```
-  dotnet publish src/TarkovOverlay.App -c Release -r win-x64 --self-contained true  -o publish/self-contained
-  dotnet publish src/TarkovOverlay.App -c Release -r win-x64 --self-contained false -o publish/framework-dependent
-  ```
-  Publishing also builds `TarkovPriceOverlay.Updater.exe` (one self-contained file used by Update now) next to the
-  app. Output lands in `publish/self-contained/` and `publish/framework-dependent/` (each has `TarkovPriceOverlay.exe`,
-  `tessdata\`, `licenses\`, `README.md`, `CONTROLS.txt`, `THIRD-PARTY-NOTICES.md`, `LICENSE.txt`). The release zip is
-  those two folders inside a `TarkovPriceOverlay\` folder, plus `README.md`, `CONTROLS.txt`,
-  `THIRD-PARTY-NOTICES.md` and `LICENSE.txt`. Builds are deterministic and don't embed your local folder paths.
-- Releases attach `TarkovPriceOverlay-win-x64.zip`, `TarkovPriceOverlay-update-<version>.zip` and `SHA256SUMS.txt`
-  (`sha256sum` of both zips); Update now uses those names.
-- **Map generator runtime release:** the self-contained Windows x64 Python runtime for **Generate HD Maps…** is hosted
-  once on its own GitHub release tag (`mapgen-runtime-v1`, published as non-latest) so normal app releases stay small.
-  Build it reproducibly with `python3 tools/mapgen/build_runtime.py` and attach
-  `TarkovPriceOverlay-mapgen-runtime-win-x64-<ver>.zip` + `.sha256` to the `mapgen-runtime-<ver>` release; whenever
-  the runtime changes, update `MapGeneratorRuntime.cs` (`RuntimeVersion`, `RuntimeSha256`, `RuntimeExpectedBytes`).
-- **Testing Update now locally:** `python3 tools/fake_github_release.py <folder with release files> v9.9.9` serves a
-  fake latest release on 127.0.0.1:8765; start the app with `TPO_UPDATE_URL=http://127.0.0.1:8765/api/latest`.
-  That variable is for testing only (never set by default); while it is set, downloads from that local address are
-  allowed too, and overlay.log says "TEST MODE".
-- `publish/`, `bin/` and `obj/` are ignored by git.
-
-## License
-
-Tarkov Price Overlay is free software: you can redistribute it and/or modify it under the terms of the GNU General
-Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
-any later version (GPL-3.0-or-later). It is distributed WITHOUT ANY WARRANTY. See [LICENSE](LICENSE).
+Free software under the **GNU General Public License v3.0 or later** (GPL-3.0-or-later), distributed without any warranty. See [LICENSE](LICENSE).
 
 Copyright (c) 2026 devmaildumpster-ux
 
-Third-party components keep their own licenses (Apache-2.0, BSD-style, MIT); see THIRD-PARTY-NOTICES.md and the
-`licenses\` folder next to the executable. All of them are compatible with GPL-3.0.
+Want to contribute or build it yourself? See [development](docs/development.md) and the [roadmap](ROADMAP.md).
