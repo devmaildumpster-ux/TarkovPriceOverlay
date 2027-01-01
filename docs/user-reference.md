@@ -186,7 +186,7 @@ divider to the right of it to make it wider). Nothing is drawn over the game.
 
 ## Log privacy
 
-Starting with 1.9.2-beta.4, the app scrubs new entries before writing them to `overlay.log` or `error.log`, including entries written by the updater to `overlay.log`. User profile, OneDrive, and Documents paths are replaced with `%USERPROFILE%`. The Windows username, PC name, IPv4 and IPv6 addresses, email addresses, squad invites, access keys, and tokens (including TarkovTracker tokens) are removed. App version numbers are kept.
+Starting with 1.9.2 (and 1.9.2-beta.4), the app scrubs new entries before writing them to `overlay.log` or `error.log`, including entries written by the updater to `overlay.log`. User profile, OneDrive, and Documents paths are replaced with `%USERPROFILE%`. The Windows username, PC name, IPv4 and IPv6 addresses, email addresses, squad invites, access keys, and tokens (including TarkovTracker tokens) are removed. App version numbers are kept.
 
 Scrubbing recognizes common patterns, so check logs before sharing them. Logs can still show custom folders outside these locations, such as a game installed on another drive, as well as in-game maps and positions. Entries written by earlier versions are not rewritten. To remove those, close the app and delete the old log files in `%LOCALAPPDATA%\TarkovPriceOverlay\logs` and `%LOCALAPPDATA%\TarkovPriceOverlay\error.log`.
 
@@ -195,7 +195,7 @@ Scrubbing recognizes common patterns, so check logs before sharing them. Logs ca
 Open **Squad** from the map toolbar (main window or pop-out).
 
 - **Joining a squad:** enter your display name, paste the `lootdesk-direct://` pairing invite from your host, and click **Pair** once. Your access key is saved encrypted with Windows DPAPI. Next time, just click **Join** (or leave **Rejoin automatically on startup** ticked). One-session `lootdesk-squad://` guest room invites can be used directly with **Join**.
-- **Hosting a squad (1.9.2 beta):** switch to the **Host a squad** tab, confirm your TCP port (default `52487`) and public address (auto-detected, or enter a DDNS hostname), and click **Host**.
+- **Hosting a squad:** switch to the **Host a squad** tab, confirm your TCP port (default `52487`) and public address (auto-detected, or enter a DDNS hostname), and click **Host**.
   - Click **Create invite (copy)** to generate a single-use `lootdesk-direct://` pairing invite (expires in 15 minutes) and copy it to the clipboard. Compatible with both this overlay and TarkovLootDesk clients.
   - Click **Guest room invite (copy)** for a session-only `lootdesk-squad://` invite that doesn't save a permanent pairing.
   - **Router & Windows Firewall:** when you start hosting, the overlay attempts automatic port forwarding via UPnP IGD or NAT-PMP and removes the mapping when you stop hosting. If your router doesn't support automatic mapping, forward the chosen TCP port to your PC manually in your router settings. Use **Allow in Firewall** to add an inbound Windows Defender Firewall rule (prompts for admin permission).

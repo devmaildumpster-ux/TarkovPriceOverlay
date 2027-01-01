@@ -18,7 +18,7 @@ The companion switches to your raid's map automatically and updates your positio
   <img src="docs/images/interchange-floors.jpg" alt="Interchange mall map with store names and loot markers, shown on one floor" width="760">
 </p>
 
-<p align="center"><em>Interchange mall, shown in the 1.9.2 beta: names for the current floor, with loot on other floors dimmed and marked with arrows.</em></p>
+<p align="center"><em>Interchange mall: names for the current floor, with loot on other floors dimmed and marked with arrows.</em></p>
 
 | Feature | What it does |
 |---|---|
@@ -73,11 +73,11 @@ The game folder is usually detected automatically. If it isn't, set it in **SETT
 - **Locked doors:** show locked doors and hover one to see the key it needs and nearby loot and containers. Item cards for keys also list the maps and locks they open and the quests that need them.
 - **Documents:** the **Docs** layer shows possible Battle Pass document spawns, with location pictures where available.
 
-**In the 1.9.2 beta:** on local HD maps, store and location names appear only on the floor you're viewing. All loot spots remain visible: bright on your floor, dimmed with an up or down arrow on other floors. Zoom in to reveal more names. This works with maps you've already generated.
+On local HD maps, store and location names appear only on the floor you're viewing. All loot spots remain visible: bright on your floor, dimmed with an up or down arrow on other floors. Zoom in to reveal more names. This works with maps you've already generated.
 
 <p align="center">
   <img src="docs/images/factory-floor-switching.gif" alt="Animation switching between three Factory floors with floor-aware markers" width="760"><br>
-  <em>Switching Factory floors in the 1.9.2 beta</em>
+  <em>Switching Factory floors</em>
 </p>
 
 ### Quests and hideout
@@ -97,7 +97,7 @@ The game folder is usually detected automatically. If it isn't, set it in **SETT
 
 Taking a screenshot shows a temporary compass at the top of the game. It points to the **nearest extract** and your **primary quest objective**, and turns as you turn. Right-click a quest marker to make it your primary objective. The compass fades after 8 seconds by default, and both its duration and live tracking can be changed in Settings.
 
-With optional **Squad** sharing, you can join a compatible squad host using an invite they send you — or host your own squad directly from the overlay (in the 1.9.2 beta), create single-use pairing invites, and manage paired members. Each screenshot shares your position over TLS, and squadmates on the same map appear on your map and compass, with distance and whether they are above or below you. Paired clients reconnect automatically if the connection drops.
+With optional **Squad** sharing, you can join a compatible squad host using an invite they send you — or host your own squad directly from the overlay, create single-use pairing invites, and manage paired members. Each screenshot shares your position over TLS, and squadmates on the same map appear on your map and compass, with distance and whether they are above or below you. Paired clients reconnect automatically if the connection drops.
 
 ### Labyrinth helper
 
@@ -274,7 +274,7 @@ Switch Tarkov from exclusive Fullscreen to **Borderless**. Use **Settings › Tr
 While the app uses the backtick as a global shortcut, other apps don't receive that key. Change or clear the shortcut in Settings, or close the app.
 
 **Some location names are missing.**  
-In the 1.9.2 beta, names on local HD maps appear only on their own floor, and overlapping names are reduced. Zoom in or switch floors to see more. Check that **Area names** is enabled in the map's **More ▾** menu.
+Names on local HD maps appear only on their own floor, and overlapping names are reduced. Zoom in or switch floors to see more. Check that **Area names** is enabled in the map's **More ▾** menu.
 
 **The map generator won't start or stopped partway.**  
 Close Tarkov and make sure BattlEye is no longer running, then check that the output drive has free space. Restart the same map with the same folder and settings to resume.

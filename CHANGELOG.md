@@ -4,6 +4,7 @@ See [Releases](https://github.com/devmaildumpster-ux/TarkovPriceOverlay/releases
 
 ## Stable release notes
 
+- [1.9.2](changelogs/CHANGELOG-1.9.2.txt)
 - [1.9.1](changelogs/CHANGELOG-1.9.1.txt)
 - [1.9.0](changelogs/CHANGELOG-1.9.0.txt)
 - [1.8.4](changelogs/CHANGELOG-1.8.4.txt)
