@@ -101,6 +101,7 @@ public static class Program
     private static void Log(string m)
     {
         if (_log == null) return;
+        m = TarkovOverlay.Core.LogRedactor.Redact(m);
         for (int i = 0; i < 5; i++)
         {
             try

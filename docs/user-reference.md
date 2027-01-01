@@ -184,6 +184,12 @@ divider to the right of it to make it wider). Nothing is drawn over the game.
   - Flea net thresholds: 15k / 30k / 75k ₽ per slot
 - **Status**: KEEP (tracked need) · FLEA IF ELIGIBLE · TRADER · CHECK.
 
+## Log privacy
+
+Starting with 1.9.2-beta.4, the app scrubs new entries before writing them to `overlay.log` or `error.log`, including entries written by the updater to `overlay.log`. User profile, OneDrive, and Documents paths are replaced with `%USERPROFILE%`. The Windows username, PC name, IPv4 and IPv6 addresses, email addresses, squad invites, access keys, and tokens (including TarkovTracker tokens) are removed. App version numbers are kept.
+
+Scrubbing recognizes common patterns, so check logs before sharing them. Logs can still show custom folders outside these locations, such as a game installed on another drive, as well as in-game maps and positions. Entries written by earlier versions are not rewritten. To remove those, close the app and delete the old log files in `%LOCALAPPDATA%\TarkovPriceOverlay\logs` and `%LOCALAPPDATA%\TarkovPriceOverlay\error.log`.
+
 ## Squad sharing (joining & hosting)
 
 Open **Squad** from the map toolbar (main window or pop-out).
@@ -194,4 +200,4 @@ Open **Squad** from the map toolbar (main window or pop-out).
   - Click **Guest room invite (copy)** for a session-only `lootdesk-squad://` invite that doesn't save a permanent pairing.
   - **Router & Windows Firewall:** when you start hosting, the overlay attempts automatic port forwarding via UPnP IGD or NAT-PMP and removes the mapping when you stop hosting. If your router doesn't support automatic mapping, forward the chosen TCP port to your PC manually in your router settings. Use **Allow in Firewall** to add an inbound Windows Defender Firewall rule (prompts for admin permission).
   - **Members:** the **Paired members** list shows who is online/offline and lets you **Revoke** a member at any time (immediately disconnecting them and deleting their key).
-  - **Security:** invites, access keys, and IP addresses are never written to `overlay.log`. Self-signed TLS certificates and member keys are stored protected with Windows DPAPI, and failed pairing attempts are rate-limited.
+  - **Security:** new entries in `overlay.log`, `error.log`, and updater log entries are scrubbed before they are written. Squad invites, access keys, tokens, and IP addresses are removed, including from error text sent by the squad host. Squad log entries don't include the host's port or certificate fingerprint. See [Log privacy](#log-privacy). Self-signed TLS certificates and member keys are stored protected with Windows DPAPI, and failed pairing attempts are rate-limited.

@@ -255,7 +255,7 @@ public sealed class SquadService : IDisposable
         if (SquadInvite.TryParse(inviteText, out var inv) && inv is { Direct: false })
         { host = inv.Host; port = inv.Port; fp = inv.Fingerprint; token = inv.Token; what = "the room"; paired = false; Log.Write("squad: joining room " + inv.Redacted); }
         else if (_store.Account is { } a)
-        { host = a.Host; port = a.Port; fp = a.Fingerprint; token = a.AccessKey; what = Label(a); paired = true; if (!auto) Log.Write("squad: joining saved pairing (…" + a.Fingerprint[^6..] + ")"); }
+        { host = a.Host; port = a.Port; fp = a.Fingerprint; token = a.AccessKey; what = Label(a); paired = true; if (!auto) Log.Write("squad: joining saved pairing"); }
         else { SetStatus(inv is { Direct: true } ? "Press Pair first for a lootdesk-direct invite." : "Not paired yet — paste the invite and press Pair."); return SquadJoinOutcome.Unavailable; }
 
         int generation = _generation;

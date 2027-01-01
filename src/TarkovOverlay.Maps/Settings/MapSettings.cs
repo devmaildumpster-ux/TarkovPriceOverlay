@@ -112,7 +112,16 @@ public sealed class MapSettings
 
     // TarkovTracker (optional, read-only)
     public string TrackerDomain { get; set; } = "tarkovtracker.org";
-    public string? TrackerToken { get; set; }
+    private string? _trackerToken;
+    public string? TrackerToken
+    {
+        get => _trackerToken;
+        set
+        {
+            _trackerToken = value;
+            TarkovOverlay.Core.LogRedactor.Remember(value);
+        }
+    }
     public bool TrackerAutoSync { get; set; } = true;
 }
 

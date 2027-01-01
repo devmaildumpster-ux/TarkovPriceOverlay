@@ -228,9 +228,9 @@ public class MapGeneratorTests : IDisposable
             new MapGeneratorCatalog.OutputDrive(@"D:\", 500),
             new MapGeneratorCatalog.OutputDrive(@"E:\", 200),
         };
-        Assert.Equal(@"E:\MyMaps", MapGeneratorCatalog.ChooseOutputFolder(@"E:\MyMaps", @"F:\Games\EscapeFromTarkov_Data", drives));
-        Assert.Equal(@"F:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder(null, @"F:\Games\EscapeFromTarkov_Data", drives));
-        Assert.Equal(@"F:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder("  ", @"f:\Games\EscapeFromTarkov_Data", drives));
+        Assert.Equal(@"E:\MyMaps", MapGeneratorCatalog.ChooseOutputFolder(@"E:\MyMaps", @"G:\Games\EscapeFromTarkov_Data", drives));
+        Assert.Equal(@"G:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder(null, @"G:\Games\EscapeFromTarkov_Data", drives));
+        Assert.Equal(@"G:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder("  ", @"g:\Games\EscapeFromTarkov_Data", drives));
         Assert.Equal(@"D:\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder(null, null, drives));
         Assert.Equal(@"\\server\share\TarkovPriceOverlay-Maps", MapGeneratorCatalog.ChooseOutputFolder(null, @"\\server\share\Games\EscapeFromTarkov_Data", drives));
         Assert.Equal("", MapGeneratorCatalog.ChooseOutputFolder(null, null, Array.Empty<MapGeneratorCatalog.OutputDrive>()));

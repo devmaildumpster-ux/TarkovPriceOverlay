@@ -170,7 +170,7 @@ public static class Program
         {
             var root = s?.Paths.Root ?? new Core.AppPaths().Root;
             Directory.CreateDirectory(root);
-            File.AppendAllText(Path.Combine(root, "error.log"), $"[{DateTime.Now:O}] {ex}\n\n");
+            File.AppendAllText(Path.Combine(root, "error.log"), $"[{DateTime.Now:O}] {Core.LogRedactor.Redact(ex.ToString())}\n\n");
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

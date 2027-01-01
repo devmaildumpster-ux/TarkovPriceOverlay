@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using TarkovOverlay.Core;
 
 namespace TarkovOverlay.Maps.Squad;
 
@@ -144,10 +145,12 @@ public static class SquadPairing
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException) { throw new SquadException("pairing failed: the connection broke", ex); }
     }
 
-    /// <summary>Host error text trimmed to something safe to show in one line.</summary>
+    /// <summary>Host error text redacted and trimmed to something safe to show in one line.</summary>
     public static string SafeText(string? s)
     {
-        var t = new string((s ?? "").Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        // Redact before truncating so a cut cannot leave part of a secret behind.
+        var separated = new string((s ?? "").Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray());
+        var t = LogRedactor.Redact(separated).Trim();
         return t.Length > 120 ? t[..120] + "…" : t.Length == 0 ? "error" : t;
     }
 }

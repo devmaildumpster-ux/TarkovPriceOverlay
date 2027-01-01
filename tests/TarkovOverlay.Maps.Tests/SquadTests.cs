@@ -67,7 +67,8 @@ public class SquadInviteTests
             Assert.DoesNotContain("198.51.100.7", s);
             Assert.DoesNotContain(Tok, s);
             Assert.DoesNotContain(Fp.ToUpperInvariant(), s);
-            Assert.EndsWith(Fp.ToUpperInvariant()[^6..], s);
+            Assert.DoesNotContain(Fp.ToUpperInvariant()[^6..], s);
+            Assert.DoesNotContain("52487", s);
         }
     }
 }

@@ -50,7 +50,16 @@ public sealed class SquadPairingStore
     /// <summary>Rejoin the saved pairing automatically on startup (and after a dropped paired session). Default on.</summary>
     public bool AutoJoin { get => _m.AutoJoin ?? true; set { _m.AutoJoin = value; } }
 
-    public SquadAccount? Account =>
+    public SquadAccount? Account
+    {
+        get
+        {
+            TarkovOverlay.Core.LogRedactor.Remember(_m.Host, host: true);
+            return GetAccount();
+        }
+    }
+
+    private SquadAccount? GetAccount() =>
         _m.Host != null && _m.Fingerprint != null && Unprotect(_m.AccessKey) is { } key && _m.ProfileName != null
             ? new SquadAccount(_m.Host, _m.Port, _m.Fingerprint, key, new SquadProfile(_m.ProfileId ?? "", _m.ProfileName, _m.SquadName, _m.CanHost))
             : null;
@@ -69,6 +78,7 @@ public sealed class SquadPairingStore
     /// <summary>Pairing confirmed: replaces the pending entry with the account.</summary>
     public void SetAccount(SquadAccount? a)
     {
+        TarkovOverlay.Core.LogRedactor.Remember(a?.Host, host: true);
         _m.Host = a?.Host; _m.Port = a?.Port ?? 0; _m.Fingerprint = a?.Fingerprint;
         _m.AccessKey = a == null ? null : _protect(a.AccessKey);
         _m.ProfileId = a?.Profile.Id; _m.ProfileName = a?.Profile.Name; _m.SquadName = a?.Profile.SquadName; _m.CanHost = a?.Profile.CanHost ?? false;

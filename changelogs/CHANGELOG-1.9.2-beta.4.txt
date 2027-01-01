@@ -1,0 +1,10 @@
+NEW IN 1.9.2-beta.4 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Logs are now scrubbed before they are written to overlay.log and error.log, including updater entries.
+  Personal folders (including OneDrive and Documents) are replaced with %USERPROFILE%, and usernames,
+  PC names, IP addresses, email addresses, squad invites, access keys and tokens are removed.
+- Squad logs no longer include the host's port or any part of its certificate fingerprint, and error
+  messages from a squad host are scrubbed too.
+- Entries written by earlier versions are unchanged. Check logs before sharing them.
+- The Walkthrough's Troubleshooting step now mentions that logs are scrubbed.
+- Includes everything from 1.9.2-beta.3.

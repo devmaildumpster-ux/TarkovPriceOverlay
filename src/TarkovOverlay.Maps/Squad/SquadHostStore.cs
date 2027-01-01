@@ -69,8 +69,23 @@ public sealed class SquadHostStore
 
     public string AddressOverride
     {
-        get { lock (_gate) return _m.AddressOverride ?? ""; }
-        set { lock (_gate) { _m.AddressOverride = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); SaveLocked(); } }
+        get
+        {
+            lock (_gate)
+            {
+                TarkovOverlay.Core.LogRedactor.Remember(_m.AddressOverride, host: true);
+                return _m.AddressOverride ?? "";
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                _m.AddressOverride = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+                TarkovOverlay.Core.LogRedactor.Remember(_m.AddressOverride, host: true);
+                SaveLocked();
+            }
+        }
     }
 
     public string HostId { get { lock (_gate) return _m.HostId!; } }

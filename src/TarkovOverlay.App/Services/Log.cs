@@ -5,6 +5,7 @@ namespace TarkovOverlay.App.Services;
 /// <summary>
 /// Small rotating text log in %LOCALAPPDATA%\TarkovPriceOverlay\logs\overlay.log (1 MB, 3 old files kept).
 /// Records card show/hide events, bounds, monitor and lookup summaries. No screen pixels are written.
+/// Personal information and secrets are removed by Core.LogRedactor before writing.
 /// </summary>
 public static class Log
 {
@@ -22,6 +23,7 @@ public static class Log
         {
             lock (Gate)
             {
+                message = Core.LogRedactor.Redact(message);
                 System.IO.Directory.CreateDirectory(Directory);
                 var f = new FileInfo(FilePath);
                 if (f.Exists && f.Length > MaxBytes) Rotate();

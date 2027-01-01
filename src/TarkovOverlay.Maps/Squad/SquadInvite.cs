@@ -24,6 +24,7 @@ public sealed record SquadInvite(bool Direct, string Host, int Port, string Toke
         if (!int.TryParse(m.Groups["port"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535) return false;
         var host = m.Groups["host"].Value.Trim('[', ']');
         if (host.Length == 0 || host[0] is '.' or '-' || host[^1] is '.' or '-') return false;
+        TarkovOverlay.Core.LogRedactor.Remember(host, host: true);
         invite = new SquadInvite(m.Groups["scheme"].Value == "lootdesk-direct", host, port,
             m.Groups["token"].Value.ToUpperInvariant(), m.Groups["fp"].Value.ToUpperInvariant());
         return true;
@@ -44,8 +45,8 @@ public sealed record SquadInvite(bool Direct, string Host, int Port, string Toke
         return uri;
     }
 
-    /// <summary>Safe for logs and the UI: no host address, no token, only the end of the fingerprint.</summary>
-    public string Redacted => $"{(Direct ? "lootdesk-direct" : "lootdesk-squad")}://<host hidden>:{Port}/1/<token hidden>/…{Fingerprint[^6..]}";
+    /// <summary>Safe for logs and the UI: no host address, port, token or certificate fingerprint.</summary>
+    public string Redacted => Direct ? "<pairing invite hidden>" : "<room invite hidden>";
 
     public override string ToString() => Redacted; // never print secrets by accident
 }

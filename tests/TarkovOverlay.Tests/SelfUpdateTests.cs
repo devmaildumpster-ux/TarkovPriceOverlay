@@ -134,8 +134,8 @@ public class SelfUpdateTests : IDisposable
         Assert.True(UpdatePackage.IsAllowedDownload(new Uri("http://127.0.0.1:8765/dl/x.zip"), local));
         Assert.False(UpdatePackage.IsAllowedDownload(new Uri("http://127.0.0.1:9999/dl/x.zip"), local));
         Assert.False(UpdatePackage.IsAllowedDownload(new Uri("http://127.0.0.1:8765/dl/x.zip"), null));
-        var lan = new Uri("http://192.168.1.5:8765/api");
-        Assert.False(UpdatePackage.IsAllowedDownload(new Uri("http://192.168.1.5:8765/dl/x.zip"), lan));
+        var lan = new Uri("http://198.51.100.5:8765/api");
+        Assert.False(UpdatePackage.IsAllowedDownload(new Uri("http://198.51.100.5:8765/dl/x.zip"), lan));
     }
 
     // ---------------- zip entry names ----------------

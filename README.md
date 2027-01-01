@@ -291,7 +291,7 @@ Logs are in `%LOCALAPPDATA%\TarkovPriceOverlay`, also available through **Settin
 
 ### Privacy
 
-No account is needed. Screen text is recognized locally, and settings, progress, caches, generated maps, and logs are stored on your PC. Diagnostic captures are saved only when you choose to export them.
+No account is needed. Screen text is recognized locally, and settings, progress, caches, generated maps, and logs are stored on your PC. New log entries are scrubbed of personal folders, usernames, PC names, IP addresses and secrets before they are written ([log privacy](docs/user-reference.md#log-privacy)). Diagnostic captures are saved only when you choose to export them.
 
 The app connects to the internet to download item data, prices, and maps from tarkov.dev and GitHub; location pictures and document data from the Tarkov Wiki and tarkovdocsmap.com; and updates and the optional map generator runtime from GitHub. If you choose to join or host a squad, positions are exchanged with your squadmates over an encrypted connection; hosting accepts incoming connections on the port you choose. If you enter a TarkovTracker token, the app reads your progress from TarkovTracker.
 

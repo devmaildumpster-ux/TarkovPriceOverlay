@@ -121,6 +121,7 @@ public static class WalkthroughSteps
         new WalkthroughStep("Settings and Troubleshooting",
             "The Settings tab opens the settings window, with Overlay & Card, Map & Screenshots and Troubleshooting.\n\n" +
             "Troubleshooting shows price data, updates, Tarkov's monitor, text reading (OCR), a test card and the log. " +
+            "New log entries are scrubbed of personal folders, usernames, IP addresses and secrets, but check a log before sharing it. " +
             "Controls & hotkeys… is at the bottom of the settings window.\n\n" +
             "That's the tour. Open it again from Settings › Troubleshooting › Help › Show walkthrough.",
             WalkthroughTarget.SettingsTroubleshooting, "Open Troubleshooting", "Troubleshooting")

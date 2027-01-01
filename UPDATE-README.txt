@@ -1,15 +1,26 @@
-Tarkov Price Overlay 1.9.2-beta.3 BETA (applies over 1.0.0 – 1.9.2-beta.2, self-contained build)
+Tarkov Price Overlay 1.9.2-beta.4 BETA (applies over 1.0.0 – 1.9.2-beta.3, self-contained build)
 
 INSTALL (update)
 From 1.2.8 on, you can use Update now and the overlay installs this for you and restarts. To install by hand:
 1. Close Tarkov Price Overlay (if "Minimize to tray" is on: right-click the tray icon › Quit).
-2. Copy every file and folder in TarkovPriceOverlay-update-1.9.2-beta.3.zip (including "licenses" and "mapgen") into
+2. Copy every file and folder in TarkovPriceOverlay-update-1.9.2-beta.4.zip (including "licenses" and "mapgen") into
    <your install folder>\TarkovPriceOverlay\self-contained
    and choose "Replace the files in the destination". Copy everything, not just the exe.
 3. Start TarkovPriceOverlay.exe (overlay.log / smoke test says 1.9.2.0).
    Settings, tracked items, quest progress and map settings are kept.
 New users: download TarkovPriceOverlay-win-x64.zip and run TarkovPriceOverlay\self-contained\TarkovPriceOverlay.exe.
 Framework-dependent users: use Update now (it takes the full zip) or replace your framework-dependent folder from the full zip.
+
+NEW IN 1.9.2-beta.4 (BETA)
+- This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.
+- Logs are now scrubbed before they are written to overlay.log and error.log, including updater entries.
+  Personal folders (including OneDrive and Documents) are replaced with %USERPROFILE%, and usernames,
+  PC names, IP addresses, email addresses, squad invites, access keys and tokens are removed.
+- Squad logs no longer include the host's port or any part of its certificate fingerprint, and error
+  messages from a squad host are scrubbed too.
+- Entries written by earlier versions are unchanged. Check logs before sharing them.
+- The Walkthrough's Troubleshooting step now mentions that logs are scrubbed.
+- Includes everything from 1.9.2-beta.3.
 
 NEW IN 1.9.2-beta.3 (BETA)
 - This is a beta prerelease. Only copies whose Release channel is set to "Beta (prereleases)" are offered it.

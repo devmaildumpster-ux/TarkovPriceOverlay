@@ -74,6 +74,7 @@ public static class TarkovTracker
     public static async Task<Progress> FetchAsync(HttpClient http, string domain, string token, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, ProgressUri(domain));
+        TarkovOverlay.Core.LogRedactor.Remember(token.Trim());
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
         req.Headers.Accept.ParseAdd("application/json");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);

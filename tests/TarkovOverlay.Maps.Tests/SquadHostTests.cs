@@ -371,9 +371,9 @@ public class SquadHostTests : IDisposable
               </device>
             </root>
             """;
-        var found = SquadNetworking.FindWanService(xml, new Uri("http://192.168.1.1:5000/rootDesc.xml"));
+        var found = SquadNetworking.FindWanService(xml, new Uri("http://192.0.2.1:5000/rootDesc.xml"));
         Assert.NotNull(found);
-        Assert.Equal("http://192.168.1.1:5000/ctl/IPConn", found!.Value.ControlUrl.ToString());
+        Assert.Equal("http://192.0.2.1:5000/ctl/IPConn", found!.Value.ControlUrl.ToString());
         Assert.Equal("urn:schemas-upnp-org:service:WANIPConnection:1", found.Value.ServiceType);
     }
 

@@ -195,7 +195,7 @@ public sealed class SquadHostServer : IAsyncDisposable
     {
         if (_acceptLoop != null) return;
         _acceptLoop = Task.Run(AcceptLoopAsync);
-        _log?.Invoke($"squad host: listening on port {BoundPort}");
+        _log?.Invoke("squad host: listening");
     }
 
     public void SetHostName(string name)
